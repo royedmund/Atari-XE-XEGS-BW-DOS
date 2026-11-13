@@ -13,8 +13,8 @@
      bne cerr
      lda BW_DWARM
      sta WARMST
-     stx BW_INCMND
      dex
+     stx BW_INCMND
      stx BW_DWARM
      jmp (CARTCS)
 

@@ -244,8 +244,8 @@ CPCAR_V equ CPCAR-1
         bne CPERR
         lda DWARM
         sta WARMST
-        stx INCMND
         dex
+        stx INCMND
         stx DWARM
         jmp (CARTCS)
 

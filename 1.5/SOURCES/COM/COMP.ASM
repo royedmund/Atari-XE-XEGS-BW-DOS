@@ -13,13 +13,20 @@ QFLAG    equ $87 ; quite flag
 DIRENDF  equ $89 ; disk comp all entries of dir finished
 RFLAG    equ $8A ; recursive comp
 RIDX     equ $8B ; recursive stack index
-FINDX    equ $8C ; index in buffer
-FUSED    equ $8D ; min of F1BUS and F2BUS
-F1BUS    equ $8E ; used buffer of file 1
-F2BUS    equ $8F ; used buffer of file 2
-FBCNT    equ $90 ; buffer count of file (16bit)
-RDITIX   equ $92 ; readit index 0 or 1
-RDITIC   equ $93 ; readit IOCB $x0
+
+RDITIX   equ $8C ; readit index 0 or 1
+RDITIC   equ $8D ; readit IOCB $x0
+
+FINDX    equ $90 ; index in buffer (16bit)
+FUSED    equ $92 ; min of F1BUS and F2BUS (16bit)
+F1BUS    equ $94 ; used buffer of file 1 (16bit)
+F2BUS    equ $96 ; used buffer of file 2 (16bit)
+BUFADD1  equ $98 ; buffer iterator addresses of files (2x16bit)
+BUFADD2  equ $9A ; buffer iterator addresses of files (2x16bit)
+BUFADDV1 equ $9C ; buffer addresses of files (2x16bit)
+BUFADDV2 equ $9E ; buffer addresses of files (2x16bit)
+BUFLEN   equ $A0 ; buffer length of file (16bit)
+FBCNT    equ $A2 ; buffer count of file (24bit)
 
 SRCPTH   equ $500
 DSTPTH   equ $580
@@ -50,13 +57,33 @@ parmerr  ldy #$9C
          jmp error
 
 start3   jsr close123
-
+; clear user zero page
          lda #$00
-         ldx #$20
+         ldx #$80
          sta $80,X
          dex
          bpl *-3
-
+; init buffe length and addresses
+         sec
+         lda MEMTOP
+         sbc <rd_buff
+         sta BUFLEN
+         lda MEMTOP+1
+         sbc >rd_buff
+         sta BUFLEN+1
+         clc
+         ror BUFLEN+1
+         ror BUFLEN
+         clc
+         lda <rd_buff
+         sta BUFADDV1
+         adc BUFLEN
+         sta BUFADDV2
+         lda >rd_buff
+         sta BUFADDV1+1
+         adc BUFLEN+1
+         sta BUFADDV2+1
+; check parameters
          jsr BW_CRNAME
          ldx #$03
          lda BW_COMFNAM,X
@@ -85,7 +112,7 @@ optError cmp #'E'
          bne optLoop
 
 optEOL   cmp #$9B
-         bne parmerr
+parmerr2 bne parmerr
 
          ldx BW_BUFOFF
          lda BW_LBUF,X
@@ -107,9 +134,9 @@ start4   ldx #$00
          bpl start41
          lda #'D'
          cmp SRCPTH
-         bne parmerr
+         bne parmerr2
          cmp DSTPTH
-         bne parmerr
+         bne parmerr2
 
 * search source for wildcards
 start41  ldx SRCIX
@@ -296,21 +323,39 @@ cmp23msg lda QFLAG
          bmi cmp23err
 _rts3    rts
 
-; init index and count for files
+; init buffer addresses, index and count for files
 cmp3     lda #$00 
          sta ENDFLG
-         sta FINDX
-         lda #$FF
          sta FBCNT
          sta FBCNT+1
+         sta FBCNT+2
+         beq comp31
 
 ; compare loop
-cmp4     inc FBCNT ; inc buffer count
-         bne *+4
-         inc FBCNT+1
+cmp4     clc
+         lda FBCNT    ; count by buffer length
+         adc BUFLEN
+         sta FBCNT
+         lda FBCNT+1
+         adc BUFLEN+1
+         sta FBCNT+1
+         lda FBCNT+2
+         adc #$00
+         sta FBCNT+2
+
+comp31   ldx #$03
+cmp4l1   lda BUFADDV1,X
+         sta BUFADD1,X
+         dex
+         bpl cmp4l1
+
+         lda #$00 
+         sta FINDX
+         sta FINDX+1
 
          lda #$00 ; read file 1
          sta FUSED
+         sta FUSED+1
          jsr readit
          bpl cmp41
          lda ENDFLG
@@ -325,50 +370,93 @@ cmp41    lda #$01 ; read file 2
          sta ENDFLG
 
 ; check read lengths
-cmp42    ldx F1BUS
+cmp42    lda F1BUS
+         sta FUSED
+         lda F1BUS+1
+         sta FUSED+1
+
          lda ENDFLG
          beq cmp5 ; both not finished
          cmp #$03
          bne cmp43
-         cpx F2BUS ; both finished, take smaller used
+
+         lda F1BUS+1 ; both finished, take smaller used
+         cmp F2BUS+1
          bcc cmp5
-         ldx F2BUS
-         bcs cmp5
+         beq cmp45
+         bcs cmp44
+cmp45    lda F1BUS
+         cmp F2BUS
+         bcc cmp5
+         bcs cmp44
 
 cmp43    and #$01
          bne cmp5  ; file 1 finished
-         ldx F2BUS ; file 2 finished
+
+cmp44    lda F2BUS ; file 2 finished
+         sta FUSED
+         lda F2BUS+1
+         sta FUSED+1
 
 ; compare
-cmp5     stx FUSED
-         ldx #$00
-cmp51    lda rd_buff1,X
-         cmp rd_buff2,X
+cmp5     ldy #$00
+         lda (BUFADD1),Y
+         cmp (BUFADD2),Y
          bne cmpErr
-         inx
-         stx FINDX
-         cpx FUSED
-         bne cmp51
+
+         inc FINDX
+         bne *+4
+         inc FINDX+1
+
+         inc BUFADD1
+         bne *+4
+         inc BUFADD1+1
+
+         inc BUFADD2
+         bne *+4
+         inc BUFADD2+1
+
+         lda FINDX+1
+         cmp FUSED+1
+         bcc cmp5
+         lda FINDX
+         cmp FUSED
+         bcc cmp5
 
 ; read next
          lda ENDFLG
-         beq cmp4
-         cmp #$03
+         bne cmp6
+         jmp cmp4
+cmp6     cmp #$03
          bne cmpErr ; different file length
+         lda F1BUS+1
+         cmp F2BUS+1
+         bne cmpErr
          lda F1BUS
          cmp F2BUS
          beq cmpOK
 
 ; compare Error
-cmpErr   lda FBCNT+1
+cmpErr   clc
+         lda FBCNT
+         adc FINDX
+         sta FBCNT
+         lda FBCNT+1
+         adc FINDX+1
+         sta FBCNT+1
+         lda FBCNT+2
+         adc #$00
+         sta FBCNT+2
+
+         lda FBCNT+2
          jsr _convh2a
          stx offset
          sty offset+1
-         lda FBCNT
+         lda FBCNT+1
          jsr _convh2a
          stx offset+2
          sty offset+3
-         lda FINDX
+         lda FBCNT
          jsr _convh2a
          stx offset+4
          sty offset+5
@@ -398,21 +486,21 @@ openit   tax
          jmp open
 
 ; read 
-readit   sta RDITIX
-         tay
+readit   tay
          ldx RDIOCB,Y
          stx RDITIC
          asl @
+         sta RDITIX
          tay
 
-         lda BUFADD,Y
+         lda BUFADD1,Y
          sta IOCB0+ICBAL,X
-         lda BUFADD+1,Y
+         lda BUFADD1+1,Y
          sta IOCB0+ICBAH,X
 
-         lda 0 
+         lda BUFLEN
          sta IOCB0+ICBLL,X
-         lda 1 ; 256 bytes
+         lda BUFLEN+1
          sta IOCB0+ICBLH,X
 
          lda #$07 ; get chars
@@ -424,19 +512,21 @@ readit   sta RDITIX
          beq readitx
          jmp error
 
-readitx  ldx RDITIC
+readitx  tya
+         pha
+         ldx RDITIC
+         ldy RDITIX
          lda IOCB0+ICBLL,X
-         ldx RDITIX
-         sta F1BUS,X
-         tya
+         sta F1BUS,Y
+         lda IOCB0+ICBLH,X
+         sta F1BUS+1,Y
+         pla
          rts
-
-RDIOCB   dta b($20,$30)
 
 PATADD   dta l(SRCPTH,DSTPTH)
 
-BUFADD   dta a(rd_buff1)
-         dta a(rd_buff2)
+RDIOCB   dta b($20)
+         dta b($30)
 
 * get file mask
 getmsk   ldy #$00
@@ -793,7 +883,6 @@ exitdos  jsr close123
          icl '_CONVH2A.ICL'
 
 * read buffers 
-rd_buff1 equ *
-rd_buff2 equ *+256
+rd_buff  equ *
 
          end

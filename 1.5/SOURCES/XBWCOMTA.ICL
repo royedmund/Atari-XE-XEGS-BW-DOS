@@ -12,7 +12,7 @@ BW_SIO  jmp SSIOV      ;$70C jmp LSIO
 BW_FAIL dta a(CPER2)   ;$70F print error A and DOSVEC
 * Start of COMTAB
 * static, can be used absolut (not only relative to DOSVEC)
-DWARM   dta b($FF)     ; -21
+DWARM   dta b($FF)     ; -21 store WARMST to check cart mem was changed
         dta b($80)     ; -20 ???
 DECOUT  dta b($20,$20,$20,$20) ; -19
         dta b($20,$20,$20,$20)
@@ -22,7 +22,7 @@ ECHOFLG dta b($FF)     ; -8
 BATFLG  dta b($FF)     ; -7
 DECIN   dta b($00,$00,$00,$00) ; -6
 WRTCMD  dta c'P'       ; -2 W($57)=verify P($50)=no verify
-SWARMST dta b($FF)     ; -1 00 in CP, $FF trap errors
+SWARMST dta b($FF)     ; -1 not used
 * DOSVEC
 COMTAB  jmp CP         ; COMTAB Jump to DOS CP
 CRNAME  jmp _CRNAME    ; +3
@@ -38,7 +38,7 @@ TDOVER  dta b($00)     ; +25
 TRUN    dta a(RET)     ; +26
         dta a(SIO_BUF) ; +28 3x256 Bytes SIO buffer
 SMEMLO  dta a(END_ADR) ; +30 start up MEMLO
-INCMND  dta b($00)     ; +32 Reset $00-CP $FF-Cart
+INCMND  dta b($00)     ; +32 In command or cart $00-CP $FF-Cart
 COMFNAM dta c'D1:STARTUP.BAT'  ; +33 28 Bytes
         dta b($9B)
         dta c'             '
@@ -46,7 +46,7 @@ RUNLOC  dta a(RET)     ; +61 address for RUN
 * start code to check for STARTUP.BAT
 LBUF    jsr RESINI     ; +63 comman line buffer 64 Bytes
         lda #$FF
-        sta L0047
+        sta COLDFLG
         ldy #$01
         jsr R_DIVIO
         jsr NULDW
@@ -78,22 +78,24 @@ EGETV   dta a(0)
 EPUTV   dta a(0)
         dta a(0,0)
 
-* $7CB DFMSDH entry point for HATAB for D:
+* $7CB DFMSDH compatible with SparatDOS, entry point for HATAB for D:
 DTABLE  dta a(DOPEN_V)
         dta a(DCLOSE_V)
         dta a(DGET_V)
         dta a(DPUT_V)
         dta a(DSTAT_V)
         dta a(DSPEC_V)
-RINIT   jmp (DOSINI)
+
 * HATAB entry for disk drive device
 RESITAB dta c'D',a(DTABLE)
 
-;        dta b(0,0,0) ; spare byte
-OPNGETTD    jmp (GETTDV)
+OPNGETTD jmp (GETTDV)
 
-* $7E0 DINT initialize BW-DOS
-        jmp RESET
+CMTADV  dta a(COMTAB)
+
+        dta b(0) ;spare byte, padding to $7E0
+* $7E0 DINT compatible with SparatDOS, initialize BW-DOS
+        jmp DINIT
 
 DAT_BUF equ *
 DIRVOL  dta b($9B)
@@ -127,6 +129,8 @@ K0017   dta a($17)
 K0001   dta a($0001)
 DASH    dta c'-'
 
+* start of data for initialization after loading, used for buffers $141 bytes
+
 DAT_DEF equ *
 * start of initialization after loading
 * after start it is used for buffers $141 bytes
@@ -158,7 +162,7 @@ T3      inx
         dta a(TNADP,T6BUF-TNADP)
 * execute STARTUP.BAT
         jmp LBUF
-KRESET  dta a(RESET)
+KRESET  dta a(RESINI)
 TNADP   dta b($9B)
 VDATD10 equ INI_DAY/10
 VDATD1  equ INI_DAY-[VDATD10*10]
@@ -193,6 +197,7 @@ FCBDIR1 equ DAT_DEF+$3E
 FCBDIRP equ DAT_DEF+$40
 LDSALEN equ DAT_DEF+$46
 DLOPF   equ DAT_DEF+$48
+* 5 DCBs, 1 for each drive
 DCBDRIV equ DAT_DEF+$4A
 DCBMAIN equ DAT_DEF+$4B
 DCBFREE equ DAT_DEF+$4F
@@ -202,9 +207,13 @@ DCBDIR  equ DAT_DEF+$56
 DCBVOL  equ DAT_DEF+$58
 DCBSEQ  equ DAT_DEF+$60
 DCBWD   equ DAT_DEF+$62
+* 5 FCBs, 1 for each drive
 FCBS    equ DAT_DEF+$CC
+FCBS_LN equ 5*21
 
 BUFDRIV equ DAT_DEF+$135
 BUFSECL equ DAT_DEF+$138
 BUFSECH equ DAT_DEF+$13B
 BUFTIME equ DAT_DEF+$13E
+
+DAT_END equ DAT_DEF+$141 ; first byte after buffer, used for end of initialization

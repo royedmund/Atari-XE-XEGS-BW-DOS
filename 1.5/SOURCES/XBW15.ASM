@@ -10,7 +10,7 @@ BW_DK2  equ ' '
         blk dos BW_BGN
         icl 'XBWCOMTA.ICL'
 
-        blk dos DAT_DEF+$141
+        blk dos DAT_END
 * command line interpreter
         icl 'XBWCP.ICL'
         icl 'XBWCMD.ICL'

@@ -84,7 +84,7 @@ BW_ODATER  equ $739 ;time for TDOVER
 BW_TDOVER  equ $73F ;flag TDOVER
 BW_SECBUF  equ $742 ;address for sector bufffers 3*256
 BW_SMEMLO  equ $744 ;startup MEMLO
-BW_INCMND  equ $746 ;start CP ?
+BW_INCMND  equ $746 ;run in cmd/cart cmd=$FF, cart=$00
 BW_COMFNAM equ $747 ;result from BW_CRNAME
 BW_RUNLOC  equ $763 ;last run address
 BW_LBUF    equ $765 ;command line buffer

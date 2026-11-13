@@ -16,6 +16,7 @@ ICAX4   equ $0D
 ICAX5   equ $0E
 ICAX6   equ $0F
 
+TRNSMZ  equ $06
 WARMST  equ $08
 BOOT    equ $09
 DOSVEC  equ $0A
@@ -79,7 +80,7 @@ L0043   equ $0043 ; B
 L0044   equ $0044
 L0045   equ $0045 ; MYLEN
 CIOIOCB equ $0046
-L0047   equ $0047
+COLDFLG equ $0047
 RWFLG   equ $0048
 MYA1    equ $0049
 
@@ -116,12 +117,12 @@ MC_6    equ $C000
 MC_7    equ $E000
 
 * date and time initial value
-INI_DAY    equ 31
-INI_MONTH  equ 05
-INI_YEAR   equ 25
+INI_DAY    equ 25
+INI_MONTH  equ 10
+INI_YEAR   equ 26
 INI_HOUR   equ 08
-INI_MINUTE equ 05
-INI_SECOND equ 45
+INI_MINUTE equ 50
+INI_SECOND equ 46
 
 * begin address of BW-DOS
 BW_BGN  equ $0700

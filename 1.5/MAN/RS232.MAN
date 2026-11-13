@@ -1,0 +1,11 @@
+}
+  RS232.SYS
+
+This program loads the R: (RS-232)
+handler from an Atari 850 or FujiNet
+device and initializes it. It then
+checks for a known initialization bug
+and patches the handler if required.
+Finally, it reinitializes the handler
+with the corrected code and reports
+success or failure.

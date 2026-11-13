@@ -85,32 +85,44 @@ CRO3    lda #$9B
         stx CROUTI+1
         rts
 
-RESET   cld
-        lda L0047
-        bne RESINI
-        dec L0047
-        bit INCMND
-        bpl RESINI
-        jsr RINIT
-CMTAD   jmp COMTAB
-
 RESINI  jsr MOV_CAL
   dta h(MC_mov+SMEMLO),l(SMEMLO),h(MC_2+MEMLO),l(MEMLO)
-  dta h(MC_mov+CMTAD+1),l(CMTAD+1),h(MC_2+DOSVEC),l(DOSVEC)
+  dta h(MC_mov+CMTADV),l(CMTADV),h(MC_2+DOSVEC),l(DOSVEC)
   dta h(MC_movE+KFFFF),l(KFFFF),h(MC_2+ECHOFLG),l(ECHOFLG)
 
+* X=0
+* set run cartridge or command processor
+        lda INCMND
+        sta TRNSMZ
+* insert handler for D:
+        ldy #$00
+RESI5   ldx HATABS,Y
+        beq RESI7
+        iny
+        iny
+        iny
+        cpy #$1E
+        bne RESI5
+* at least take the last entry $1E
+RESI7   ldx #$FD
+RESI8   lda RESITAB-$FD,X
+        sta HATABS,Y
+        iny
+        inx
+        bne RESI8
+* X=0
+* set up DCBs and FCBs
 * MAZE - LAST1 FCBIOCB (never mind)
 *      - SEC1CHG
 *      - DCBs
 *      - FCBs = $FF
 *      - BUFDRIV - BUFTIME
-
-* X=0
+DINIT   ldx #$00
         txa
-RESI1   sta FCBDIRP+1,X
-        cpx #$97
+RESI1   sta DAT_END-$100,X  ;FCBDIRP+1,X
+        cpx <$100-FCBS_LN   ;#$97
         bcc RESI1B
-        dec FCBMAPX+1,X
+        dec FCBS-$100+FCBS_LN,X                ;FCBMAPX+1,X
 RESI1B  inx
         bne RESI1
 * drive# do DCB (A=0, X=0)
@@ -128,24 +140,6 @@ RESI4   iny
         bcc RESI4
         beq RESI3
 * A=5*26=130 (->MI)
-        ldy #$1E
-RESI5   ldx HATABS,Y
-        bne RESI6
-        tya
-RESI6   cpx #'D'
-        beq RESI7
-        dey
-        dey
-        dey
-        bpl RESI5
-        tay
-        bmi RET
-RESI7   ldx #$FD
-RESI8   lda RESITAB-$FD,X
-        sta HATABS,Y
-        iny
-        inx
-        bne RESI8
 RET     rts
 
 ADC_L   lda LDSA7C+1
@@ -337,8 +331,8 @@ CP      cld
         stx LMARGN
         stx TDOVER
         stx BUFOFF
-        dex
         stx INCMND
+        dex
         txs
 * close IOCB1
         jsr CPCIO
