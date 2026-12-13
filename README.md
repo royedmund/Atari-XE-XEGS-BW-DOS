@@ -54,3 +54,7 @@ This repository is dedicated to provide source code for BW-DOS and its tools.
 The version 1.5 is the version that will be maintained in the future.
 
 holgerjanz@abbuc.social
+
+## PICO MIDI BW experiment
+
+[Boot candidate and disk library](DISKS/README.md) · [Pico integration](PICO/README.md). The original Atari-XE-Midi-Player repository remains frozen. Initial BW-DOS single-density boot candidate is available as [DISKS/BOOT.ATR](DISKS/BOOT.ATR); physical validation pending.
