@@ -24,4 +24,4 @@ The R ($52) command on MIDI device $6D, unit 1 reads 64 bytes, AUX2=0. AUX1=0 di
 
 ## Status
 
-Source integration committed, local SDK compilation, updated mock test execution and physical input testing pending. Do not call this a validated release until hardware tests pass. Regressions: cold boot from PICOHD, D1-D4 access, MIDI playback, transfer, updater and optional D8. No new firmware binary published.
+Local SDK compilation and updated mock tests passed. On 13 December 2026 the operator demonstrated MIDIMON RX TEST 0.2 on the real Atari XEGS: flags $09 (input available and capture lease), zero dropped and malformed packets, two timestamped channel 1 Note On packets with zero velocity (release events). This confirms basic physical MIDI receive, not sustained throughput or all event classes. Broader regression tests remain pending. No firmware binary published.

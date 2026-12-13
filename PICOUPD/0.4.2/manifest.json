@@ -2,7 +2,7 @@
   "schema": 1,
   "project": "PICO MIDI BW",
   "embedded_version": "0.4.2",
-  "status": "operator build and mocked Atari tests passed; physical installation pending",
+  "status": "physical MIDI receive commissioning passed; broader regression tests pending",
   "source_commit": "70c7ce290d21ef52dcd5d07d1b70b04b5707c764",
   "package": "ATARISIO.UPD",
   "sha256": "5d006e8002833a09c262f742d146e1592908acb3e2245c4fec69c222f1cd7e43",
@@ -28,6 +28,6 @@
     "build": "87/87 linked",
     "mock_test": "PASS discovery, polling, timestamp/raw packet display, counters, short batch, discard, exit/display restore, old firmware failure",
     "evidence": "operator PowerShell output; binary not independently retrieved or verified",
-    "physical_input": "pending"
+    "physical_input": "PASS observed on real Atari XEGS, MIDIMON RX TEST 0.2, flags 09, queue/count 00 at idle, dropped/malformed 0, two displayed channel 1 zero-velocity Note On events; broader tests pending"
   }
 }

@@ -1,6 +1,36 @@
 {
+  "schema": 1,
+  "project": "PICO MIDI BW",
   "embedded_version": "0.4.3",
-  "status": "source candidate; tests and build pending",
+  "source_commit": "3ff8f5f191fa36a0e4b9ba004d2dc2145a8b6ca7",
+  "status": "operator SDK build and mocked Atari tests passed; firmware-side tests, packaging and physical MIDI THRU pending",
   "package": null,
-  "sha256": null
+  "sha256": null,
+  "package_tracked": false,
+  "sd_destination": "UPDATE/ATARISIO.UPD",
+  "features": [
+    "PICOHD",
+    "SD_PLAYER",
+    "TRACKER",
+    "FILE_TRANSFER",
+    "MIDIMON",
+    "PIANO_THRU"
+  ],
+  "build_report": {
+    "date": "2026-12-13",
+    "sdk": "2.3.0",
+    "board": "pico2",
+    "rom_version": "0.1027",
+    "image_type": "ARM Secure",
+    "tbyb": "not bought",
+    "binary_start": "0x10000000",
+    "binary_end": "0x1001f4f8",
+    "image_hash_verified": true,
+    "image_hash": "254D7D316171AE4535808C4172558D06D95EEDEF4A87B3D8726B716715036E99",
+    "build": "87/87 linked",
+    "mock_test": "PASS discovery, polling, timestamp/raw packet display, counters, short batch, discard, exit/display restore, old firmware failure",
+    "evidence": "operator PowerShell output; binary not independently retrieved",
+    "firmware_forwarding_test": "pending",
+    "physical_thru": "pending"
+  }
 }

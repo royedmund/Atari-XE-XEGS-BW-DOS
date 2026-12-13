@@ -4,11 +4,13 @@ All new firmware update packages for the PICO MIDI BW experiment belong here, in
 
 ## Current candidate
 
-BW V0.1.0 / embedded version 0.4.1 is the first PICOHD firmware candidate. Source exists; SDK compilation, binary verification and physical commissioning are pending. No ATARISIO.UPD or UF2 has been generated or published in this checkpoint.
+Embedded 0.4.1 established physical PICOHD boot and player operation. 0.4.2 demonstrated native MIDI input with MIDIMON on real hardware. 0.4.3 adds experimental live piano forwarding; operator SDK build and Atari mock tests passed, but packaging, firmware-side tests and live output remain pending. Firmware binaries remain local.
 
 | Directory | Purpose |
 |---|---|
-| 0.4.1/ | First PICOHD candidate; build record and future update package |
+| 0.4.1/ | First PICOHD hardware milestone |
+| 0.4.2/ | Native MIDIMON receive commissioning |
+| 0.4.3/ | Piano THRU candidate; build verified |
 | archive/ | Local copies of superseded updates |
 | README.md | Update procedure and release policy |
 
@@ -35,8 +37,8 @@ See [commissioning](../PICO/docs/picohd-commissioning.md) and [disk library](../
 
 ## Atari updater utility
 
-[Utility v0.2](utility-v0.2/README.md) adds live flash percentage without changing the firmware. The operator reported successful flash; physical hard-drive boot and version readback are still pending.
+[Utility v0.2](utility-v0.2/README.md) adds live flash percentage without changing the firmware. The operator reported successful flash and subsequently demonstrated PICOHD boot. The v0.2 progress display itself still needs physical validation.
 
-## Next candidate: 0.4.2
+## MIDI receive and piano commissioning
 
-Optional native MIDI receive service for PICOHD. Build and test instructions: [MIDIMON BW](../PICO/docs/midimon-bw.md). Source candidate only; no new update binary published.
+[0.4.2 MIDIMON](../PICO/docs/midimon-bw.md) has passed basic physical receive testing. [0.4.3 PIANO](../PICO/docs/piano-bw.md) has passed local SDK build and mocked Atari tests; physical MIDI THRU is pending. See the version manifests for evidence and limitations.

@@ -57,7 +57,7 @@ holgerjanz@abbuc.social
 
 ## PICO MIDI BW experiment
 
-[Boot candidate and disk library](DISKS/README.md) · [Pico integration](PICO/README.md). The original Atari-XE-Midi-Player repository remains frozen. Initial BW-DOS single-density boot candidate is available as [DISKS/BOOT.ATR](DISKS/BOOT.ATR); physical validation pending.
+[Boot candidate and disk library](DISKS/README.md) · [Pico integration](PICO/README.md). The original Atari-XE-Midi-Player repository remains frozen. Initial BW-DOS single-density boot candidate is available as [DISKS/BOOT.ATR](DISKS/BOOT.ATR); recovery boot and PICOHD boot have since been demonstrated on real hardware.
 
 ## Central disk-image library
 
@@ -65,4 +65,4 @@ All standalone historical ATRs and future PICOHD/ATR builds are organised under 
 
 ## Firmware update library
 
-All future PICO MIDI BW firmware update packages and version records belong in [PICOUPD](PICOUPD/README.md). The SD-card deployment path remains UPDATE/ATARISIO.UPD. The first embedded 0.4.1 candidate is awaiting SDK compilation and physical tests.
+All future PICO MIDI BW firmware update packages and version records belong in [PICOUPD](PICOUPD/README.md). The SD-card deployment path remains UPDATE/ATARISIO.UPD. V0.4.1 established PICOHD boot and playback; V0.4.2 demonstrated native MIDI receive; V0.4.3 piano forwarding is a compiled candidate awaiting physical validation.
