@@ -158,13 +158,13 @@ packet
     bne badpacket
     lda cin
     cmp #8
-    beq noteoff
+    jeq noteoff
     cmp #9
-    beq noteon
+    jeq noteon
     cmp #10
-    beq aftertouch
+    jeq aftertouch
     cmp #11
-    beq controller
+    jeq controller
     cmp #12
     jeq patchchange
     cmp #13
@@ -176,7 +176,7 @@ badpacket
 
 noteon
     lda midiaux2
-    beq noteoff
+    jeq noteoff
     jsr printchannel
     printsn 0, "ON  "
     jmp shownote
@@ -235,7 +235,7 @@ pitchbend
 systemmessage
     lda cin
     cmp #15
-    bne systemother
+    jne systemother
     lda onebyte
     cmp #$fe
     bne noactivesense
@@ -277,7 +277,7 @@ nocontinue
     rts
 nostop
     cmp #$ff
-    bne systemother
+    jne systemother
     prints 0, "RESET"
     rts
 
