@@ -23,6 +23,7 @@
 #include "otg_midi.h"
 #ifdef ATARI_MIDIMON
 #include "midi_rx.h"
+#include "piano_thru.h"
 #endif
 #endif
 #ifndef MIDI_DEVICE
@@ -59,6 +60,7 @@ static atomic_uint usb_state = ATOMIC_VAR_INIT(USB_WAIT);
 #ifdef ATARI_MIDIMON
 static midi_rx_queue rxq;
 static atomic_bool rx_requested,rx_available,rx_fault;
+static atomic_bool piano_requested,piano_active;
 static atomic_uint rx_last_poll;
 static uint32_t rx_ms(void){return (uint32_t)(time_us_64()/1000u);}
 static bool rx_lease(void){
@@ -66,13 +68,52 @@ static bool rx_lease(void){
     uint32_t last=atomic_load_explicit(&rx_last_poll,memory_order_acquire);
     return (uint32_t)(rx_ms()-last)<2000u;
 }
+/* Core 1 only. A live session is mutually exclusive with playback.
+ * The active flag is published before touching the synth. */
+static bool piano_busy(void){
+    return atomic_load(&piano_requested)||atomic_load(&piano_active);
+}
+static void piano_cleanup(void){
+    if(atomic_load(&piano_active)){
+        if(!piano_panic(otg_send))atomic_store(&rx_fault,true);
+        atomic_store(&piano_active,false);
+    }
+}
+static void piano_service(void){
+    if(!rx_lease()||atomic_load(&rx_fault)||!atomic_load(&rx_available)){
+        atomic_store(&piano_requested,false);
+        piano_cleanup();return;
+    }
+    if(!atomic_load(&piano_requested)){piano_cleanup();return;}
+    if(!atomic_load(&piano_active)){
+        atomic_store(&piano_active,true);
+        if(!atomic_load(&piano_requested)||!rx_lease()){
+            atomic_store(&piano_active,false);return;
+        }
+        if(!piano_start(otg_send)){
+            atomic_store(&rx_fault,true);atomic_store(&piano_requested,false);
+            piano_cleanup();
+        }
+    }
+}
 /* Core 1 only; never receive from inside SMF playback or scale scheduling. */
 static void rx_service(void){
+    piano_service();
     if(!rx_lease()||!atomic_load(&rx_available)||atomic_load(&rx_fault))return;
     uint8_t packet[64];uint16_t n=0;
     int rc=otg_receive(packet,&n);
-    if(rc<0){atomic_store(&rx_fault,true);return;}
-    if(rc>0 && rx_lease())rx_ingest(&rxq,rx_ms(),packet,n);
+    if(rc<0){atomic_store(&rx_fault,true);atomic_store(&piano_requested,false);piano_cleanup();return;}
+    if(rc>0 && rx_lease()){
+        rx_ingest(&rxq,rx_ms(),packet,n);
+        if(n<=64 && !(n&3u) && atomic_load(&piano_active)){
+            for(unsigned i=0;i<n && rx_lease() && atomic_load(&piano_requested);i+=4){
+                if(!piano_packet(otg_send,packet+i)){
+                    atomic_store(&rx_fault,true);atomic_store(&piano_requested,false);
+                    piano_cleanup();break;
+                }
+            }
+        }
+    }
 }
 #endif
 static unsigned usb_status(void) {
@@ -130,6 +171,9 @@ static void usb_worker(void) {
             while (hcd_port_speed()==HCD_SPEED_FULL) {
                 fw_core1_checkpoint();
                 if (usb_status()==USB_PLAYING) {
+#ifdef ATARI_MIDIMON
+                    atomic_store(&piano_requested,false);piano_cleanup();
+#endif
                     bool ok;
 #ifdef ATARI_SD_PLAYER
                     if (mp_state()==MP_PLAYING) ok=mp_play();
@@ -148,6 +192,7 @@ static void usb_worker(void) {
         }
  #ifdef ATARI_MIDIMON
         atomic_store(&rx_available,false);
+        atomic_store(&piano_requested,false);atomic_store(&piano_active,false);
 #endif
         /* No blind replay after an ambiguous transfer failure. Replug USB
          * to recover. Use SC-55 panic/reset if a note was left sounding. */
@@ -266,6 +311,11 @@ int main(void)
             send_byte(0x4e);continue;
         }
 #endif
+#ifdef ATARI_MIDIMON
+        if(piano_busy() && (frame[1]==0x47 || frame[1]==0x4a || frame[1]==0x50 || frame[1]==0x43)){
+            send_byte(0x4e);continue;
+        }
+#endif
         if (frame[1]==0x46 || frame[1]==0x47 || frame[1]==0x48 || frame[1]==0x4a) {
             uint8_t fw[16];
             uint16_t aux=(uint16_t)(frame[2]|((uint16_t)frame[3]<<8));
@@ -278,18 +328,21 @@ int main(void)
         if(frame[1]==0x52){ /* R: native receive discovery / poll / stop */
             uint8_t reply[RX_REPLY];
             unsigned op=frame[2];
-            if(frame[3]||op>2||fw_busy()){send_byte(0x4e);continue;}
-            if(op==1){
+            if(frame[3]||op>3||fw_busy()||(op==3 && (usb_status()==USB_PLAYING ||
+                !atomic_load(&rx_available)||atomic_load(&rx_fault)))){send_byte(0x4e);continue;}
+            if(op==1||op==3){
+                atomic_store(&piano_requested,op==3);
                 atomic_store_explicit(&rx_last_poll,rx_ms(),memory_order_release);
                 atomic_store_explicit(&rx_requested,true,memory_order_release);
             }else if(op==2){
+                atomic_store(&piano_requested,false);
                 atomic_store_explicit(&rx_requested,false,memory_order_release);
                 rx_discard(&rxq);
             }
             uint8_t flags=(atomic_load(&rx_available)?1:0)|
                 (usb_status()==USB_PLAYING?2:0)|(atomic_load(&rx_fault)?4:0)|
-                (rx_lease()?8:0);
-            rx_reply(&rxq,flags,op==1,reply);
+                (rx_lease()?8:0)|(atomic_load(&piano_active)?16:0);
+            rx_reply(&rxq,flags,op==1||op==3,reply);
             send_byte(0x41);sleep_us(1000);send_byte(0x43);sleep_us(1000);
             send_bytes(reply,sizeof reply);send_byte(checksum(reply,sizeof reply));continue;
         }
