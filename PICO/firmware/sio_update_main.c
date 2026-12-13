@@ -21,6 +21,9 @@
 #include "pico/multicore.h"
 #include "usb_hcd.h"
 #include "otg_midi.h"
+#ifdef ATARI_MIDIMON
+#include "midi_rx.h"
+#endif
 #endif
 #ifndef MIDI_DEVICE
 #define MIDI_DEVICE 0x6d
@@ -53,6 +56,25 @@ static void send_byte(uint8_t b) { send_bytes(&b, 1); }
  * to Atari SIO during enumeration and the entire scale. */
 enum { USB_WAIT=0, USB_READY=1, USB_PLAYING=2, USB_DONE=3, USB_ERROR=4 };
 static atomic_uint usb_state = ATOMIC_VAR_INIT(USB_WAIT);
+#ifdef ATARI_MIDIMON
+static midi_rx_queue rxq;
+static atomic_bool rx_requested,rx_available,rx_fault;
+static atomic_uint rx_last_poll;
+static uint32_t rx_ms(void){return (uint32_t)(time_us_64()/1000u);}
+static bool rx_lease(void){
+    if(!atomic_load_explicit(&rx_requested,memory_order_acquire))return false;
+    uint32_t last=atomic_load_explicit(&rx_last_poll,memory_order_acquire);
+    return (uint32_t)(rx_ms()-last)<2000u;
+}
+/* Core 1 only; never receive from inside SMF playback or scale scheduling. */
+static void rx_service(void){
+    if(!rx_lease()||!atomic_load(&rx_available)||atomic_load(&rx_fault))return;
+    uint8_t packet[64];uint16_t n=0;
+    int rc=otg_receive(packet,&n);
+    if(rc<0){atomic_store(&rx_fault,true);return;}
+    if(rc>0 && rx_lease())rx_ingest(&rxq,rx_ms(),packet,n);
+}
+#endif
 static unsigned usb_status(void) {
     return atomic_load_explicit(&usb_state, memory_order_acquire);
 }
@@ -87,6 +109,9 @@ static void usb_worker(void) {
     for (;;) {
         fw_core1_checkpoint();
         usb_set(USB_WAIT);
+#ifdef ATARI_MIDIMON
+        atomic_store(&rx_available,false);atomic_store(&rx_fault,false);
+#endif
 #ifdef ATARI_SD_PLAYER
         mp_abort();
 #endif
@@ -99,6 +124,9 @@ static void usb_worker(void) {
             usb_set(USB_ERROR);
         } else {
             usb_set(USB_READY);
+#ifdef ATARI_MIDIMON
+            atomic_store(&rx_available,otg_has_input());
+#endif
             while (hcd_port_speed()==HCD_SPEED_FULL) {
                 fw_core1_checkpoint();
                 if (usb_status()==USB_PLAYING) {
@@ -112,9 +140,15 @@ static void usb_worker(void) {
                     if (!ok) { usb_set(USB_ERROR); break; }
                     usb_set(USB_DONE);
                 }
+#ifdef ATARI_MIDIMON
+                else rx_service();
+#endif
                 sleep_ms(2);
             }
         }
+ #ifdef ATARI_MIDIMON
+        atomic_store(&rx_available,false);
+#endif
         /* No blind replay after an ambiguous transfer failure. Replug USB
          * to recover. Use SC-55 panic/reset if a note was left sounding. */
         while (hcd_port_speed()!=HCD_SPEED_NONE) { fw_core1_checkpoint(); sleep_ms(20); }
@@ -240,6 +274,26 @@ int main(void)
             send_bytes(fw,sizeof fw); send_byte(checksum(fw,sizeof fw));
             fw_tick(); continue;
         }
+#ifdef ATARI_MIDIMON
+        if(frame[1]==0x52){ /* R: native receive discovery / poll / stop */
+            uint8_t reply[RX_REPLY];
+            unsigned op=frame[2];
+            if(frame[3]||op>2||fw_busy()){send_byte(0x4e);continue;}
+            if(op==1){
+                atomic_store_explicit(&rx_last_poll,rx_ms(),memory_order_release);
+                atomic_store_explicit(&rx_requested,true,memory_order_release);
+            }else if(op==2){
+                atomic_store_explicit(&rx_requested,false,memory_order_release);
+                rx_discard(&rxq);
+            }
+            uint8_t flags=(atomic_load(&rx_available)?1:0)|
+                (usb_status()==USB_PLAYING?2:0)|(atomic_load(&rx_fault)?4:0)|
+                (rx_lease()?8:0);
+            rx_reply(&rxq,flags,op==1,reply);
+            send_byte(0x41);sleep_us(1000);send_byte(0x43);sleep_us(1000);
+            send_bytes(reply,sizeof reply);send_byte(checksum(reply,sizeof reply));continue;
+        }
+#endif
 #ifdef ATARI_SD_PLAYER
 #ifdef ATARI_TRACKER
         if(frame[1]==0x4d){ /* M: counter and selected GM instrument */
