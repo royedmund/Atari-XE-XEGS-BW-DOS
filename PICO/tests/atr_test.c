@@ -30,6 +30,8 @@ int main(void)
     check(128, 1040, 133120);
     check(256, 720, 183936);
     check(256, 8192, 384 + (8192 - 3) * 256);
+    check(128, 65535, 65535u * 128u);
+    check(256, 65535, 384u + (65535u - 3u) * 256u);
     puts("ATR geometry tests passed");
     return 0;
 }

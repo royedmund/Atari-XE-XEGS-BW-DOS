@@ -202,6 +202,9 @@ int main(void)
 #ifdef ATARI_FOUR_DRIVES
             || (frame[0]>=0x32 && frame[0]<=0x34)
 #endif
+#ifdef ATARI_PICOHD
+            || frame[0]==0x38
+#endif
         ) {
             unsigned unit=frame[0]-0x30;
             if(!sio_disk_unit_mounted(unit))continue;
