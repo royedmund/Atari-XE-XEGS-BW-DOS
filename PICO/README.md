@@ -27,3 +27,7 @@ Use the existing Pico SDK, GCC, CMake, Ninja and pico_fatfs. Firmware source is 
 ## Selected next storage direction
 
 [Virtual hard disk design](docs/picohd-design.md): bootable PICOHD.IMG with four logical BW-DOS partitions; replaces the four-large-ATR proposal. Implementation and testing pending.
+
+## Experimental Windows RS-232 upload (V0.4.7 candidate)
+
+[UART1 PC transfer hardware, protocol and commissioning](docs/pc-serial.md). Opt-in source only: transfer into FAT /TRANSFER, then use existing IMPORT2.XEX. Not an SIO2PC/RespeQt bridge; main USB-MIDI and SIO wiring unchanged. No firmware binary or hardware validation claimed.

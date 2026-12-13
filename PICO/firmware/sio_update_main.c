@@ -6,6 +6,9 @@
 #include <stdbool.h>
 #include "pico/stdlib.h"
 #include "hardware/uart.h"
+#ifdef ATARI_PC_SERIAL
+#include "pc_serial.h"
+#endif
 #ifdef ATARI_SD_DISK
 #include "sio_disk.h"
 #include "fw_update.h"
@@ -329,6 +332,9 @@ int main(void)
     sio_disk_mount();
     fw_boot_accept(sio_disk_mounted());
 #endif
+    #ifdef ATARI_PC_SERIAL
+    pc_serial_init();
+    #endif
     /* Wait for an idle bus rather than starting mid-command. */
     while (!gpio_get(CMD_PIN)) tight_loop_contents();
     while (true) {
@@ -336,6 +342,13 @@ int main(void)
         bool invalid = false;
         while (gpio_get(CMD_PIN)) {
             if (uart_is_readable(PORT)) (void)uart_getc(PORT);
+#ifdef ATARI_PC_SERIAL
+            bool allowed = !fw_busy() && !sio_xfer_active() && usb_status()!=USB_PLAYING;
+#ifdef ATARI_MIDIMON
+            allowed = allowed && !piano_busy();
+#endif
+            pc_serial_poll(allowed);
+#endif
         }
         uint64_t deadline = time_us_64() + 20000;
         while (!gpio_get(CMD_PIN)) {
@@ -364,6 +377,11 @@ int main(void)
         if (invalid || n != sizeof frame ||
             checksum(frame, 4) != frame[4])
             continue;
+#ifdef ATARI_PC_SERIAL
+        /* Explicit PC upload maintenance session: do not start SIO operations
+         * (including MIDI/flash) while the staging file is open. */
+        if(pc_serial_active()) continue;
+#endif
 #ifdef ATARI_SD_DISK
         if (frame[0] == 0x31
 #ifdef ATARI_FOUR_DRIVES

@@ -19,6 +19,6 @@ static inline bool xfer_name(const uint8_t raw[13],char out[13]){
     if(n==13||!base||(dot&&!ext))return false;
     for(unsigned i=n;i<13;i++)if(raw[i])return false;
     memcpy(out,raw,13);
-    return strcmp(out,"XFERPART.TMP")!=0;
+    return strcmp(out,"XFERPART.TMP")!=0 && strcmp(out,"SERPART.TMP")!=0;
 }
 #endif
