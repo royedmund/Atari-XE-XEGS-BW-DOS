@@ -12,3 +12,10 @@ Run python PICO/tests/test_axiom.py and python PICO/tools/build_axiom.py AXIOM.X
 
 ## Future recording/overdubbing
 Capture timestamped events at the Pico before SIO draining (monitor queue not reliable recording). Separate transport state: stop, play, record, overdub, loop. Pico owns USB scheduling, timestamping and merges live events with backing playback; SD writes stay on disk core. Use bounded queue with explicit overflow failure, track/channel routing, initial controller/program snapshot, tempo/PPQN, non-destructive takes, Standard MIDI File export and playback. Commit a completed take atomically, never modify original song when overdubbing. Reserve backing and live channels to avoid stuck notes/patch changes. Recording, playback and overdubbing require a later design and hardware tests; not implemented here.
+
+## Additional transport references (13 December 2026)
+
+- M-Audio *Axiom User Guide*, English, user-supplied Axiom_UG_EN.pdf (49 PDF pages). Section 3.8.2, printed page 28 / PDF page 29, confirms MMC assignment 149, device ID 127 and Data 2 command selection on Axiom 25. Appendix E describes assignable transport controls. Preserve the user's manuals locally; do not redistribute them here.
+- [Avid DUC — Controlling Transport with M-Audio Axiom 25](https://duc.avid.com/home/forum/legacy-products/-003-mbox-2-digi-002-original-mbox-digi-001-mac/156589-controlling-transport-with-m-audio-axiom-25). User-supplied research lead; original thread and legacy URL were inaccessible during review, so no technical claims are attributed to it.
+
+Transport design: MMC STOP 01 (implemented panic in live mode), PLAY 02, FF 04, REW 05, RECORD STROBE 06 (future). No standard simple MMC loop command is assumed; reserve the loop button for a future project-specific assignment. Record while playing will create a separate overdub take rather than overwrite the backing track. Verify each physical control with MIDIMON before relying on its assignment. Do not assume factory presets emit MMC.
