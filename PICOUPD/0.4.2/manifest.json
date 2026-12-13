@@ -2,10 +2,10 @@
   "schema": 1,
   "project": "PICO MIDI BW",
   "embedded_version": "0.4.2",
-  "status": "source candidate; build and tests pending",
+  "status": "operator build and mocked Atari tests passed; physical installation pending",
   "source_commit": "70c7ce290d21ef52dcd5d07d1b70b04b5707c764",
-  "package": null,
-  "sha256": null,
+  "package": "ATARISIO.UPD",
+  "sha256": "5d006e8002833a09c262f742d146e1592908acb3e2245c4fec69c222f1cd7e43",
   "features": [
     "PICOHD",
     "SD_PLAYER",
@@ -13,5 +13,21 @@
     "FILE_TRANSFER",
     "MIDIMON"
   ],
-  "sd_destination": "UPDATE/ATARISIO.UPD"
+  "sd_destination": "UPDATE/ATARISIO.UPD",
+  "package_tracked": false,
+  "payload_sha256": "e70b2e1296aac3f0ec869f9b3081d596bc1a7ea3bcbbc8d8af0f535727601e67",
+  "payload_bytes": 131072,
+  "expected_package_bytes": 131120,
+  "build_report": {
+    "date": "2026-12-13",
+    "sdk": "2.3.0",
+    "board": "pico2",
+    "rom_version": "0.1026",
+    "image_hash_verified": true,
+    "image_hash": "16e66210871dce9b74d0e02b94ca304c34dce8f544385b45ccd2bb769b584192",
+    "build": "87/87 linked",
+    "mock_test": "PASS discovery, polling, timestamp/raw packet display, counters, short batch, discard, exit/display restore, old firmware failure",
+    "evidence": "operator PowerShell output; binary not independently retrieved or verified",
+    "physical_input": "pending"
+  }
 }
