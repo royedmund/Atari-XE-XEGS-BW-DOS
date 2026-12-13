@@ -10,13 +10,18 @@
 #include "ff.h"
 #include "pc_serial.h"
 #include "xfer_name.h"
+#include "fw_update.h"
+#include <stdio.h>
 
 #define PC uart1
-#define TEMP "0:/TRANSFER/SERPART.TMP"
+#define UPDATE_MAX (256u*1024u+48u)
+#define STR1(x) #x
+#define STR(x) STR1(x)
 #define MAX_BYTES 8388480u
 #define BLOCK 128u
 static FIL file;
-static bool active, failed, discard;
+static bool active, failed, discard, replace, updating;
+static char temp[32], backup[32];
 static char line[300], dest[32];
 static unsigned used;
 static uint32_t size, offset, want_crc, crc;
@@ -51,30 +56,53 @@ static bool close_stage(void){
 static bool cancel(void){
     if(!active)return !failed;
     if(!close_stage())return false;
-    if(f_unlink(TEMP)!=FR_OK){failed=true;return false;}
+    if(f_unlink(temp)!=FR_OK){failed=true;return false;}
     return true;
 }
 static void command(bool allowed){
     char *op=strtok(line," "),*a=strtok(NULL," "),*b=strtok(NULL," "),
-         *c=strtok(NULL," "),*extra=strtok(NULL," ");
+         *c=strtok(NULL," "),*extra=strtok(NULL," "),*tail=strtok(NULL," ");
     if(!op)return;
-    if(!strcmp(op,"PING")&&!a){say("PICO-PC 1\n");return;}
+    if(!strcmp(op,"PING")&&!a){say("PICO-PC 2\n");return;}
+    if(!strcmp(op,"INFO")&&!a){say("FW " STR(ATARI_FW_MAJOR) "." STR(ATARI_FW_MINOR) "." STR(ATARI_FW_PATCH) "\n");return;}
     if(!strcmp(op,"ABORT")&&!a){say(cancel()?"OK\n":"ERR SD\n");return;}
     if(failed){say("ERR SD\n");return;}
     if(!allowed){say("ERR BUSY\n");return;}
-    if(!strcmp(op,"PUT")){
+    if(!strcmp(op,"PUT")||!strcmp(op,"PUTR")){
         uint8_t raw[13]={0};char safe[13];uint32_t len,hash;FILINFO info;
         if(active){say("ERR BUSY\n");return;}
-        if(!a||strlen(a)>12||!b||!c||extra||strlen(c)!=8||
-           !number(b,10,&len)||len>MAX_BYTES||!number(c,16,&hash)){
+        if(!a||!b||strlen(b)>12||!c||!extra||tail||strlen(extra)!=8||
+           !number(c,10,&len)||len>MAX_BYTES||!number(extra,16,&hash)){
             say("ERR ARG\n");return;
         }
-        memcpy(raw,a,strlen(a));
-        if(!xfer_name(raw,safe)){say("ERR NAME\n");return;}
-        strcpy(dest,"0:/TRANSFER/");strcat(dest,safe);
+        memcpy(raw,b,strlen(b));
+        if(!xfer_name(raw,safe)||!strcmp(safe,"SERPART.BAK")){say("ERR NAME\n");return;}
+        const char *dir=NULL;
+        updating=!strcmp(a,"UPDATE");
+        if(!strcmp(a,"TRANSFER"))dir="0:/TRANSFER/";
+        else if(!strcmp(a,"MIDI")){
+            const char *ext=strrchr(safe,'.');
+            if(!ext||strcmp(ext,".MID")||!len||len>65536u){say("ERR MIDI\n");return;}
+            dir="0:/MIDI/";
+        }else if(updating){
+            if(strcmp(safe,"ATARISIO.UPD")||len<4144u||len>UPDATE_MAX||(len-48u)%4096u){
+                say("ERR UPDATE\n");return;
+            }
+            dir="0:/UPDATE/";
+        }else{say("ERR DIR\n");return;}
+        replace=!strcmp(op,"PUTR");
+        strcpy(dest,dir);strcat(dest,safe);
+        strcpy(temp,dir);strcat(temp,"SERPART.TMP");
+        strcpy(backup,dir);strcat(backup,"SERPART.BAK");
         FRESULT st=f_stat(dest,&info);
-        if(st!=FR_NO_FILE){say(st==FR_OK?"ERR EXISTS\n":"ERR SD\n");return;}
-        if(f_open(&file,TEMP,FA_WRITE|FA_CREATE_NEW)!=FR_OK){say("ERR STAGE\n");return;}
+        if(st==FR_OK && (!replace||(info.fattrib&(AM_DIR|AM_RDO)))){
+            say("ERR EXISTS\n");return;
+        }
+        if(st!=FR_OK&&st!=FR_NO_FILE){say("ERR SD\n");return;}
+        replace=st==FR_OK;
+        if(f_stat(backup,&info)!=FR_NO_FILE){say("ERR RECOVERY\n");return;}
+        if(f_open(&file,temp,FA_WRITE|FA_CREATE_NEW)!=FR_OK){say("ERR STAGE\n");return;}
+        if(updating)fw_invalidate_package();
         size=len;offset=0;want_crc=hash;crc=UINT32_MAX;active=true;touch();
         say("OK\n");return;
     }
@@ -101,9 +129,14 @@ static void command(bool allowed){
         bool synced=f_sync(&file)==FR_OK;
         bool closed=close_stage();
         if(!synced||!closed){failed=true;say("ERR SD\n");return;}
-        /* FatFs rename must refuse an existing target. Preserve staging
-         * on rename failure; never overwrite or silently truncate. */
-        if(f_rename(TEMP,dest)!=FR_OK){failed=true;say("ERR RENAME\n");return;}
+        /* Keep the old file until the verified stage is closed. FatFs
+         * rename is not power-loss atomic; preserve recovery files on error. */
+        if(replace&&f_rename(dest,backup)!=FR_OK){failed=true;say("ERR BACKUP\n");return;}
+        if(f_rename(temp,dest)!=FR_OK){
+            if(replace)(void)f_rename(backup,dest);
+            failed=true;say("ERR RECOVERY\n");return;
+        }
+        if(replace&&f_unlink(backup)!=FR_OK){failed=true;say("ERR RECOVERY\n");return;}
         say("OK\n");return;
     }
     say("ERR CMD\n");

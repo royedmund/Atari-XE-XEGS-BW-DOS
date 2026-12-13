@@ -332,9 +332,9 @@ int main(void)
     sio_disk_mount();
     fw_boot_accept(sio_disk_mounted());
 #endif
-    #ifdef ATARI_PC_SERIAL
+#ifdef ATARI_PC_SERIAL
     pc_serial_init();
-    #endif
+#endif
     /* Wait for an idle bus rather than starting mid-command. */
     while (!gpio_get(CMD_PIN)) tight_loop_contents();
     while (true) {

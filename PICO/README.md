@@ -31,3 +31,7 @@ Use the existing Pico SDK, GCC, CMake, Ninja and pico_fatfs. Firmware source is 
 ## Experimental Windows RS-232 upload (V0.4.7 candidate)
 
 [UART1 PC transfer hardware, protocol and commissioning](docs/pc-serial.md). Opt-in source only: transfer into FAT /TRANSFER, then use existing IMPORT2.XEX. Not an SIO2PC/RespeQt bridge; main USB-MIDI and SIO wiring unchanged. No firmware binary or hardware validation claimed.
+
+### PicoSIO Manager CLI V0.4.8 candidate
+
+[Direct application, MIDI and firmware deployment](docs/pc-deploy.md). Protocol 2 supersedes the experimental V0.4.7 protocol. No automatic firmware flash or mounted disk image replacement. Source only until SDK build and physical commissioning.

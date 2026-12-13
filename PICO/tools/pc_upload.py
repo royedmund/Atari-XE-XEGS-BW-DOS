@@ -1,7 +1,9 @@
-"""Windows/PC uploader for the optional Pico UART1 maintenance service."""
+"""PicoSIO Manager CLI — Windows serial deployment (protocol 2)."""
 import argparse
+import hashlib
 import pathlib
 import re
+import struct
 import sys
 import zlib
 
@@ -11,54 +13,93 @@ BLOCK = 128
 def exchange(port, command, expected=b"OK"):
     port.write(command.encode("ascii") + b"\n")
     reply = port.readline().strip()
-    if reply != expected:
+    if expected is not None and reply != expected:
         raise RuntimeError(f"{command.split()[0]}: {reply.decode('ascii', 'replace') or 'timeout'}")
+    return reply
 
-def upload(port, path, name):
+def check_package(data, installed):
+    if len(data)<48 or data[:8]!=b"ATUP2350" or data[11]!=1:
+        raise ValueError("Not an Atari RP2350 update package")
+    size=struct.unpack_from("<I",data,12)[0]
+    body=data[48:]
+    if not size or size>262144 or size%4096 or size!=len(body) or hashlib.sha256(body).digest()!=data[16:48]:
+        raise ValueError("Invalid package size or SHA256")
+    tag=b"ATARISIO-RP23"
+    if body.count(tag)!=1 or body[body.index(tag)+len(tag):body.index(tag)+len(tag)+3]!=data[8:11]:
+        raise ValueError("Invalid embedded project/version marker")
+    if tuple(data[8:11])<=installed:
+        raise ValueError("Update version must exceed running firmware")
+    return tuple(data[8:11])
+
+def upload(port, path, name, area="TRANSFER", overwrite=False, progress=None):
     name = name.upper()
-    if not re.fullmatch(r"[A-Z][A-Z0-9]{0,7}(\.[A-Z0-9]{1,3})?", name) or name in {"SERPART.TMP", "XFERPART.TMP"}:
+    if not re.fullmatch(r"[A-Z][A-Z0-9]{0,7}(\.[A-Z0-9]{1,3})?", name) or name in {"SERPART.TMP", "SERPART.BAK", "XFERPART.TMP"}:
         raise ValueError("Use an Atari 8.3 filename starting with A-Z")
+    if area not in {"TRANSFER","MIDI","UPDATE"}:
+        raise ValueError("Unknown destination")
     with pathlib.Path(path).open("rb") as source:
-        data = source.read(MAX_BYTES + 1)
-    if len(data) > MAX_BYTES:
+        data=source.read(MAX_BYTES+1)
+    if len(data)>MAX_BYTES:
         raise ValueError("File exceeds upload limit")
-    exchange(port, "PING", b"PICO-PC 1")
-    started = False
+    if area=="MIDI" and (not name.endswith(".MID") or not 14<=len(data)<=65536 or data[:4]!=b"MThd"):
+        raise ValueError("Expected an 8.3 .MID Standard MIDI File up to 64 KiB")
+    exchange(port,"PING",b"PICO-PC 2")
+    if area=="UPDATE":
+        if name!="ATARISIO.UPD":
+            raise ValueError("Update destination must be ATARISIO.UPD")
+        response=exchange(port,"INFO",None)
+        match=re.fullmatch(rb"FW (\d+)\.(\d+)\.(\d+)",response)
+        if not match:
+            raise RuntimeError("Cannot establish installed firmware version")
+        version=check_package(data,tuple(map(int,match.groups())))
+        print("Validated update %d.%d.%d (upload only, no flash)" % version)
+    started=False
     try:
-        exchange(port, f"PUT {name} {len(data)} {zlib.crc32(data):08X}")
-        started = True
-        for pos in range(0, len(data), BLOCK):
-            exchange(port, f"DATA {pos} {data[pos:pos+BLOCK].hex()}")
-        exchange(port, "END")
-        started = False
-    except (Exception, KeyboardInterrupt):
+        exchange(port,f"{'PUTR' if overwrite else 'PUT'} {area} {name} {len(data)} {zlib.crc32(data):08X}")
+        started=True
+        for pos in range(0,len(data),BLOCK):
+            block=data[pos:pos+BLOCK]
+            exchange(port,f"DATA {pos} {block.hex()}")
+            if progress:
+                progress(pos+len(block),len(data))
+        exchange(port,"END")
+        started=False
+    except (Exception,KeyboardInterrupt):
         if started:
             try:
-                exchange(port, "ABORT")
+                exchange(port,"ABORT")
             except Exception:
                 pass
         raise
-    print(f"Uploaded {name}: {len(data)} bytes, CRC32 {zlib.crc32(data):08X}")
+    print(f"Uploaded /{area}/{name}: {len(data)} bytes, CRC32 {zlib.crc32(data):08X}")
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("port", help="Windows COM port, e.g. COM5")
-    p.add_argument("file", nargs="?", help="file to upload; omit to probe")
-    p.add_argument("--name", help="destination Atari 8.3 filename")
-    args = p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("port",help="Windows COM port, e.g. COM5")
+    p.add_argument("file",nargs="?",help="file to upload; omit to probe")
+    p.add_argument("--name",help="destination Atari 8.3 filename")
+    p.add_argument("--area",choices=["TRANSFER","MIDI","UPDATE"],default="TRANSFER")
+    p.add_argument("--overwrite",action="store_true",help="explicitly replace existing file")
+    args=p.parse_args()
     try:
         import serial
-        with serial.Serial(args.port, 115200, timeout=5, write_timeout=5,
-                           xonxoff=False, rtscts=False, dsrdtr=False) as port:
+        with serial.Serial(args.port,115200,timeout=5,write_timeout=5,xonxoff=False,rtscts=False,dsrdtr=False) as port:
             if args.file:
-                upload(port, args.file, args.name or pathlib.Path(args.file).name)
+                name=args.name or ("ATARISIO.UPD" if args.area=="UPDATE" else pathlib.Path(args.file).name)
+                last=[-1]
+                def progress(done,total):
+                    percent=done*100//total
+                    if percent//10!=last[0]:
+                        last[0]=percent//10
+                        print(f"{percent}% ({done}/{total})",flush=True)
+                upload(port,args.file,name,args.area,args.overwrite,progress)
             else:
-                exchange(port, "PING", b"PICO-PC 1")
-                print("PICO-PC 1")
-    except (Exception, KeyboardInterrupt) as error:
-        print(f"Transfer failed: {error}; verify destination after an ambiguous END timeout.", file=sys.stderr)
+                exchange(port,"PING",b"PICO-PC 2")
+                print("PICO-PC 2; "+exchange(port,"INFO",None).decode("ascii"))
+    except (Exception,KeyboardInterrupt) as error:
+        print(f"Transfer failed: {error}; verify destination after ambiguous END timeout.",file=sys.stderr)
         return 1
     return 0
 
-if __name__ == "__main__":
+if __name__=="__main__":
     raise SystemExit(main())
