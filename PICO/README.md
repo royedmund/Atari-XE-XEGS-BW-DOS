@@ -23,3 +23,7 @@ BW-DOS supports SpartaDOS-style subdirectories. Local manual files [MD](../1.5/M
 ## Future build
 
 Use the existing Pico SDK, GCC, CMake, Ninja and pico_fatfs. Firmware source is under PICO/firmware. Historical flags and protocol are in [file-transfer](docs/file-transfer.md); change CMake source path to PICO/firmware and package script to PICO/tools/package_update.py if building from repository root. Choose a new version only when required by an actual firmware change. The copied historical docs refer to the original worktree and private DOS XE images; they are not deployment instructions for this experiment.
+
+## Selected next storage direction
+
+[Virtual hard disk design](docs/picohd-design.md): bootable PICOHD.IMG with four logical BW-DOS partitions; replaces the four-large-ATR proposal. Implementation and testing pending.
