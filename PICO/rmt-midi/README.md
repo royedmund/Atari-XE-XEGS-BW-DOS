@@ -56,7 +56,7 @@ implementation (not a native Atari/emulator/SC-55 playback test):
 - legacy/rmt_128/songs/examples/speedchanges.rmt: 4 voices, 30 rows, 138 events, 604 MIDI bytes
 - asm/Patch-16/music.rmt: 8 voices, 2480 rows, 14843 events, 58632 MIDI bytes
 
-## Phase 1 — Native Atari editor (planned, not implemented)
+## Phase 1 — Native Atari editor (0.1 initial offline editor)
 
 Candidate name RMTMIDI.XEX. Initial 4 visible tracks with track banks,
 16 logical MIDI channels, 64-row patterns, note/instrument/volume/effect
@@ -87,3 +87,16 @@ speed changes, loops, instrument envelope and volume semantics. Add
 per-instrument GM mapping and optional supported MIDI effect mappings.
 Treat POKEY-specific timbres as a separate, non-equivalent sound source;
 no claim that a GM module reproduces the original chip sound.
+
+## RMTMIDI.XEX V0.1 — commissioning build
+
+Build from the repository root (Node.js, no packages):
+
+```powershell
+node .\PICO\rmt-midi\build-rmt-midi.mjs --self-test
+node .\PICO\rmt-midi\build-rmt-midi.mjs RMTMIDI.XEX
+```
+
+Output: 10,302 bytes. A matching commissioning binary is included at `PICO/rmt-midi/RMTMIDI.XEX`. The test executes the generated 6502 instructions in a minimal mocked CPU; no ANTIC, real Atari, BW-DOS or sound hardware has been tested. Use Altirra first with 64K and BASIC disabled, then a disposable BW-DOS disk or the existing IMPORT2 workflow. Fixed memory ranges: code $4000, pattern data $6000-$7FFF, screen $8000-$83FF, display list $8400-$841E. Check BW-DOS memory configuration before loading; the XEX loader writes these ranges before entry. ESC restores display registers and returns. No firmware change, no disk writes and no SIO commands.
+
+Eight independent 64-row patterns, four tracks, 16 visible rows at a time. Each cell is four bytes: MIDI note ($FF empty), zero-based GM program 0–127, velocity 1–127 (default 100), reserved effect byte. Hexadecimal display. Controls: I/K row, J/L track, O/P pattern, Q/W octave (0–8), F/T program down/up, U/Y velocity down/up, SPACE clears note, ESC exits. Note keys Z S X D C V G B H N A M are chromatic C through B; entry advances one row. Default octave 4 (MIDI C4=$3C). Selection wraps. Patterns are volatile and lost on reload. No MIDI audition, playback, recording, saving, file export, effects, song order or MIDI keyboard input yet. The OFFLINE label is intentional. Next: native file export and Pico scheduler integration. The initial interface uses hex notes and unmodified key presses, not the full original RMT UI.
