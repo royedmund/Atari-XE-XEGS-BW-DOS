@@ -25,6 +25,7 @@
 #include "midi_rx.h"
 #include "piano_thru.h"
 #include "axiom_thru.h"
+#include "axiom_seq.h"
 #endif
 #endif
 #ifndef MIDI_DEVICE
@@ -64,12 +65,25 @@ static atomic_bool rx_requested,rx_available,rx_fault;
 enum { LIVE_NONE=0, LIVE_PIANO=1, LIVE_AXIOM=2, LIVE_STARTING=3 };
 static atomic_uint live_requested,live_active;
 static axiom_live axiom;
+static axiom_seq take;
+static atomic_uint seq_mailbox,seq_summary,seq_elapsed,seq_duration;
 static atomic_uint rx_last_poll;
 static uint32_t rx_ms(void){return (uint32_t)(time_us_64()/1000u);}
 static bool rx_lease(void){
     if(!atomic_load_explicit(&rx_requested,memory_order_acquire))return false;
     uint32_t last=atomic_load_explicit(&rx_last_poll,memory_order_acquire);
     return (uint32_t)(rx_ms()-last)<2000u;
+}
+/* Core 1 owns the take; core 0 only reads atomic telemetry and posts a
+ * single command. State/count are packed together; time is approximate UI
+ * telemetry, not used to schedule playback. */
+static void seq_publish(void){
+    atomic_store(&seq_elapsed,axseq_elapsed(&take,rx_ms()));
+    atomic_store(&seq_duration,take.duration);
+    atomic_store(&seq_summary,((unsigned)take.count<<8)|take.state);
+}
+static void seq_reset(void){
+    axseq_reset(&take);atomic_store(&seq_mailbox,0);seq_publish();
 }
 /* Core 1 owns live output and touched-channel state. The SIO core
  * requests a mode; STARTING also blocks playback/flash until init completes. */
@@ -80,7 +94,7 @@ static void live_cleanup(void){
     unsigned active=atomic_load(&live_active);
     bool ok=true;
     if(active==LIVE_PIANO)ok=piano_panic(otg_send);
-    if(active==LIVE_AXIOM)ok=axiom_panic(&axiom,otg_send);
+    if(active==LIVE_AXIOM){ok=axiom_panic(&axiom,otg_send);seq_reset();}
     if(!ok)atomic_store(&rx_fault,true);
     atomic_store(&live_active,LIVE_NONE);
 }
@@ -96,6 +110,7 @@ static void live_service(void){
     if(atomic_load(&live_requested)!=wanted||!rx_lease()){
         atomic_store(&live_active,LIVE_NONE);return;
     }
+    if(wanted==LIVE_AXIOM)seq_reset();
     bool ok=wanted==LIVE_AXIOM?axiom_start(&axiom,otg_send):piano_start(otg_send);
     atomic_store(&live_active,wanted);
     if(!ok){
@@ -105,6 +120,14 @@ static void live_service(void){
 static void rx_service(void){
     live_service();
     if(!rx_lease()||!atomic_load(&rx_available)||atomic_load(&rx_fault))return;
+    if(atomic_load(&live_active)==LIVE_AXIOM && atomic_load(&live_requested)==LIVE_AXIOM){
+        unsigned cmd=atomic_exchange(&seq_mailbox,0);
+        if((cmd&&!axseq_command(&take,&axiom,otg_send,cmd,rx_ms()))||
+            !axseq_tick(&take,&axiom,otg_send,rx_ms())){
+            atomic_store(&rx_fault,true);atomic_store(&live_requested,LIVE_NONE);live_cleanup();return;
+        }
+        seq_publish();
+    }
     uint8_t packet[64];uint16_t n=0;
     int rc=otg_receive(packet,&n);
     if(rc<0){atomic_store(&rx_fault,true);atomic_store(&live_requested,LIVE_NONE);live_cleanup();return;}
@@ -113,7 +136,7 @@ static void rx_service(void){
         unsigned mode=atomic_load(&live_active);
         if(n<=64&&!(n&3u)&&(mode==LIVE_PIANO||mode==LIVE_AXIOM)){
             for(unsigned i=0;i<n&&rx_lease()&&atomic_load(&live_requested)==mode;i+=4){
-                bool ok=mode==LIVE_AXIOM?axiom_packet(&axiom,otg_send,packet+i):piano_packet(otg_send,packet+i);
+                bool ok=mode==LIVE_AXIOM?axseq_packet(&take,&axiom,otg_send,packet+i,rx_ms()):piano_packet(otg_send,packet+i);
                 if(!ok){
                     atomic_store(&rx_fault,true);atomic_store(&live_requested,LIVE_NONE);live_cleanup();break;
                 }
@@ -199,7 +222,7 @@ static void usb_worker(void) {
  #ifdef ATARI_MIDIMON
         atomic_store(&rx_available,false);
         atomic_store(&live_requested,LIVE_NONE);atomic_store(&live_active,LIVE_NONE);
-        atomic_store(&rx_requested,false);
+        atomic_store(&rx_requested,false);seq_reset();
 #endif
         /* No blind replay after an ambiguous transfer failure. Replug USB
          * to recover. Use SC-55 panic/reset if a note was left sounding. */
@@ -332,6 +355,28 @@ int main(void)
             fw_tick(); continue;
         }
 #ifdef ATARI_MIDIMON
+        if(frame[1]==0x59){ /* Y: Axiom sequencer status / transport */
+            unsigned op=frame[2];
+            if(frame[3]||fw_busy()||(op!=0&&op!=AX_STOP&&op!=AX_PLAY_CMD&&op!=AX_RECORD_CMD)){
+                send_byte(0x4e);continue;
+            }
+            if(op){
+                if(atomic_load(&live_active)!=LIVE_AXIOM||atomic_load(&live_requested)!=LIVE_AXIOM||!rx_lease()||atomic_load(&rx_fault)){
+                    send_byte(0x4e);continue;
+                }
+                if(op==AX_STOP)atomic_store(&seq_mailbox,op);
+                else {
+                    unsigned expected=0;
+                    if(!atomic_compare_exchange_strong(&seq_mailbox,&expected,op)){send_byte(0x4e);continue;}
+                }
+            }
+            uint8_t reply[16]={'A','X','S','!',1};
+            unsigned summary=atomic_load(&seq_summary);
+            reply[5]=(uint8_t)summary;reply[6]=(uint8_t)(summary>>8);reply[7]=(uint8_t)(summary>>16);
+            rx_le32(reply+8,atomic_load(&seq_elapsed));rx_le32(reply+12,atomic_load(&seq_duration));
+            send_byte(0x41);sleep_us(1000);send_byte(0x43);sleep_us(1000);
+            send_bytes(reply,sizeof reply);send_byte(checksum(reply,sizeof reply));continue;
+        }
         if(frame[1]==0x52){ /* R: native receive discovery / poll / stop */
             uint8_t reply[RX_REPLY];
             unsigned op=frame[2];

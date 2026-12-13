@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "project": "PICO MIDI BW",
+  "embedded_version": "0.4.5",
+  "status": "source candidate; local host sequencer and mock Atari tests passed; SDK build and hardware pending",
+  "base_commit": "99f467354ed3bc70f0e4ff186c3b577757d4abdb",
+  "package": null,
+  "sha256": null,
+  "features": [
+    "PICOHD",
+    "MIDIMON",
+    "PIANO_THRU",
+    "AXIOM_GM",
+    "AXIOM_RAM_RECORD_PLAY"
+  ],
+  "sd_destination": "UPDATE/ATARISIO.UPD",
+  "atari_application": {
+    "name": "AXREC.XEX",
+    "bytes": 5837,
+    "sha256": "f4e6b43f2ecda7eef67fb5223f1aaf4886991df99131b1afe12f1181662bdb53",
+    "tracked": false
+  }
+}
