@@ -8,13 +8,13 @@ from pathlib import Path
 from build_picohd import Reader, require, u16, u24, w16, w24, name83
 
 MASTER = "43d560141bcf2ddc0ab867886b79df9303db0f8a"
-UPDATER = "0c885a1486803c9778a7db17ba4754400b4bd0b30f416c864a06c22c8f2baa9f"
+UPDATERS = {"0c885a1486803c9778a7db17ba4754400b4bd0b30f416c864a06c22c8f2baa9f", "d25f7f43865ede82f6b91e7fe79e8724950220cc88d3014090aa1183bd6dc467"}
 
 def build(raw, xex):
     require(hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()==MASTER,
             "Expected original DISKS/BOOT.ATR; input not modified")
-    require(hashlib.sha256(xex).hexdigest()==UPDATER,
-            "Expected v001 PICOUPD.XEX; rebuild/check updater first")
+    require(hashlib.sha256(xex).hexdigest() in UPDATERS,
+            "Expected approved BW PICOUPD.XEX v0.1 or v0.2")
     r=Reader(raw).inspect()
     require(r.ss==128 and r.n==720 and r.maps==1 and raw[15]&1,
             "Expected protected single-density master")

@@ -32,3 +32,7 @@ PICOUPD is the repository library only. The firmware reads exactly 0:/UPDATE/ATA
 With PICOHD support enabled, the new firmware prefers a valid root PICOHD.IMG, presenting SYSTEM as D1 and other partitions as D2-D4. A root FLOPPY.CFG selects legacy ATR mode at cold start. If PICOHD.IMG is absent, legacy root ATRs are used. A present but invalid hard image is rejected; no automatic fallback in that case. D8 is optional DISKS/D8.ATR. Keep known-good BOOT.ATR and recovery instructions available.
 
 See [commissioning](../PICO/docs/picohd-commissioning.md) and [disk library](../DISKS/README.md).
+
+## Atari updater utility
+
+[Utility v0.2](utility-v0.2/README.md) adds live flash percentage without changing the firmware. The operator reported successful flash; physical hard-drive boot and version readback are still pending.
