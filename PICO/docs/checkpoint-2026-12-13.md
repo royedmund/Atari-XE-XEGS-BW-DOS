@@ -10,3 +10,11 @@ Operator evidence from real Atari XEGS / Sony Trinitron and local PowerShell out
 - PIANO.XEX mocked Atari tests passed, V0.4.3 build linked 87/87 and picotool verified image. Package hash, firmware-side tests and physical SC-55 output pending.
 
 The original Atari-XE-Midi-Player repository stays frozen. Actual local firmware packages, live PICOHD.IMG, separately delivered utility builds and photos are not included in this documentation-only checkpoint.
+
+
+## Evening checkpoint — 13 December 2026
+
+- V0.4.4 package generation and both SHA256 values were reported by the operator and recorded in its manifest. PIANO.XEX works on hardware; AXIOM.XEX initially reported an SIO protocol error, with installed firmware version suspected. Do not mark AXIOM hardware commissioning complete without explicit confirmation.
+- V0.4.5 source checkpoint feb9201 adds single-take RAM record/playback. V0.4.6 source checkpoint 2383f92 adds MMC command 03 loop toggle (operator captured 04 F0 7F 7F / 07 06 03 F7), SD MIDI file browsing, Open, Save New and confirmed Overwrite. The user requested local build instructions; no V0.4.6 compilation, packaging, installation or physical file-operation results have been supplied here.
+- Next session: run Studio regression tests, build/verify V0.4.6 and AXSTUDIO.XEX, confirm installed version and use disposable MIDI files to test record/stop/play, loop, open, new save and overwrite before working on overdubbing. Preserve the known-working firmware and SD backup.
+- [Milestone gallery](milestone-gallery.md) includes three authentic photograph previews. Seven original photos are in a separate archive, not yet committed in full resolution. No changes to firmware, binaries or disk images in this checkpoint.
