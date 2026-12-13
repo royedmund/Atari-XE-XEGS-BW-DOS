@@ -20,11 +20,19 @@ unsigned axfile_open(axiom_seq *q,const char *path){
 }
 unsigned axfile_save(axiom_seq *q,char path[24],bool overwrite){
     FILINFO info;FIL f;UINT done=0;
+#if FF_USE_LFN
+    char full[sizeof info.fname+8];
+#else
+    char full[24];
+#endif
+    const char *dest=path;
     if(q->state!=AX_READY||!q->count)return AXF_EMPTY;
     size_t n=axsmf_encode(q,bytes,sizeof bytes);if(!n)return AXF_FORMAT;
     if(f_stat(TEMP,&info)!=FR_NO_FILE||f_stat(BACKUP,&info)!=FR_NO_FILE)return AXF_RECOVERY;
     if(overwrite){
         if(f_stat(path,&info)!=FR_OK||(info.fattrib&(AM_DIR|AM_RDO)))return AXF_NAME;
+        if(strlen(info.fname)+9>sizeof full)return AXF_NAME;
+        memcpy(full,"0:/MIDI/",8);strcpy(full+8,info.fname);dest=full;
     }else{
         bool found=false;
         for(unsigned i=1;i<=9999;i++){
@@ -40,11 +48,11 @@ unsigned axfile_save(axiom_seq *q,char path[24],bool overwrite){
     bool ok=wr==FR_OK&&done==n&&f_sync(&f)==FR_OK;
     if(f_close(&f)!=FR_OK)ok=false;
     if(!ok){return f_unlink(TEMP)==FR_OK?AXF_IO:AXF_RECOVERY;}
-    if(overwrite&&f_rename(path,BACKUP)!=FR_OK){
+    if(overwrite&&f_rename(dest,BACKUP)!=FR_OK){
         return f_unlink(TEMP)==FR_OK?AXF_IO:AXF_RECOVERY;
     }
-    if(f_rename(TEMP,path)!=FR_OK){
-        if(overwrite&&f_rename(BACKUP,path)!=FR_OK)return AXF_RECOVERY;
+    if(f_rename(TEMP,dest)!=FR_OK){
+        if(overwrite&&f_rename(BACKUP,dest)!=FR_OK)return AXF_RECOVERY;
         return f_unlink(TEMP)==FR_OK?AXF_IO:AXF_RECOVERY;
     }
     if(overwrite&&f_unlink(BACKUP)!=FR_OK)return AXF_RECOVERY;

@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "project": "PICO MIDI BW",
+  "embedded_version": "0.4.6",
+  "status": "source candidate; tests, SDK build and physical commissioning pending",
+  "base_commit": "35d4cface87e8da9e1ca895143959a1f06bf9a71",
+  "package": null,
+  "sha256": null,
+  "features": [
+    "PICOHD",
+    "MIDIMON",
+    "PIANO_THRU",
+    "AXIOM_GM",
+    "AXIOM_RAM_RECORD_PLAY",
+    "AXIOM_MMC_LOOP",
+    "AXIOM_SMF_OPEN_SAVE"
+  ],
+  "sd_destination": "UPDATE/ATARISIO.UPD",
+  "atari_application": {
+    "name": "AXSTUDIO.XEX",
+    "tracked": false
+  }
+}
