@@ -405,6 +405,13 @@ int main(void)
         if (frame[0] != MIDI_DEVICE) continue;
         sleep_us(1000);
         if (!gpio_get(CMD_PIN)) continue;
+#ifdef ATARI_PC_SERIAL
+        if(frame[1]==0x66 && !frame[2] && !frame[3]){
+            uint8_t reply[8]={'P','C','S','!',2,ATARI_FW_MAJOR,ATARI_FW_MINOR,ATARI_FW_PATCH};
+            send_byte(0x41);sleep_us(1000);send_byte(0x43);sleep_us(1000);
+            send_bytes(reply,sizeof reply);send_byte(checksum(reply,sizeof reply));continue;
+        }
+#endif
 #ifdef ATARI_FILE_TRANSFER
         if(frame[1]>=0x60 && frame[1]<=0x65){
             if(fw_busy() || (usb_status()==USB_PLAYING && frame[1]!=0x65)){
