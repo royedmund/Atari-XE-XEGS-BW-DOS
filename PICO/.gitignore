@@ -1,0 +1,9 @@
+build/
+build-*/
+*.uf2
+*.elf
+*.map
+*.upd
+*.UPD
+*.o
+__pycache__/
