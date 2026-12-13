@@ -2,10 +2,10 @@
   "schema": 1,
   "project": "PICO MIDI BW",
   "embedded_version": "0.4.4",
-  "status": "source candidate; local host packet and mocked AXIOM XEX tests passed; SDK and hardware pending",
+  "status": "operator generated V0.4.4 update package; picotool verification and physical commissioning pending",
   "base_commit": "8e3efd5ea113d0279b2af61e9588c63a0ff8451c",
-  "package": null,
-  "sha256": null,
+  "package": "ATARISIO.UPD",
+  "sha256": "c53eaa2654acae4f46aac4b424cddb6001e9035d530ced767c8f56d2acbd7a71",
   "features": [
     "PICOHD",
     "SD_PLAYER",
@@ -24,5 +24,17 @@
     "tracked": false,
     "tests": "PASS poll, named events, zero velocity, drum note, short batch, ESC/R cleanup, display restoration, old firmware failure",
     "evidence": "locally built from exact committed generator and compatible assembler; adapted existing mock CPU harness; firmware not built here"
+  },
+  "package_tracked": false,
+  "payload_sha256": "9b15f9d4ea1ca52a15b4ae6666ddeab63e460dd392ae3bc61fc9aafbf831cebd",
+  "payload_bytes": 131072,
+  "expected_package_bytes": 131120,
+  "package_report": {
+    "date": "2026-12-13",
+    "embedded_version": "0.4.4",
+    "evidence": "operator PowerShell package generator and Get-FileHash output; local BIN/UPD not independently retrieved",
+    "picotool_verification": "pending operator output",
+    "expected_rom_version": "0.1028",
+    "physical_test": "pending"
   }
 }
