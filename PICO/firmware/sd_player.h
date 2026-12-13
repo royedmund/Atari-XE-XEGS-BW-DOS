@@ -9,6 +9,7 @@ void mp_select(unsigned slot);
 bool mp_select_entry(unsigned n);
 void mp_directory_refresh(void);
 void mp_directory_reply(unsigned n,uint8_t r[40]);
+bool mp_directory_path(unsigned n,char path[24]);
 void mp_load(void);
 bool mp_start(void);
 void mp_stop(void);

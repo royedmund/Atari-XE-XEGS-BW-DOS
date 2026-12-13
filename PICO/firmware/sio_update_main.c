@@ -26,6 +26,9 @@
 #include "piano_thru.h"
 #include "axiom_thru.h"
 #include "axiom_seq.h"
+#ifdef ATARI_SD_PLAYER
+#include "axiom_files.h"
+#endif
 #endif
 #endif
 #ifndef MIDI_DEVICE
@@ -67,6 +70,9 @@ static atomic_uint live_requested,live_active;
 static axiom_live axiom;
 static axiom_seq take;
 static atomic_uint seq_mailbox,seq_summary,seq_elapsed,seq_duration;
+#ifdef ATARI_SD_PLAYER
+static atomic_uint seq_file_gate; /* 0 idle, 1 request, 2 granted, 3 refused */
+#endif
 static atomic_uint rx_last_poll;
 static uint32_t rx_ms(void){return (uint32_t)(time_us_64()/1000u);}
 static bool rx_lease(void){
@@ -80,7 +86,7 @@ static bool rx_lease(void){
 static void seq_publish(void){
     atomic_store(&seq_elapsed,axseq_elapsed(&take,rx_ms()));
     atomic_store(&seq_duration,take.duration);
-    atomic_store(&seq_summary,((unsigned)take.count<<8)|take.state);
+    atomic_store(&seq_summary,((unsigned)take.count<<8)|take.state|(take.loop?0x80u:0));
 }
 static void seq_reset(void){
     axseq_reset(&take);atomic_store(&seq_mailbox,0);seq_publish();
@@ -117,7 +123,59 @@ static void live_service(void){
         atomic_store(&rx_fault,true);atomic_store(&live_requested,LIVE_NONE);live_cleanup();
     }
 }
+#ifdef ATARI_SD_PLAYER
+/* No FatFs on USB core. Grant only when idle; ownership transfers using
+ * seq_cst atomics. The SIO core renews the lease before returning ownership. */
+static void seq_file_service(void){
+    if(atomic_load(&seq_file_gate)!=1)return;
+    bool ok=atomic_load(&live_active)==LIVE_AXIOM&&atomic_load(&live_requested)==LIVE_AXIOM&&
+        rx_lease()&&!atomic_load(&rx_fault)&&!atomic_load(&seq_mailbox)&&
+        take.state!=AX_RECORD&&take.state!=AX_PLAY;
+    if(ok&&!axiom_panic(&axiom,otg_send)){atomic_store(&rx_fault,true);ok=false;}
+    unsigned expected=1;
+    if(!atomic_compare_exchange_strong(&seq_file_gate,&expected,ok?2u:3u)||!ok)return;
+    while(atomic_load(&seq_file_gate)==2)sleep_ms(1);
+    seq_publish();
+}
+static bool seq_file_acquire(void){
+    unsigned expected=0;
+    if(!atomic_compare_exchange_strong(&seq_file_gate,&expected,1))return false;
+    uint64_t end=time_us_64()+200000u;
+    while(atomic_load(&seq_file_gate)==1&&time_us_64()<end)sleep_ms(1);
+    expected=1;atomic_compare_exchange_strong(&seq_file_gate,&expected,0);
+    if(atomic_load(&seq_file_gate)==2)return true;
+    atomic_store(&seq_file_gate,0);return false;
+}
+static void seq_file_release(void){
+    atomic_store(&rx_last_poll,rx_ms());
+    atomic_store(&seq_file_gate,0);
+}
+/* Z: 40-byte reply. AUX2 operation, AUX1 index. Directory snapshot
+ * shares the existing MIDI browser. Never mutate a file without a gate. */
+static void seq_file_reply(unsigned op,unsigned index,uint8_t reply[40]){
+    memset(reply,0,40);memcpy(reply,"AXF!",4);
+    if(op>3||index>64||(op==2&&index)||((op==1||op==3)&&!index)){
+        reply[4]=AXF_NAME;return;
+    }
+    if(op==0&&index){mp_directory_reply(index,reply);memcpy(reply,"AXF!",4);if(reply[4])reply[4]=AXF_DIR;return;}
+    if(!seq_file_acquire()){reply[4]=AXF_BUSY;return;}
+    if(op==0){
+        mp_directory_refresh();mp_directory_reply(0,reply);memcpy(reply,"AXF!",4);
+        if(reply[4])reply[4]=AXF_DIR;
+    }else{
+        char path[24]={0};
+        if(op!=2&&!mp_directory_path(index,path))reply[4]=AXF_NAME;
+        else if(op==1)reply[4]=(uint8_t)axfile_open(&take,path);
+        else reply[4]=(uint8_t)axfile_save(&take,path,op==3);
+        if(path[0])memcpy(reply+8,path+8,strlen(path+8));
+    }
+    seq_file_release();
+}
+#endif
 static void rx_service(void){
+#ifdef ATARI_SD_PLAYER
+    seq_file_service();
+#endif
     live_service();
     if(!rx_lease()||!atomic_load(&rx_available)||atomic_load(&rx_fault))return;
     if(atomic_load(&live_active)==LIVE_AXIOM && atomic_load(&live_requested)==LIVE_AXIOM){
@@ -132,11 +190,11 @@ static void rx_service(void){
     int rc=otg_receive(packet,&n);
     if(rc<0){atomic_store(&rx_fault,true);atomic_store(&live_requested,LIVE_NONE);live_cleanup();return;}
     if(rc>0&&rx_lease()){
-        rx_ingest(&rxq,rx_ms(),packet,n);
+        uint32_t received=rx_ms();rx_ingest(&rxq,received,packet,n);
         unsigned mode=atomic_load(&live_active);
         if(n<=64&&!(n&3u)&&(mode==LIVE_PIANO||mode==LIVE_AXIOM)){
             for(unsigned i=0;i<n&&rx_lease()&&atomic_load(&live_requested)==mode;i+=4){
-                bool ok=mode==LIVE_AXIOM?axseq_packet(&take,&axiom,otg_send,packet+i,rx_ms()):piano_packet(otg_send,packet+i);
+                bool ok=mode==LIVE_AXIOM?axseq_packet(&take,&axiom,otg_send,packet+i,received):piano_packet(otg_send,packet+i);
                 if(!ok){
                     atomic_store(&rx_fault,true);atomic_store(&live_requested,LIVE_NONE);live_cleanup();break;
                 }
@@ -355,9 +413,22 @@ int main(void)
             fw_tick(); continue;
         }
 #ifdef ATARI_MIDIMON
+#ifdef ATARI_SD_PLAYER
+        if(frame[1]==0x5a){ /* Z: AXIOM SD file browser */
+            uint8_t reply[40];
+            if(fw_busy()||usb_status()==USB_PLAYING){send_byte(0x4e);continue;}
+#ifdef ATARI_FILE_TRANSFER
+            if(sio_xfer_active()){send_byte(0x4e);continue;}
+#endif
+            send_byte(0x41);
+            seq_file_reply(frame[3],frame[2],reply);
+            sleep_us(1000);send_byte(0x43);sleep_us(1000);
+            send_bytes(reply,sizeof reply);send_byte(checksum(reply,sizeof reply));continue;
+        }
+#endif
         if(frame[1]==0x59){ /* Y: Axiom sequencer status / transport */
             unsigned op=frame[2];
-            if(frame[3]||fw_busy()||(op!=0&&op!=AX_STOP&&op!=AX_PLAY_CMD&&op!=AX_RECORD_CMD)){
+            if(frame[3]>1||fw_busy()||(op!=0&&op!=AX_STOP&&op!=AX_PLAY_CMD&&op!=AX_LOOP_CMD&&op!=AX_RECORD_CMD)){
                 send_byte(0x4e);continue;
             }
             if(op){
@@ -370,9 +441,9 @@ int main(void)
                     if(!atomic_compare_exchange_strong(&seq_mailbox,&expected,op)){send_byte(0x4e);continue;}
                 }
             }
-            uint8_t reply[16]={'A','X','S','!',1};
+            uint8_t reply[16]={'A','X','S','!',(uint8_t)(frame[3]+1)};
             unsigned summary=atomic_load(&seq_summary);
-            reply[5]=(uint8_t)summary;reply[6]=(uint8_t)(summary>>8);reply[7]=(uint8_t)(summary>>16);
+            reply[5]=(uint8_t)(frame[3]?summary:summary&0x7fu);reply[6]=(uint8_t)(summary>>8);reply[7]=(uint8_t)(summary>>16);
             rx_le32(reply+8,atomic_load(&seq_elapsed));rx_le32(reply+12,atomic_load(&seq_duration));
             send_byte(0x41);sleep_us(1000);send_byte(0x43);sleep_us(1000);
             send_bytes(reply,sizeof reply);send_byte(checksum(reply,sizeof reply));continue;

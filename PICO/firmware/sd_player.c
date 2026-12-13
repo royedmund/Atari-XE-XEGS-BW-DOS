@@ -94,6 +94,10 @@ void mp_directory_refresh(void){
     if(f_closedir(&dir)!=FR_OK)dir_error=2;
     if(dir_error)entry_count=0;
 }
+bool mp_directory_path(unsigned n,char path[24]){
+    if(!n||n>entry_count||dir_error)return false;
+    memcpy(path,"0:/MIDI/",8);strcpy(path+8,entries[n-1].alias);return true;
+}
 void mp_directory_reply(unsigned n,uint8_t r[40]){
     memset(r,0,40);memcpy(r,"DIR!",4);
     r[4]=(uint8_t)dir_error;r[5]=(uint8_t)entry_count;

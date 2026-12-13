@@ -8,15 +8,16 @@
 #endif
 #define AXSEQ_LIMIT_MS 600000u
 enum { AX_EMPTY,AX_RECORD,AX_READY,AX_PLAY,AX_FULL,AX_ERROR };
-enum { AX_STOP=1,AX_PLAY_CMD=2,AX_RECORD_CMD=6 };
+enum { AX_STOP=1,AX_PLAY_CMD=2,AX_LOOP_CMD=3,AX_RECORD_CMD=6 };
 typedef struct { uint32_t ms; uint8_t p[4]; } axseq_event;
 typedef struct {
     axseq_event events[AXSEQ_CAP];
     uint16_t count,pos;
     uint8_t state;
+    bool loop;
     uint32_t start,duration;
 } axiom_seq;
-static inline void axseq_reset(axiom_seq *q){q->count=q->pos=0;q->state=AX_EMPTY;q->start=q->duration=0;}
+static inline void axseq_reset(axiom_seq *q){q->count=q->pos=0;q->state=AX_EMPTY;q->start=q->duration=0;q->loop=false;}
 static inline uint32_t axseq_elapsed(const axiom_seq *q,uint32_t now){
     if(q->state==AX_RECORD||q->state==AX_PLAY)return now-q->start;
     return q->duration;
@@ -29,6 +30,7 @@ static inline bool axseq_stop(axiom_seq *q,axiom_live *a,piano_send_fn send,uint
 }
 static inline bool axseq_command(axiom_seq *q,axiom_live *a,piano_send_fn send,unsigned cmd,uint32_t now){
     if(cmd==AX_STOP)return axseq_stop(q,a,send,now);
+    if(cmd==AX_LOOP_CMD){q->loop=!q->loop;return true;}
     if(cmd==AX_RECORD_CMD && q->state!=AX_RECORD && q->state!=AX_PLAY){
         if(!axiom_panic(a,send)){q->state=AX_ERROR;return false;}
         q->count=q->pos=0;q->duration=0;q->start=now;q->state=AX_RECORD;
@@ -67,7 +69,14 @@ static inline bool axseq_tick(axiom_seq *q,axiom_live *a,piano_send_fn send,uint
         if(!axiom_packet(a,send,e->p)){q->state=AX_ERROR;return false;}
         q->pos++;
     }
-    if(q->pos==q->count&&elapsed>=q->duration)return axseq_stop(q,a,send,now);
+    if(q->pos==q->count&&elapsed>=q->duration){
+        if(q->loop&&q->duration){
+            if(!axiom_panic(a,send)){q->state=AX_ERROR;return false;}
+            q->pos=0;q->start=now; /* no catch-up bursts across loop boundary */
+            return true;
+        }
+        return axseq_stop(q,a,send,now);
+    }
     return true;
 }
 #endif
