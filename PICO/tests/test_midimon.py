@@ -62,7 +62,7 @@ class CPU:
         raise AssertionError('timeout')
     def line(self,row):return ''.join(chr(x+32) for x in self.m[SCREEN+row*40:SCREEN+(row+1)*40])
 if __name__=='__main__':
-    c=CPU();c.run_to('loop');assert c.commands==[0,2];assert c.m[0x2c6]==0x84 and c.m[0x2c8]==0x84;c.step();c.run_to('loop');assert c.commands[-1]==1
+    c=CPU();c.run_to('loop');assert c.commands==[0,2];assert c.m[0x2c5]==0x9e and c.m[0x2c6]==0x94 and c.m[0x2c8]==0x94;c.step();c.run_to('loop');assert c.commands[-1]==1
     assert 'FLAGS: 09   QUEUE: 03   COUNT: 02' in c.line(3),c.line(3)
     assert 'DROPPED: 00001234   BAD: 00005678' in c.line(4),c.line(4)
     assert '12345678        09 90 3C 64' in c.line(7),c.line(7)

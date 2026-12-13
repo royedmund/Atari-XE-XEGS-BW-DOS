@@ -36,3 +36,7 @@ See [commissioning](../PICO/docs/picohd-commissioning.md) and [disk library](../
 ## Atari updater utility
 
 [Utility v0.2](utility-v0.2/README.md) adds live flash percentage without changing the firmware. The operator reported successful flash; physical hard-drive boot and version readback are still pending.
+
+## Next candidate: 0.4.2
+
+Optional native MIDI receive service for PICOHD. Build and test instructions: [MIDIMON BW](../PICO/docs/midimon-bw.md). Source candidate only; no new update binary published.

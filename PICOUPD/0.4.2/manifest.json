@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "project": "PICO MIDI BW",
+  "embedded_version": "0.4.2",
+  "status": "source candidate; build and tests pending",
+  "source_commit": "70c7ce290d21ef52dcd5d07d1b70b04b5707c764",
+  "package": null,
+  "sha256": null,
+  "features": [
+    "PICOHD",
+    "SD_PLAYER",
+    "TRACKER",
+    "FILE_TRANSFER",
+    "MIDIMON"
+  ],
+  "sd_destination": "UPDATE/ATARISIO.UPD"
+}
