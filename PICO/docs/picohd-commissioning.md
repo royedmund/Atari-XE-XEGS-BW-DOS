@@ -23,3 +23,7 @@ Host partition-header C tests passed; synthetic image builder and file round-tri
 ## Operator build checkpoint
 
 13 December 2026: actual Windows build passed structural validation, produced all four full-size partitions and PICOHD.IMG (67,107,216 bytes). See [reported manifest](../../DISKS/build-records/picohd-v001.json). SDK compilation and physical testing are still pending. All image work remains under [DISKS](../../DISKS/README.md). Do not overwrite the successful v001 build.
+
+## Firmware package storage
+
+Use [PICOUPD](../../PICOUPD/README.md) for versioned update packages and commissioning records. The first candidate is embedded 0.4.1 (BW V0.1.0); no binary is published yet. Runtime SD path remains UPDATE/ATARISIO.UPD. Boot from the existing working disk and updater to install the reviewed package before testing PICOHD.IMG. The firmware mounts a valid PICOHD.IMG preferentially unless FLOPPY.CFG exists; an invalid image does not fall back silently.

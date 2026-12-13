@@ -62,3 +62,7 @@ holgerjanz@abbuc.social
 ## Central disk-image library
 
 All standalone historical ATRs and future PICOHD/ATR builds are organised under [DISKS](DISKS/README.md). Original disk bytes are preserved. Generated system images remain local under DISKS/staging until validated and cleared for redistribution. See the [v001 build record](DISKS/build-records/picohd-v001.json).
+
+## Firmware update library
+
+All future PICO MIDI BW firmware update packages and version records belong in [PICOUPD](PICOUPD/README.md). The SD-card deployment path remains UPDATE/ATARISIO.UPD. The first embedded 0.4.1 candidate is awaiting SDK compilation and physical tests.

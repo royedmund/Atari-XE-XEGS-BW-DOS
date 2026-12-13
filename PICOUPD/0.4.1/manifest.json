@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "project": "PICO MIDI BW",
+  "display_version": "0.1.0",
+  "embedded_version": "0.4.1",
+  "source_commit": "32ab5011c94234320c3fb8c0f60558d5f85476dd",
+  "status": "source candidate; local SDK build pending",
+  "package": null,
+  "sha256": null,
+  "physical_boot": "untested",
+  "cmake_options": {
+    "PICO_BOARD": "pico2",
+    "ATARI_BUILD_UPDATER": true,
+    "ATARI_UPDATE_FLASH": true,
+    "ATARI_UPDATE_TBYB": true,
+    "ATARI_DISK_WRITE": true,
+    "ATARI_SD_PLAYER": true,
+    "ATARI_TRACKER": true,
+    "ATARI_FOUR_DRIVES": true,
+    "ATARI_FILE_TRANSFER": true,
+    "ATARI_PICOHD": true,
+    "ATARI_FW_MAJOR": 0,
+    "ATARI_FW_MINOR": 4,
+    "ATARI_FW_PATCH": 1
+  },
+  "sd_destination": "UPDATE/ATARISIO.UPD"
+}
