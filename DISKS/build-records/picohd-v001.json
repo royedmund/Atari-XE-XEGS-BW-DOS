@@ -1,0 +1,60 @@
+{
+  "reported_by": "Operator Windows build output, 2026-12-13",
+  "build": "picohd-v001",
+  "image": "DISKS/staging/picohd-v001/PICOHD.IMG",
+  "bytes": 67107216,
+  "structural_validation": "passed (operator report)",
+  "physical_boot": "untested",
+  "partitions": [
+    {
+      "drive": "D1",
+      "volume": "SYSTEM",
+      "free_sectors": 64873,
+      "sha256": "42109a7614e3da0d735da77f725ad7b41e7068451cfd5e0ebf1b63c9b8eda2b7",
+      "sectors": 65535,
+      "sector_size": 256,
+      "bytes": 16776592
+    },
+    {
+      "drive": "D2",
+      "volume": "DEV",
+      "free_sectors": 65377,
+      "sha256": "d6e6883159dc9b0b2e77e11ca33393cead40dbcf723aede65d09ff384e29e1b8",
+      "sectors": 65535,
+      "sector_size": 256,
+      "bytes": 16776592
+    },
+    {
+      "drive": "D3",
+      "volume": "MUSIC",
+      "free_sectors": 65487,
+      "sha256": "493b62c86b15baaad797e25d032737ed3324629b3142b21802735e7b19d4f09b",
+      "sectors": 65535,
+      "sector_size": 256,
+      "bytes": 16776592
+    },
+    {
+      "drive": "D4",
+      "volume": "WORK",
+      "free_sectors": 65491,
+      "sha256": "70f1243f8da39fb78c9539d7a16f9f8bb53d15ba12afb000ae093d70951c7395",
+      "sectors": 65535,
+      "sector_size": 256,
+      "bytes": 16776592
+    }
+  ],
+  "sd_payload": [
+    {
+      "path": "MIDI/CHORDS.MID",
+      "bytes": 136
+    },
+    {
+      "path": "MIDI/SCALE.MID",
+      "bytes": 100
+    },
+    {
+      "path": "TRANSFER/XFERTEST.BIN",
+      "bytes": 259
+    }
+  ]
+}

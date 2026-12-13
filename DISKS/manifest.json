@@ -1,0 +1,114 @@
+{
+  "schema": 1,
+  "description": "Tracked image Git blob catalogue; not live SD images.",
+  "images": [
+    {
+      "path": "DISKS/BOOT.ATR",
+      "git_blob": "43d560141bcf2ddc0ab867886b79df9303db0f8a",
+      "bytes": 92176,
+      "original_path": "DISKS/BOOT.ATR"
+    },
+    {
+      "path": "DISKS/upstream/1.0/BW-DOS 1.00 A.ATR",
+      "git_blob": "6e01b3ea8f289b49dd62b4da2dc51715ab6d2e19",
+      "bytes": 92176,
+      "original_path": "1.0/BW-DOS 1.00 A.ATR"
+    },
+    {
+      "path": "DISKS/upstream/1.0/BW-DOS 1.00 B.ATR",
+      "git_blob": "ecba33a3f1f65b47e22584576e1f775ff787d583",
+      "bytes": 133136,
+      "original_path": "1.0/BW-DOS 1.00 B.ATR"
+    },
+    {
+      "path": "DISKS/upstream/1.0/BW-DOS 1.00 Update1.ATR",
+      "git_blob": "81a43988df72d97426a975c276b7427903b6b609",
+      "bytes": 133136,
+      "original_path": "1.0/BW-DOS 1.00 Update1.ATR"
+    },
+    {
+      "path": "DISKS/upstream/1.1/BW-DOS 1.10 A.ATR",
+      "git_blob": "83dfb72dedc0d664df7b3b87606420acb82582ef",
+      "bytes": 92176,
+      "original_path": "1.1/BW-DOS 1.10 A.ATR"
+    },
+    {
+      "path": "DISKS/upstream/1.1/BW-DOS 1.10 B.ATR",
+      "git_blob": "dc51efed9355ea3c23701270efe41547668877f4",
+      "bytes": 133136,
+      "original_path": "1.1/BW-DOS 1.10 B.ATR"
+    },
+    {
+      "path": "DISKS/upstream/1.3/BW-DOS 1.30 A.atr",
+      "git_blob": "efd9b28ebf4e7007c5332fa63de25cdcd2ebdda3",
+      "bytes": 133136,
+      "original_path": "1.3/BW-DOS 1.30 A.atr"
+    },
+    {
+      "path": "DISKS/upstream/1.3/BW-DOS 1.30 B.atr",
+      "git_blob": "c27665d5a1c7262b06364745a6520d1d850d7932",
+      "bytes": 133136,
+      "original_path": "1.3/BW-DOS 1.30 B.atr"
+    },
+    {
+      "path": "DISKS/upstream/1.3/BW-DOS 1.30 Sources.atr",
+      "git_blob": "12b173f00c699484c30ca47d6a309009234dff8a",
+      "bytes": 16776592,
+      "original_path": "1.3/BW-DOS 1.30 Sources.atr"
+    },
+    {
+      "path": "DISKS/upstream/1.4/BW-DOS 1.4 basic.atr",
+      "git_blob": "12f7709029ff2a84ddb1a6400c9ec3e5ee95e509",
+      "bytes": 92176,
+      "original_path": "1.4/BW-DOS 1.4 basic.atr"
+    },
+    {
+      "path": "DISKS/upstream/1.4/BW-DOS 1.4 sources.atr",
+      "git_blob": "834aa583a1a948a8c7e720a1841a064bb886bd07",
+      "bytes": 368272,
+      "original_path": "1.4/BW-DOS 1.4 sources.atr"
+    },
+    {
+      "path": "DISKS/upstream/1.4/BW-DOS 1.4.atr",
+      "git_blob": "88e15a5bfd2e30c48bf9efc74b4a8a020ba49a80",
+      "bytes": 368272,
+      "original_path": "1.4/BW-DOS 1.4.atr"
+    },
+    {
+      "path": "DISKS/upstream/1.5/BW-DOS 1.5 Sources Commands.atr",
+      "git_blob": "3f6b3070929e289bbd0d762cb75906ca150a83c0",
+      "bytes": 368272,
+      "original_path": "BW-DOS 1.5 Sources Commands.atr"
+    },
+    {
+      "path": "DISKS/upstream/1.5/BW-DOS 1.5 Sources Drivers.atr",
+      "git_blob": "e6c6ab7745939a3c3d3157e917363afccbd92e35",
+      "bytes": 368272,
+      "original_path": "BW-DOS 1.5 Sources Drivers.atr"
+    },
+    {
+      "path": "DISKS/upstream/1.5/BW-DOS 1.5 Sources Kernel.atr",
+      "git_blob": "61e2da4ded43b7a0a5cf3d3e984dd87e5cd82259",
+      "bytes": 368272,
+      "original_path": "BW-DOS 1.5 Sources Kernel.atr"
+    },
+    {
+      "path": "DISKS/upstream/1.5/BW-DOS 1.5.atr",
+      "git_blob": "bb1326ffb166901b9d33a88599f5c91b96cc3ec7",
+      "bytes": 133136,
+      "original_path": "BW-DOS 1.5.atr"
+    },
+    {
+      "path": "DISKS/upstream/BW-DOS 1.5 Single Density A.atr",
+      "git_blob": "0a2f110a7f416e1c148e01aebaa8297d05840ef6",
+      "bytes": 92176,
+      "original_path": "BW-DOS 1.5 Single Density A.atr"
+    },
+    {
+      "path": "DISKS/upstream/BW-DOS 1.5 Single Density B.atr",
+      "git_blob": "6ff685d35307480badb043700e7bdf95b438239a",
+      "bytes": 92176,
+      "original_path": "BW-DOS 1.5 Single Density B.atr"
+    }
+  ]
+}

@@ -1,20 +1,50 @@
-# BW-DOS disk library
+# DISKS — central disk-image library
 
-Original BW-DOS files at repository root and version directories are unchanged. upstream/ contains exact copies of the existing BW-DOS 1.5 single-density A and B blobs, organised here for the Pico experiment. These are existing repository distributions, not DOS XE images.
+All standalone ATR floppy images and PICOHD hard-drive images belong under this top-level directory. The frozen Atari-XE-Midi-Player repository is never changed.
 
-staging/ holds locally prepared disk sets. Do not publish live or private images; retain backups outside the staging directory. The frozen Atari-XE-Midi-Player repository is never changed. Its DOS XE disks are not copied here because they contain a different filesystem and private system software. Copy only independently authorised individual utilities into freshly formatted BW-DOS data images after compatibility checks.
-
-| SD root | Role |
+| Path | Purpose |
 |---|---|
-| BOOT.ATR | D1 BW-DOS candidate, protected by default |
-| DEV.ATR | D2 development and tools |
-| MUSIC.ATR | D3 MIDI compositions (later, formatted BW-DOS) |
-| WORK.ATR | D4 user workspace (later, formatted BW-DOS) |
-| MIDI/ | Pico direct FAT32 playback |
-| UPDATE/ | Firmware update package, only if needed |
-| TRANSFER/ | FAT32 exchange |
+| BOOT.ATR | Existing small BW-DOS recovery/boot candidate |
+| upstream/ | Original BW-DOS master images, preserved byte-for-byte |
+| upstream/1.0/, 1.1/, 1.3/, 1.4/, 1.5/ | Historical release and source disks |
+| staging/<version>/ | Locally generated PICOHD.IMG, component ATRs, manifest and SD-card payload |
+| releases/<version>/ | Validated, explicitly redistribution-cleared disk releases only |
+| archive/<version>/ | Local superseded candidates and backups |
+| manifest.json | Catalogue of tracked image blobs and original paths |
+| build-records/ | Versioned build and validation records |
 
-Example proposed internal paths: D2:>TOOLS>, D2:>SOURCE>, D3:>SONGS>, D4:>PROJECTS>. These are directories inside the BW-DOS filesystem, not SD FAT folders. See [PICO experiment](../PICO/README.md). Use a separate SD card and do not overwrite the working DOS XE card.
+Original BW-DOS source/version directories and upstream ZIP distributions remain intact except that standalone ATR files have moved here. No ATR payload bytes were changed. Two identical duplicate A/B master paths were consolidated. The two master files consumed by the existing image builder retain their paths directly under upstream/.
+
+## Current build — v001
+
+The operator's Windows build on 13 December 2026 generated the real 67,107,216-byte PICOHD.IMG with four 65,535-sector BW-DOS partitions. Structural validation passed; physical boot is untested. See [record](build-records/picohd-v001.json). The build command is unchanged:
+
+```powershell
+python .\PICO\tools\build_picohd.py DISKS/staging/picohd-v001 --tools PICO/atari/build-bw-local
+```
+
+Do not rerun this command against an existing output directory; use a fresh versioned staging path for new builds. Actual local build layout:
+
+```text
+DISKS/staging/picohd-v001/
+  PICOHD.IMG
+  partitions/
+    SYSTEM.ATR
+    DEV.ATR
+    MUSIC.ATR
+    WORK.ATR
+  MANIFEST.json
+  DISKS/
+  MIDI/
+  TRANSFER/
+  UPDATE/
+```
+
+Generated builds, live SD-card copies and private backups remain local. Staging and archive contents are ignored. Keep separately verified release versions and manifests; never overwrite a current image. A build is not a validated release until emulator/physical tests pass. The BW-DOS manual's redistribution conditions apply: do not publish altered BW-DOS distributions without appropriate permission. Only redistribution-cleared images may be published in releases/. Do not commit user work or private DOS XE images.
+
+## Deployment is separate from repository storage
+
+The runtime SD card keeps PICOHD.IMG at the FAT32 root, with MIDI/, TRANSFER/, UPDATE/, and optional DISKS/D8.ATR for removable media. FLOPPY.CFG selects the legacy floppy profile at cold boot; legacy ATR filenames are BOOT.ATR, DEV.ATR, MUSIC.ATR and WORK.ATR at the FAT32 root. Stock BW-DOS supports D1–D4 and D8. See [commissioning](../PICO/docs/picohd-commissioning.md). Keep the original DOS XE card untouched.
 
 ## First PICO MIDI BW boot candidate
 

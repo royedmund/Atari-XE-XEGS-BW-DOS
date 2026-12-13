@@ -58,3 +58,7 @@ holgerjanz@abbuc.social
 ## PICO MIDI BW experiment
 
 [Boot candidate and disk library](DISKS/README.md) · [Pico integration](PICO/README.md). The original Atari-XE-Midi-Player repository remains frozen. Initial BW-DOS single-density boot candidate is available as [DISKS/BOOT.ATR](DISKS/BOOT.ATR); physical validation pending.
+
+## Central disk-image library
+
+All standalone historical ATRs and future PICOHD/ATR builds are organised under [DISKS](DISKS/README.md). Original disk bytes are preserved. Generated system images remain local under DISKS/staging until validated and cleared for redistribution. See the [v001 build record](DISKS/build-records/picohd-v001.json).

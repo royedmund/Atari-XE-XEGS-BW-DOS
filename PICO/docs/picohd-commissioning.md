@@ -19,3 +19,7 @@ Expected image size: 67,107,216 bytes. Four 65,535-sector partitions; SYSTEM pro
 ## Evidence and gates
 
 Host partition-header C tests passed; synthetic image builder and file round-trip/sector map checks passed. Original A/B source allocation checks passed independently. Mocked native 6502 regression tests passed for the five XEX candidates, including transfer boundaries, player navigation and updater confirmation/cancellation/failure paths. Actual image creation from original A/B on Windows, Altirra boot, SDK compilation, and physical BASIC/CIO/SIO/USB verification remain commissioning gates. Never flash an unverified image. Do not modify the frozen Atari-XE-Midi-Player repository.
+
+## Operator build checkpoint
+
+13 December 2026: actual Windows build passed structural validation, produced all four full-size partitions and PICOHD.IMG (67,107,216 bytes). See [reported manifest](../../DISKS/build-records/picohd-v001.json). SDK compilation and physical testing are still pending. All image work remains under [DISKS](../../DISKS/README.md). Do not overwrite the successful v001 build.
