@@ -6,7 +6,14 @@ from asm6502 import ASM,seg
 BASE=0x4000; SCREEN=0x8000; DL=0x8400; REPLY=0x7000; SEQ=0x7040; FILE=0x7050; CH=0x2fc; RTC=0x14
 
 def build():
-    a=ASM(BASE); L=a.label; E=a.e; A=a.a; I=a.i; R=a.r
+    a=ASM(BASE); L=a.label; E=a.e; A=a.a; I=a.i
+    # Long conditional branches avoid page/browser code-size sensitivity.
+    branch_id=0
+    def R(op,target):
+        nonlocal branch_id
+        branch_id+=1;skip=f'_branch{branch_id}'
+        a.r({0xf0:0xd0,0xd0:0xf0,0x90:0xb0,0xb0:0x90}[op],skip)
+        A(0x4c,target);L(skip)
     def setb(p,v): I(0xa9,v);A(0x8d,p)
     def load(p,d=0): A(0xad,p,d)
     def jsr(p): A(0x20,p)

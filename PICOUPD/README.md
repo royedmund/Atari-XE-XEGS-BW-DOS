@@ -46,3 +46,7 @@ See [commissioning](../PICO/docs/picohd-commissioning.md) and [disk library](../
 ## Axiom live GM mode — 0.4.4
 
 [AXIOM.XEX](../PICO/docs/axiom-bw.md) adds a distinct 16-channel live performance profile with local MMC STOP and decoded event labels. Host packet and mocked Atari tests passed; firmware build and physical testing pending. Recording and overdubbing are future milestones.
+
+## Axiom Studio — 0.4.6 candidate
+
+[AXSTUDIO.XEX](../PICO/docs/axiom-studio.md) adds the operator's MMC command 03 LOOP mapping, SD MIDI browsing, open, save-new and confirmed overwrite. Source candidate only; run the supplied tests and local Pico SDK build before packaging. Existing application binaries and PICOHD remain unchanged.
