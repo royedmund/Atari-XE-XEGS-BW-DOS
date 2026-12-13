@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "project": "PICO MIDI BW",
+  "embedded_version": "0.4.4",
+  "status": "source candidate; host packet tests passed; SDK, Atari mock and hardware pending",
+  "base_commit": "8e3efd5ea113d0279b2af61e9588c63a0ff8451c",
+  "package": null,
+  "sha256": null,
+  "features": [
+    "PICOHD",
+    "SD_PLAYER",
+    "TRACKER",
+    "FILE_TRANSFER",
+    "MIDIMON",
+    "PIANO_THRU",
+    "AXIOM_GM"
+  ],
+  "sd_destination": "UPDATE/ATARISIO.UPD"
+}
