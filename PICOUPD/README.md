@@ -42,3 +42,7 @@ See [commissioning](../PICO/docs/picohd-commissioning.md) and [disk library](../
 ## MIDI receive and piano commissioning
 
 [0.4.2 MIDIMON](../PICO/docs/midimon-bw.md) has passed basic physical receive testing. [0.4.3 PIANO](../PICO/docs/piano-bw.md) has passed local SDK build and mocked Atari tests; physical MIDI THRU is pending. See the version manifests for evidence and limitations.
+
+## Axiom live GM mode — 0.4.4
+
+[AXIOM.XEX](../PICO/docs/axiom-bw.md) adds a distinct 16-channel live performance profile with local MMC STOP and decoded event labels. Host packet and mocked Atari tests passed; firmware build and physical testing pending. Recording and overdubbing are future milestones.

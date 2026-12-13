@@ -2,7 +2,7 @@
   "schema": 1,
   "project": "PICO MIDI BW",
   "embedded_version": "0.4.4",
-  "status": "source candidate; host packet tests passed; SDK, Atari mock and hardware pending",
+  "status": "source candidate; local host packet and mocked AXIOM XEX tests passed; SDK and hardware pending",
   "base_commit": "8e3efd5ea113d0279b2af61e9588c63a0ff8451c",
   "package": null,
   "sha256": null,
@@ -15,5 +15,14 @@
     "PIANO_THRU",
     "AXIOM_GM"
   ],
-  "sd_destination": "UPDATE/ATARISIO.UPD"
+  "sd_destination": "UPDATE/ATARISIO.UPD",
+  "source_commit": "3e8cecda76669302d6a4d71495143d52c2c52852",
+  "atari_application": {
+    "name": "AXIOM.XEX",
+    "bytes": 5077,
+    "sha256": "2366a41d48f240486f65cf9d69d1003f24cadac4665be60bc0122bfe003a67cd",
+    "tracked": false,
+    "tests": "PASS poll, named events, zero velocity, drum note, short batch, ESC/R cleanup, display restoration, old firmware failure",
+    "evidence": "locally built from exact committed generator and compatible assembler; adapted existing mock CPU harness; firmware not built here"
+  }
 }
