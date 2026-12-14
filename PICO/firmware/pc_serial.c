@@ -177,7 +177,7 @@ static void command(bool allowed){
         updating=!strcmp(a,"UPDATE");
         hd_patch_upload=!strcmp(a,"HDPATCH");
         if(hd_patch_upload){
-            if(strcmp(op,"PUT")||strcmp(safe,"HDWRITE.PND")||len<672u||len>148u+512u*524u||
+            if(!patch_handoff||strcmp(op,"PUT")||strcmp(safe,"HDWRITE.PND")||len<672u||len>148u+512u*524u||
                (len-148u)%524u||!sio_disk_patch_prepare()){say("ERR WRITELOCK\n");return;}
             dir="0:/TEMP/";
         }else if(!strcmp(a,"TRANSFER"))dir="0:/TRANSFER/";

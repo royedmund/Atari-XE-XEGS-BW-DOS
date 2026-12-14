@@ -17,6 +17,7 @@ jobs:
           python3 PICO/tests/test_bwdos_write.py
           python3 PICO/tests/test_hd_patch.py
           python3 PICO/tests/test_hd_stage.py
+          python3 PICO/tests/test_hd_validator.py
           python3 PICO/atari/bwtools/transfer/test_transfer.py
           python3 PICO/atari/bwtools/transfer/build_transfer.py build-pc-053/ATARI
           python3 PICO/atari/bwtools/pcserial/build_pcstat.py build-pc-053/ATARI/PCSTAT.XEX
