@@ -162,8 +162,19 @@ static bool hd_boot_recover(void){
 bad:
     hd_recovery_fault=true;return false;
 }
+bool sio_disk_patch_apply_pending(void){
+#ifdef ATARI_HD_EXPERIMENTAL_WRITE
+    if(hd_recovery_fault||hd_exists(HD_PENDING)!=1||hd_exists(HD_ARMED)!=0||
+       hd_exists(HD_LEGACY_PENDING)!=0||hd_exists(HD_LEGACY_ARMED)!=0)return false;
+    hd_boot_result=0;
+    return hd_boot_recover()&&hd_boot_result==1;
+#else
+    return false;
+#endif
+}
 #else
 static bool hd_boot_recover(void){return true;}
+bool sio_disk_patch_apply_pending(void){return false;}
 bool sio_disk_patch_available(void){return false;}
 bool sio_disk_patch_prepare(void){return false;}
 unsigned sio_disk_patch_result(void){return 0;}

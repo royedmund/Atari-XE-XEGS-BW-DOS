@@ -7,6 +7,8 @@
 #include "pico/stdlib.h"
 #include "hardware/uart.h"
 #include "hardware/structs/uart.h"
+#include "hardware/irq.h"
+#include "pc_sync_state.h"
 #include "ff.h"
 #include "pc_serial.h"
 #include "xfer_name.h"
@@ -32,7 +34,57 @@ static unsigned hd_unit;
 static bool hd_patch_upload,hd_hold;
 static FIL stage_check;
 static uint8_t stage_check_bytes[512];
-bool pc_serial_active(void){return active||hd_unit||hd_hold||sio_disk_patch_fault();}
+static pc_sync_state sync_session;
+/* UART1 RX must survive the short Atari PCSYNC SIO poll/reply windows.
+ * ISR only buffers bytes; parser, protocol and all FatFs remain on core 0. */
+#define PC_RX_COUNT 1024u
+static uint16_t pc_rx[PC_RX_COUNT];
+static volatile unsigned pc_rx_head,pc_rx_tail;
+static volatile bool pc_rx_overflow;
+static void pc_rx_irq(void){
+    while(uart_is_readable(PC)){
+        uint32_t v=uart_get_hw(PC)->dr;
+        if(v&0xf00u)uart_get_hw(PC)->rsr=0;
+        unsigned next=(pc_rx_head+1u)&(PC_RX_COUNT-1u);
+        if(next==pc_rx_tail){pc_rx_overflow=true;continue;}
+        pc_rx[pc_rx_head]=(uint16_t)v;
+        pc_rx_head=next;
+    }
+}
+bool pc_serial_active(void){return active||hd_unit||hd_hold||sio_disk_patch_fault()||pcs_locked(&sync_session);}
+bool pc_sync_reply(unsigned op,bool allowed,uint8_t reply[8]){
+    if(op>3)return false;
+    bool idle=allowed&&!active&&!hd_unit&&!hd_hold&&!failed&&!sio_disk_patch_fault();
+    if(op==1){
+        if(!pcs_arm(&sync_session,idle&&sio_disk_patch_available(),time_us_64()))return false;
+    }else if(op==0){
+        pcs_poll(&sync_session,time_us_64(),allowed&&hd_hold&&!active&&!hd_unit&&!failed);
+    }else if(op==2){
+        if(!pcs_cancel(&sync_session,idle))return false;
+    }else if(!pcs_release(&sync_session))return false;
+    memcpy(reply,"SYN!",4);reply[4]=1;reply[5]=(uint8_t)sync_session.state;
+    reply[6]=ATARI_FW_MINOR;reply[7]=ATARI_FW_PATCH;
+    return true;
+}
+void pc_sync_service(void){
+    if(sync_session.state!=PCS_APPLYING)return;
+    /* Only called AFTER the SIO response to a fresh resident-client poll.
+       Atari stays in RAM; every normal SIO command remains blocked. */
+    bool ok=sio_disk_patch_apply_pending();
+    pcs_complete(&sync_session,ok);
+    if(ok)hd_hold=false;
+}
+static const char *sync_status(void){
+    switch(sync_session.state){
+    case PCS_READY:return pcs_fresh(&sync_session,time_us_64())?"SYNC READY\n":"SYNC STALE\n";
+    case PCS_REQUESTED:return "SYNC REQUESTED\n";
+    case PCS_APPLYING:return "SYNC APPLYING\n";
+    case PCS_DONE:return "SYNC INSTALLED\n";
+    case PCS_RELEASED:return "SYNC REBOOT_ACK\n";
+    case PCS_ERROR:return "SYNC RECOVERY\n";
+    default:return "SYNC OFF\n";
+    }
+}
 static void say(const char *s){uart_puts(PC,s);}
 static void touch(void){deadline=time_us_64()+10000000u;}
 static uint32_t crc_add(uint32_t v,const uint8_t *p,unsigned n){
@@ -87,15 +139,21 @@ static void command(bool allowed){
     if(!strcmp(op,"PING")&&!a){say("PICO-PC 2\n");return;}
     if(!strcmp(op,"INFO")&&!a){say("FW " STR(ATARI_FW_MAJOR) "." STR(ATARI_FW_MINOR) "." STR(ATARI_FW_PATCH) "\n");return;}
     if(!strcmp(op,"HDCAPS")&&!a){
-        say(sio_disk_patch_fault()?"HD RECOVERY\n":hd_hold?"HD REBOOT\n":sio_disk_patch_available()?"HD D4 STAGED\n":"HD READONLY\n");return;
+        say((sio_disk_patch_fault()||sync_session.state==PCS_ERROR)?"HD RECOVERY\n":hd_hold?"HD REBOOT\n":sio_disk_patch_available()?"HD D4 STAGED\n":"HD READONLY\n");return;
     }
     if(!strcmp(op,"HDLOCKCAP")&&!a){say("HD LOCK HANDOFF\n");return;}
+    if(!strcmp(op,"SYNCSTATUS")&&!a){say(sync_status());return;}
+    if(!strcmp(op,"HDINSTALL")&&!a){
+        if(!allowed||active||hd_unit||failed||sio_disk_patch_fault()||
+           !pcs_request(&sync_session,hd_hold,time_us_64())){say("ERR SYNC NOT_READY\n");return;}
+        say("OK\n");return;
+    }
     if(!strcmp(op,"HDSTATUS")&&!a){
         unsigned result=sio_disk_patch_result();
         say(sio_disk_patch_fault()?"HD RECOVERY\n":hd_hold?"HD PENDING\n":result==1?"HD APPLIED\n":result==2?"HD ROLLEDBACK\n":"HD IDLE\n");
         return;
     }
-    if(hd_hold||sio_disk_patch_fault()){say("ERR REBOOT\n");return;}
+    if(hd_hold||sio_disk_patch_fault()||sync_session.state==PCS_DONE||sync_session.state==PCS_ERROR){say("ERR REBOOT\n");return;}
     if(!strcmp(op,"ABORT")&&!a){hd_unit=0;say(cancel()?"OK\n":"ERR SD\n");return;}
     if(failed){say("ERR SD\n");return;}
     if(!allowed){say("ERR BUSY\n");return;}
@@ -258,14 +316,18 @@ void pc_serial_init(void){
     uart_set_hw_flow(PC,false,false);
     gpio_set_function(4,GPIO_FUNC_UART);gpio_set_function(5,GPIO_FUNC_UART);
     gpio_pull_up(5);
+    irq_set_exclusive_handler(UART1_IRQ,pc_rx_irq);
+    irq_set_enabled(UART1_IRQ,true);
+    uart_set_irq_enables(PC,true,false);
 }
 void pc_serial_poll(bool allowed){
     if((active||hd_unit)&&time_us_64()>=deadline){hd_unit=0;cancel();used=0;discard=false;}
     /* Bounded receive polling. The PC waits for a response to each line.
      * FatFs calls may still block: use only with the Atari idle. */
-    for(unsigned i=0;i<32&&gpio_get(2)&&uart_is_readable(PC);i++){
-        uint32_t v=uart_get_hw(PC)->dr;
-        if(v&0xf00u){uart_get_hw(PC)->rsr=0;discard=true;continue;}
+    for(unsigned i=0;i<64&&gpio_get(2)&&pc_rx_tail!=pc_rx_head;i++){
+        uint32_t v=pc_rx[pc_rx_tail];pc_rx_tail=(pc_rx_tail+1u)&(PC_RX_COUNT-1u);
+        if(pc_rx_overflow){discard=true;pc_rx_overflow=false;}
+        if(v&0xf00u){discard=true;continue;}
         char ch=(char)(uint8_t)v;
         if(ch=='\n'){
             if(discard)say("ERR FRAME\n");

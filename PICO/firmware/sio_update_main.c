@@ -380,6 +380,22 @@ int main(void)
 #ifdef ATARI_PC_SERIAL
         /* Explicit PC upload maintenance session: do not start SIO operations
          * (including MIDI/flash) while the staging file is open. */
+        /* PCSYNC's single private command remains available while ordinary
+         * Atari SIO is locked. All other commands follow the existing gate. */
+        if(frame[0]==MIDI_DEVICE&&frame[1]==0x68&&frame[3]==0x53){
+            bool allowed=!fw_busy()&&!sio_xfer_active()&&usb_status()!=USB_PLAYING;
+#ifdef ATARI_MIDIMON
+            allowed=allowed&&!piano_busy();
+#endif
+            uint8_t reply[8];
+            sleep_us(1000);
+            if(!gpio_get(CMD_PIN))continue;
+            if(!pc_sync_reply(frame[2],allowed,reply)){send_byte(0x4e);continue;}
+            send_byte(0x41);sleep_us(1000);send_byte(0x43);sleep_us(1000);
+            send_bytes(reply,sizeof reply);send_byte(checksum(reply,sizeof reply));
+            pc_sync_service();
+            continue;
+        }
         if(pc_serial_active()) continue;
 #endif
 #ifdef ATARI_SD_DISK
