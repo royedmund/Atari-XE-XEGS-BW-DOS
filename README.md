@@ -1,4 +1,149 @@
-# BW-DOS 1.5
+# BW-DOS 1.5 — PICO MIDI Edition
+
+**An Atari XL/XE/XEGS multifunction SIO system powered by Raspberry Pi Pico 2.** The original BW-DOS 1.5 kernel, authorship and historical releases are retained. Our new integration adds storage, native USB-MIDI, Windows development tools, RS-232 telecommunications and firmware updates.
+
+**Current integrated development baseline:** Pico firmware **V0.5.6** · PicoSIO File Manager **V0.4.4** · PCSYNC **V1.0** · PCTERM **V0.1** — 14 December 2026.
+
+> Main now contains the experimental integration. Hardware-tested features and source-only candidates are distinguished below. Experimental write and terminal capabilities remain opt-in build options; this is not a production-certified release.
+
+## New features
+
+### Storage and BW-DOS integration
+
+- Boot BW-DOS 1.5 from Pico microSD, including recovery boot and native PICOHD boot demonstrated on real hardware.
+- Private PICOHD1 virtual hard disk (not APT/IDE+2): four 65,535-sector BW-DOS partitions in a 67,107,216-byte container (approximately 64 MiB).
+- D1 SYSTEM protected, D2 DEV, D3 MUSIC, D4 WORK; optional removable ATR on D8.
+- Legacy ATR floppy profile selected at cold boot with FLOPPY.CFG; standard SIO disk status, sector read/write and read-only geometry support, subject to media protection.
+- Separate FAT32 MIDI, TRANSFER and UPDATE directories, independent of native BW-DOS partitions.
+- Original BW-DOS master images preserved; central versioned disk library, build records and local generated image/backup storage.
+- Native DOS command-line and directory access; DOSDRIVE can designate a tools directory without replacing the DOS kernel.
+
+[Disk library](DISKS/README.md) · [Recovery BOOT.ATR](DISKS/BOOT.ATR) · [PICOHD design](PICO/docs/picohd-design.md) · [Image build record](DISKS/build-records/picohd-v001.json)
+
+### MIDI playback and performance
+
+- Native RP2350 USB-MIDI host input/output through a compatible USB-to-DIN adapter, independent of the Windows PC.
+- Direct SD Standard MIDI File playback, tempo-aware track merging, song browsing and note/activity telemetry.
+- MIDIPICO player: blue Atari display; SCALE.MID and CHORDS.MID playback demonstrated.
+- MIDIMON.XEX V0.2: timestamped incoming events, queue status and dropped/malformed packet counters; basic MIDI reception demonstrated.
+- PIANO.XEX: live channel 1 note/velocity forwarding to the GM sound module, including note release; working on hardware.
+- AXIOM.XEX V0.1: experimental M-Audio Axiom 25 profile with all-channel voice forwarding, controller monitoring, drum pads, pitch bend, sustain and program changes; physical commissioning incomplete.
+- AXREC.XEX V0.2: single-take RAM recording and playback, STOP/PLAY/REC, millisecond timing, up to 4096 events or ten minutes; source implemented.
+- AXSTUDIO.XEX V0.3: controller/Atari loop toggle, SD MIDI browser, Open, Save New and confirmed Overwrite, SMF export and supported format 0/1 import; source implemented. Physical recording, looping and file-operation validation remains outstanding. No overdubbing or editable multitrack sequencer yet.
+
+[MIDIMON](PICO/docs/midimon-bw.md) · [PIANO](PICO/docs/piano-bw.md) · [AXIOM](PICO/docs/axiom-bw.md) · [AXREC](PICO/docs/axiom-record.md) · [AXIOM Studio](PICO/docs/axiom-studio.md)
+
+### Windows development and file management
+
+- UART1/MAX3232 RS-232 PC link, protocol 2, 115200 baud, 8N1; routine development without removing the SD card.
+- PicoSIO Manager: connection and firmware probe, upload to FAT TRANSFER, MIDI and UPDATE; explicit overwrite.
+- PicoSIO File Manager V0.4.4: dual-pane Windows GUI, local/remote directories, drag-and-drop, multiple selection, uploads/downloads, progress/status, explicit overwrite, drive backup and Verify installed.
+- Native BW-DOS browsing and downloads for D1–D4 and optional D8 using validated file maps and CRC-checked sector reads.
+- Experimental direct native D4 file creation and overwrite in existing directories, including directory expansion; identical-file uploads skip filesystem modification.
+- IMPORT2.XEX V0.3 / EXPORT2.XEX V0.2: Atari-side binary exchange between FAT TRANSFER and BW-DOS, progress/byte counters, explicit Y/N overwrite for IMPORT2.
+- XFERSYNC.XEX: manual new-files-only import from TRANSFER, not background synchronization or changed-file replacement.
+- PCSTAT.XEX firmware/protocol discovery; REBOOT.XEX invokes the Atari OS cold start (not Pico restart).
+- Python CLI tools and packaged Windows executables.
+
+[Windows transfer guide](PICO/docs/windows-transfer.md) · [Deployment](PICO/docs/pc-deploy.md) · [Native browsing](PICO/docs/pc-hd-050.md) · [IMPORT2/EXPORT2](PICO/atari/bwtools/transfer/README.md)
+
+| Drive | Purpose | Windows access |
+| --- | --- | --- |
+| D1 | SYSTEM | Read-only |
+| D2 | DEV | Read-only; protected writes planned |
+| D3 | MUSIC | Read-only; protected writes planned |
+| D4 | WORK | Experimental native create/overwrite |
+| D8 | Removable ATR | Read-only |
+| SD TRANSFER | FAT exchange | Upload/download, explicit overwrite |
+
+Windows restrictions are separate from normal Atari DOS writes. D4 transactions are limited to 512 changed sectors. Native mkdir, rename, delete, format and arbitrary mounted-image replacement are not implemented.
+
+### Transaction safety, backup and recovery
+
+- Exclusive read-to-stage lock handoff; normal SIO blocked during Windows maintenance.
+- Allocation graph checks, protected-entry and boot-file checks, copy-on-write replacement allocation, exact original-sector and disk-identity validation.
+- CRC-verified staging, old/new sector journal, per-sector sync/readback, fail-closed handling of invalid or torn sectors.
+- PCSYNC.XEX V1.0: foreground maintenance mode, SELECT cancellation, automatic journal installation and Atari cold start for changed uploads; identical files do not trigger reboot.
+- Canonical ATR partition backup with CRC checks and SHA256; offline BW-DOS checker; independent installed-file byte comparison.
+- Incomplete staging timeout and ABORT cleanup. V0.5.4 hardware tests verified eight candidate sectors unchanged, allocation graph valid and fresh staging available.
+- Boot rollback of an armed journal. V0.5.5 controlled physical test restored all eight candidate sectors byte-for-byte after one synchronised metadata-sector change and Pico restart; probe absent, allocation graph valid.
+- Opt-in rollback fault-injection utility for disposable media, disabled in current terminal candidate.
+
+**Experimental:** keep full verified backups. Controlled rollback does not guarantee recovery from arbitrary SD or power failure. Without a successful PCSYNC handshake, cold power-cycle both devices after accepted native D4 staging before accessing disks. Do not downgrade or remove unresolved journals. Post-rollback normal new-file installation remains a separate validation gate.
+
+[PCSYNC](PICO/docs/pcsync-054.md) · [Native write design](PICO/docs/pc-hd-051.md) · [Physical rollback record](PICO/docs/pc-rollback-055.md)
+
+### RS-232 telecommunications
+
+- PCTERM.XEX V0.1: native 40-column plain-text serial terminal, keyboard transmission, CR/LF conversion and Backspace mapping.
+- Real Atari/Pico/MAX3232 communication with PuTTY on Windows demonstrated at 9600 baud, 8N1.
+- Optional raw SIO terminal transport: firmware selections 4800/9600/19200, 4096-entry interrupt receive ring, sticky receive error reporting.
+- Exclusive UART ownership; raw data bypasses PC deployment parser. SELECT exit and ten-second lease timeout enter quarantine; sustained throughput and physical exit testing remain outstanding.
+- Disconnect remote transmitter before boot/deployment; connect after terminal READY. After exit, disconnect remote host and cold restart before restoring PC transfer. The shared UART cannot serve terminal and PC transfers simultaneously.
+- Planned Ice-T PICO 80-column terminal for stock 64 KB XEGS, targeting VT52, VT102 and ANSI-BBS; not yet implemented in PCTERM.
+
+[Terminal design, build and hardware record](PICO/docs/rs232-terminal.md)
+
+### Firmware updates and development infrastructure
+
+- RP2350 A/B updates with Atari PICOUPD.XEX, package version/project marker/SHA256 checks and try-before-buy boot acceptance.
+- Serial staging of ATARISIO.UPD to FAT UPDATE, followed by explicit Atari-side installation. No routine SD removal or programming cable required.
+- Versioned firmware library, Pico SDK/CMake/Ninja build scripts, Python 6502 XEX generators, host tests, GitHub Actions firmware and Windows build artifacts.
+- Optional experimental native D4 write, rollback-injection and raw terminal build switches; default safety gates retained.
+- Original Atari-XE-Midi-Player repository remains frozen. All integration work belongs here.
+
+[Firmware library](PICOUPD/README.md) · [Pico integration](PICO/README.md) · [PC suite](PICO/docs/pc-suite.md)
+
+## Current status and roadmap
+
+| Capability | Status |
+| --- | --- |
+| PICOHD boot and direct MIDI playback | Hardware demonstrated |
+| Basic MIDI reception and live piano | Hardware demonstrated |
+| Windows serial exchange and D4 PCSYNC installation/cold boot | Hardware demonstrated, experimental |
+| Staging timeout/ABORT and controlled armed-journal rollback | Hardware demonstrated |
+| PCTERM plain-text PuTTY serial terminal | Hardware demonstrated |
+| AXIOM extended performance, recording, loop and MIDI save/load | Source implemented; physical commissioning incomplete |
+| Protected native Windows writes to D2/D3 | Planned |
+| Ice-T PICO 80-column VT52/VT102/ANSI-BBS | Planned |
+| RASTER Music Tracker MIDI adaptation, native sequencer, composition and overdubbing | Planned |
+
+## Build the integrated candidate
+
+From repository root, with the established Windows Pico SDK 2.3.0 / ARM GCC / CMake / Ninja / pico_fatfs toolchain:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File PICO/tools/build_pc_suite.ps1 -Minor 5 -Patch 6 -BuildDir build-pc-056-terminal -ExperimentalHDWrite -Terminal -WindowsExe
+```
+
+This deliberately enables experimental D4 writes and raw serial terminal for the commissioning profile, not rollback injection. Omit those optional switches for a build without those experimental capabilities. Use a verified backup and disposable SD copy for commissioning, confirm no pending/recovery journal before updating, and follow the [terminal](PICO/docs/rs232-terminal.md) and [PCSYNC](PICO/docs/pcsync-054.md) procedures. The updater requires a strictly newer firmware version for installation; do not reinstall an equal-version candidate.
+
+## Real-hardware milestones
+
+[Milestone gallery](PICO/docs/milestone-gallery.md) · [13 December checkpoint](PICO/docs/checkpoint-2026-12-13.md) · [PCSYNC](PICO/docs/pcsync-054.md) · [Rollback](PICO/docs/pc-rollback-055.md) · [Terminal](PICO/docs/rs232-terminal.md)
+
+![BW-DOS boot](PICO/docs/images/milestones/bwdos-boot.webp) ![Blue MIDI player](PICO/docs/images/milestones/midipico-blue.webp) ![Native MIDI input](PICO/docs/images/milestones/midimon-rx.webp)
+
+The V0.5.6 experimental branch [CI build](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/runs/49256302227) passed. Main integration retains the full development history and CI; it does not imply every optional feature has been physically validated.
+
+## Credits and related projects
+
+### Atari 800 Emulator in a terminal or console
+
+[Ivo van Poorten — AtariTerm](https://github.com/ivop/atariterm). GPL-2.0. A host-side Atari 800 emulator that renders its Atari display in a VT100/ANSI terminal or console; a useful related project, rather than a native Atari serial terminal.
+
+### Ice-T XE - Telecommunications Software for the Atari 8-bit.
+
+[Itay Chamiel — Ice-T](https://github.com/itaych/Ice-T). GPL-3.0. Native 80-column Atari terminal software with VT52, VT102 and ANSI-BBS emulation. The upstream 48K edition is the proposed starting point for the stock 64K XEGS port. Original authorship and licence must be retained in any distributed derivative.
+
+### MIDI and development references
+
+- [MIDIMuse / MIDIMON](https://github.com/ivop/midimuse/tree/master/software/midimon) — Ivo van Poorten; inspiration for the independent native monitor.
+- [RASTER Music Tracker](https://github.com/raster-atari-org/RASTER-Music-Tracker) — future tracker adaptation reference.
+- [pico_fatfs](https://github.com/elehobica/pico_fatfs) — SD/FAT integration.
+- [ATasm](https://github.com/CycoPH/atasm) — assembler for the proposed Ice-T port.
+
+## Original BW-DOS 1.5
 
 BW-DOS is a disk operating system for 8-bit ATARI computers with at
 least 16kB RAM, and at least one disk drive. It is designed to be
@@ -45,25 +190,6 @@ This repository is dedicated to provide source code for BW-DOS and its tools.
 The version 1.5 is the version that will be maintained in the future.
 
 holgerjanz@abbuc.social
-
-## PICO MIDI BW experiment
-
-[Boot candidate and disk library](DISKS/README.md) · [Pico integration](PICO/README.md). The original Atari-XE-Midi-Player repository remains frozen. Initial BW-DOS single-density boot candidate is available as [DISKS/BOOT.ATR](DISKS/BOOT.ATR); recovery boot and PICOHD boot have since been demonstrated on real hardware.
-
-## Central disk-image library
-
-All standalone historical ATRs and future PICOHD/ATR builds are organised under [DISKS](DISKS/README.md). Original disk bytes are preserved. Generated system images remain local under DISKS/staging until validated and cleared for redistribution. See the [v001 build record](DISKS/build-records/picohd-v001.json).
-
-## Firmware update library
-
-All future PICO MIDI BW firmware update packages and version records belong in [PICOUPD](PICOUPD/README.md). The SD-card deployment path remains UPDATE/ATARISIO.UPD. V0.4.1 established PICOHD boot and playback; V0.4.2 demonstrated native MIDI receive; V0.4.3 piano forwarding is a compiled candidate awaiting physical validation.
-
-
-## Atari 8-bit SIO Pico Drive/HD and MIDI system — development milestones
-
-The project combines Pico 2 SIO disk emulation, BW-DOS, the private PICOHD container, native USB-MIDI input/output and Atari-side MIDI applications.
-
-V0.4.4 update package generation was reported with checksums. PIANO.XEX was reported working on hardware; initial AXIOM protocol failure may have been caused by an older installed firmware, but its resolution has not been independently documented here. V0.4.5 adds RAM recording/playback in source; V0.4.6 adds LOOP, SD MIDI browsing, Open, Save New and confirmed Overwrite in source. The latest build and physical validation results have not yet been supplied. No new PICOHD image or firmware binary is included in this documentation checkpoint.
 
 ## BW DOS 1.5 Hardcover book is available:
 

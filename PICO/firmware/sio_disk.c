@@ -112,6 +112,7 @@ bad:
     f_close(&hard_image);return -1;
 }
 #endif
+static bool hd_boot_recover(void);
 void sio_disk_mount(void){
     pico_fatfs_spi_config_t cfg={spi0,100000,2000000,16,17,18,19,true};
     if(!pico_fatfs_set_config(&cfg))return;
@@ -131,11 +132,25 @@ void sio_disk_mount(void){
 #else
     for(unsigned unit=1;unit<=DRIVE_COUNT;unit++)mount_unit(unit,paths[unit-1]);
 #endif
+    if(!hd_boot_recover()){
+        for(unsigned i=0;i<DRIVE_COUNT;i++){drives[i].mounted=false;drives[i].writable=false;}
+    }
 }
 static bool read_sector(disk_unit *d,FSIZE_t pos,uint8_t *p,uint16_t len){
     UINT n=0;
     return f_lseek(d->file,pos)==FR_OK && f_read(d->file,p,len,&n)==FR_OK && n==len;
 }
+bool sio_disk_geometry(unsigned unit,uint32_t *sectors,uint16_t *sector_size){
+    disk_unit *d=get_unit(unit);
+    if(!d||!d->mounted)return false;
+    *sectors=d->geom.sectors;*sector_size=d->geom.sector_size;return true;
+}
+bool sio_disk_read_pc(unsigned unit,uint32_t sector,uint8_t data[256],uint16_t *length){
+    disk_unit *d=get_unit(unit);uint64_t pos;
+    if(!d||!d->mounted||!atr_sector(&d->geom,sector,&pos,length))return false;
+    return read_sector(d,(FSIZE_t)(d->base+pos),data,*length);
+}
+#include "hd_transaction.h"
 static bool receive_data(uint8_t *p,uint16_t len) {
     uint64_t end=time_us_64()+250000;
     for(unsigned i=0;i<=len;i++) {

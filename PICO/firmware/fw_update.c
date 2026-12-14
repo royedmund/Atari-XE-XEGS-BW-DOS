@@ -159,6 +159,13 @@ static void program_step(void) {
 #endif
 }
 bool fw_busy(void) { return state==WRITING || state==STAGED; }
+/* Core 0 only; caller excludes flash maintenance. Never reuse a cached
+ * preflight image after the package file has been changed. */
+void fw_invalidate_package(void) {
+    if(fw_busy())return;
+    state=NONE;error=0;size=0;done=0;target=0;tick_pending=false;
+    memset(candidate,0,sizeof candidate);
+}
 bool fw_command(uint8_t cmd,uint16_t aux,uint8_t r[16]) {
     if(cmd==0x46 && aux==0) {
         if(!fw_busy() && state!=CHECKING) { state=CHECKING; tick_pending=true; }
