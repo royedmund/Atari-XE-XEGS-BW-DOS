@@ -84,6 +84,10 @@ Windows restrictions are separate from normal Atari DOS writes. D4 transactions 
 
 [Terminal design, build and hardware record](PICO/docs/rs232-terminal.md)
 
+### Atari graphics demonstrations
+
+- [KALEIDO V1.0](PICO/atari/demos/kaleido/README.md) — original native 6502 animated eight-way kaleidoscope, a tribute to Li-Chen Wang's 1976 Cromemco Dazzler program. GTIA nine-colour display, pause/reseed/exit, no firmware changes. Host instruction tests passed; hardware validation pending.
+
 ### Firmware updates and development infrastructure
 
 - RP2350 A/B updates with Atari PICOUPD.XEX, package version/project marker/SHA256 checks and try-before-buy boot acceptance.
