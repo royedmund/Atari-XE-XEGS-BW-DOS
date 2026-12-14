@@ -272,14 +272,6 @@ pico_abort_wait
     and #2
     bne pico_abort_wait
     jmp doquit
-pico_menu_disabled
-    lda #14
-    sta dobell
-    jmp mnmenu
-pico_settings_disabled
-    lda #14
-    sta dobell
-    jmp bkset
 pico_key_disabled
     lda #255
     sta 764
