@@ -10,7 +10,7 @@ from pc_hd_write import stage_files,verify_files
 from pc_backup import backup
 
 def main():
-    root=tk.Tk();root.title("PicoSIO File Manager 0.4.2 — staged D4");root.geometry("900x520")
+    root=tk.Tk();root.title("PicoSIO File Manager 0.4.3 — staged D4");root.geometry("900x520")
     port=tk.StringVar(value="COM12");folder=tk.StringVar(value=str(pathlib.Path.cwd()/"TRANSFER"))
     status=tk.StringVar(value="Keep Atari idle during PC transfers.");progress=tk.DoubleVar()
     events=queue.Queue();busy=False;drag=None
@@ -114,7 +114,7 @@ def main():
                         rows=[(e.name,"DIR" if e.directory else e.size) for e in entries.values()]
                     else:
                         rows=legacy_transfer(s,names,direction,d,over)
-                events.put(("done",(fw,rows,len(names),entries,selected_drive,current_parts,cap,hd_status)))
+                events.put(("done",(fw,rows,len(names),entries,selected_drive,current_parts,cap,hd_status,direction)))
             except Exception as e:events.put(("error",str(e)))
         def legacy_transfer(s,names,direction,d,over):
                     for i,n in enumerate(names):
@@ -173,18 +173,30 @@ def main():
             busy=False;local_refresh()
             if k=="reboot":
                 write_cap=False;controls(True);fill(remote,[]);remote_entries.clear();progress.set(100)
-                status.set("Patch staged, NOT committed. Cold restart Pico and Atari.")
-                messagebox.showinfo("Restart required","Do not access Atari disks. Cold restart Pico and Atari, then Refresh and verify files.");continue
+                status.set("Staging completed successfully — installation pending restart.")
+                messagebox.showinfo("Staging completed successfully",f"{v} file(s) staged and validated.\n\nNot yet installed on D4. Do not access Atari disks. Cold restart Pico and Atari, then Refresh and use Verify installed.",parent=root);continue
             if k=="verified":
-                controls(True);progress.set(100);status.set(f"Verified {len(v)} installed files byte-for-byte.");continue
+                controls(True);progress.set(100);status.set(f"Verification completed successfully — {len(v)} installed file(s) verified.")
+                messagebox.showinfo("Verification completed successfully",f"{len(v)} installed file(s) match their Windows originals byte-for-byte.",parent=root)
+                progress.set(0);continue
             if k=="backup":
-                controls(True);progress.set(100);status.set("Backup SHA256 "+v);continue
+                controls(True);progress.set(100);status.set("Backup completed successfully — SHA256 "+v)
+                messagebox.showinfo("Backup completed successfully","Partition backup saved.\n\nSHA256: "+v,parent=root)
+                progress.set(0);continue
             if k=="done":
-                fw,rows,count,entries,selected,current,write_cap,hd_status=v;controls(True);remote_entries.clear();remote_entries.update(entries)
+                fw,rows,count,entries,selected,current,write_cap,hd_status,direction=v;controls(True);remote_entries.clear();remote_entries.update(entries)
                 path.set("0:/TRANSFER/" if selected=="SD TRANSFER" else selected+":>"+">".join(current)+(">" if current else "")+(" (D4 staged write)" if selected=="D4" and write_cap else " (read-only)"))
-                fill(remote,rows);progress.set(100 if count else 0);status.set(f"{fw} — {len(rows)} remote entries; {count} transferred"+(f" · {hd_status}" if hd_status.startswith("HD ") else ""))
+                fill(remote,rows);progress.set(100 if count else 0)
+                suffix=f" · {hd_status}" if hd_status.startswith("HD ") else ""
+                if count and direction in ("up","down"):
+                    operation="Upload" if direction=="up" else "Download"
+                    status.set(f"{operation} completed successfully — {count} file(s) · {fw}"+suffix)
+                    messagebox.showinfo("Transfer completed successfully",f"{count} file(s) {'uploaded' if direction=='up' else 'downloaded'} successfully.\n\nReady for the next transfer.",parent=root)
+                    progress.set(0)
+                else:
+                    status.set(f"Ready — {fw} · {len(rows)} remote entries"+suffix)
             else:
-                write_cap=False;controls(True);status.set(v);messagebox.showerror("PicoSIO",v)
+                write_cap=False;controls(True);status.set("Operation failed — "+v);messagebox.showerror("PicoSIO",v,parent=root);progress.set(0)
         root.after(100,poll)
     def close():
         if not busy:root.destroy()
