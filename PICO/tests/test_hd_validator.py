@@ -9,7 +9,7 @@ def main():
     patch=encode(64,bytes(boot),{1:(bytes(boot),bytes(new)),4:(bytes(256),b"X"*256)})
     with tempfile.TemporaryDirectory() as tmp:
         p=pathlib.Path(tmp)
-        for name in ("valid.pnd","rollback.pnd"):(p/name).write_bytes(patch)
+        for name in ("valid.pnd","rollback.pnd","testarm.pnd"):(p/name).write_bytes(patch)
         bad=bytearray(patch);bad[144]^=1;(p/"bad.pnd").write_bytes(bad)
         bad=bytearray(patch);bad[148+524+268]^=1;(p/"badrec.pnd").write_bytes(bad)
         exe=p/"validator"

@@ -58,3 +58,5 @@ PASS: timeout and explicit ABORT permit new staging sessions; D4 candidate secto
 ```
 
 Result: PASS for physical incomplete-stage timeout, explicit ABORT, repeat staging, candidate-sector preservation and allocation validation. This does not establish whole-partition byte equality or physical armed-journal rollback. Final SELECT cancellation and normal DOS access after this particular test run, followed by an ordinary changed-file install and post-boot verification, remain to be confirmed. Do not interrupt power during installation on the working SD card. Plan armed-journal rollback separately on disposable media. D2/D3 write access remains disabled. No new photographs included.
+
+Next commissioning candidate: [V0.5.5 controlled physical boot rollback](pc-rollback-055.md). No D2/D3 writes enabled yet.
