@@ -39,6 +39,7 @@ static bool sio_disk_read_pc(unsigned unit,uint32_t sector,uint8_t *data,uint16_
 }
 #define ATARI_PICOHD 1
 #define ATARI_HD_EXPERIMENTAL_WRITE 1
+#define ATARI_HD_ROLLBACK_TEST 1
 #include "hd_transaction.h"
 int main(void){
     uint8_t boot[128]={0},old[256]={0},new[256],got[256];uint16_t len;
@@ -65,6 +66,17 @@ int main(void){
     assert(hd_boot_recover());assert(sio_disk_patch_result()==2);
     assert(sio_disk_read_pc(4,4,got,&len)&&!memcmp(got,old,256));
     assert(sio_disk_read_pc(4,1,got,&len)&&len==128&&!memcmp(got,boot,128));
+    /* Exercise actual fault-injection path with a mixed old/new disk.
+     * Reuse valid fixture by copying the original rollback journal before
+     * the earlier rollback removes it (fixture added by Python harness). */
+    assert(!rename("testarm.pnd","TEMP/HDWRITE.PND"));
+    assert(sio_disk_patch_arm_test());
+    assert(hd_exists(HD_ARMED)==1&&hd_exists(HD_PENDING)==0);
+    assert(sio_disk_read_pc(4,1,got,&len)&&memcmp(got,boot,128));
+    assert(sio_disk_read_pc(4,4,got,&len)&&!memcmp(got,old,256));
+    assert(hd_boot_recover());assert(sio_disk_patch_result()==2);
+    assert(sio_disk_read_pc(4,1,got,&len)&&!memcmp(got,boot,128));
+    assert(hd_exists(HD_ARMED)==0);
     assert(!sio_disk_patch_fault());assert(!fclose(hard_image.fp));
     puts("Production C validator: patch, stale/corrupt rejection, apply and rollback PASS");
     return 0;

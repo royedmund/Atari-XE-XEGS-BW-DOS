@@ -3,7 +3,7 @@
 #include <stdint.h>
 /* All state lives on core 0. Never unlock an uncertain install on timeout. */
 enum { PCS_OFF=0, PCS_READY=1, PCS_REQUESTED=2, PCS_APPLYING=3,
-       PCS_DONE=4, PCS_RELEASED=5, PCS_ERROR=6 };
+       PCS_DONE=4, PCS_RELEASED=5, PCS_ERROR=6, PCS_TEST_ARMED=7 };
 typedef struct {unsigned state;uint64_t last_poll;} pc_sync_state;
 static inline bool pcs_locked(const pc_sync_state *s){
     return s->state!=PCS_OFF&&s->state!=PCS_RELEASED;

@@ -35,6 +35,9 @@ static bool hd_patch_upload,hd_hold;
 static FIL stage_check;
 static uint8_t stage_check_bytes[512];
 static pc_sync_state sync_session;
+#ifdef ATARI_HD_ROLLBACK_TEST
+static bool rollback_requested;
+#endif
 /* UART1 RX must survive the short Atari PCSYNC SIO poll/reply windows.
  * ISR only buffers bytes; parser, protocol and all FatFs remain on core 0. */
 #define PC_RX_COUNT 1024u
@@ -70,6 +73,13 @@ void pc_sync_service(void){
     if(sync_session.state!=PCS_APPLYING)return;
     /* Only called AFTER the SIO response to a fresh resident-client poll.
        Atari stays in RAM; every normal SIO command remains blocked. */
+#ifdef ATARI_HD_ROLLBACK_TEST
+    if(rollback_requested){
+        rollback_requested=false;
+        sync_session.state=sio_disk_patch_arm_test()?PCS_TEST_ARMED:PCS_ERROR;
+        return; /* keep hd_hold and all SIO disks locked until physical restart */
+    }
+#endif
     bool ok=sio_disk_patch_apply_pending();
     pcs_complete(&sync_session,ok);
     if(ok)hd_hold=false;
@@ -82,6 +92,7 @@ static const char *sync_status(void){
     case PCS_DONE:return "SYNC INSTALLED\n";
     case PCS_RELEASED:return "SYNC REBOOT_ACK\n";
     case PCS_ERROR:return "SYNC RECOVERY\n";
+    case PCS_TEST_ARMED:return "SYNC TEST_ARMED\n";
     default:return "SYNC OFF\n";
     }
 }
@@ -143,6 +154,21 @@ static void command(bool allowed){
     }
     if(!strcmp(op,"HDLOCKCAP")&&!a){say("HD LOCK HANDOFF\n");return;}
     if(!strcmp(op,"SYNCSTATUS")&&!a){say(sync_status());return;}
+    if(!strcmp(op,"HDTESTCAP")&&!a){
+#ifdef ATARI_HD_ROLLBACK_TEST
+        say("HD TEST D4 BOOT ROLLBACK\n");
+#else
+        say("HD TEST DISABLED\n");
+#endif
+        return;
+    }
+#ifdef ATARI_HD_ROLLBACK_TEST
+    if(!strcmp(op,"HDROLLTEST")&&a&&!strcmp(a,"D4")&&b&&!strcmp(b,"CONFIRM")&&!c){
+        if(!allowed||active||hd_unit||failed||sio_disk_patch_fault()||
+           !pcs_request(&sync_session,hd_hold,time_us_64())){say("ERR SYNC NOT_READY\n");return;}
+        rollback_requested=true;say("OK\n");return;
+    }
+#endif
     if(!strcmp(op,"HDINSTALL")&&!a){
         if(!allowed||active||hd_unit||failed||sio_disk_patch_fault()||
            !pcs_request(&sync_session,hd_hold,time_us_64())){say("ERR SYNC NOT_READY\n");return;}
@@ -150,7 +176,7 @@ static void command(bool allowed){
     }
     if(!strcmp(op,"HDSTATUS")&&!a){
         unsigned result=sio_disk_patch_result();
-        say(sio_disk_patch_fault()?"HD RECOVERY\n":hd_hold?"HD PENDING\n":result==1?"HD APPLIED\n":result==2?"HD ROLLEDBACK\n":"HD IDLE\n");
+        say((sio_disk_patch_fault()||sync_session.state==PCS_ERROR)?"HD RECOVERY\n":sync_session.state==PCS_TEST_ARMED?"HD TEST_ARMED\n":hd_hold?"HD PENDING\n":result==1?"HD APPLIED\n":result==2?"HD ROLLEDBACK\n":"HD IDLE\n");
         return;
     }
     if(hd_hold||sio_disk_patch_fault()||sync_session.state==PCS_DONE||sync_session.state==PCS_ERROR){say("ERR REBOOT\n");return;}

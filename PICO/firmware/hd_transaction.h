@@ -49,10 +49,16 @@ static bool hd_record_ok(const uint8_t *r){
     return true;
 }
 /* Full preflight before writes; mode 0=verify only, 1=apply, 2=rollback.
+ * Mode 3 (test builds only): apply one changed sector, leave armed journal.
  * Torn sector not equal to either recorded version => fail closed.
  */
 static bool hd_patch(const char *path,unsigned mode){
     hd_detail="TARGET";
+#ifndef ATARI_HD_ROLLBACK_TEST
+    if(mode>2)return false;
+#else
+    if(mode>3)return false;
+#endif
     if(!hd_target())return false;
     FIL *j=&hd_journal_file;
     uint8_t *h=hd_h,*r=hd_r,*cur=hd_cur;
@@ -70,7 +76,7 @@ static bool hd_patch(const char *path,unsigned mode){
     if(hd_le32(h+144)!=hd_crc(h,144))goto done;
     count=hd_le32(h+12);
     hd_detail="LENGTH";
-    if(!count||count>HD_LIMIT||f_size(j)!=HD_HDR+(FSIZE_t)count*HD_REC)goto done;
+    if(!count||count>HD_LIMIT||(mode==3&&count<2)||f_size(j)!=HD_HDR+(FSIZE_t)count*HD_REC)goto done;
     hd_detail="BOOT_READ";
     if(!sio_disk_read_pc(4,1,cur,&len)||len!=128)goto done;
     hd_detail="BOOT_FORMAT";
@@ -104,7 +110,12 @@ static bool hd_patch(const char *path,unsigned mode){
             hd_detail="REPLAY_READ";
             if(!hd_read(j,r,HD_REC)||!hd_record_ok(r))goto done;
             hd_detail="REPLAY_WRITE";
-            if(!hd_raw_write(hd_seen[i],r+(mode==1?268:12),(uint16_t)(r[2]|((unsigned)r[3]<<8))))goto done;
+            uint16_t n=(uint16_t)(r[2]|((unsigned)r[3]<<8));
+            if(mode==3&&(!memcmp(r+12,r+268,n)||hd_seen[i]!=1)){
+                hd_detail="TEST_FIRST_RECORD";goto done;
+            }
+            if(!hd_raw_write(hd_seen[i],r+(mode==2?12:268),n))goto done;
+            if(mode==3)break; /* f_sync and readback completed; do not delete journal */
         }
     }
     ok=true;hd_detail="OK";
@@ -162,6 +173,18 @@ static bool hd_boot_recover(void){
 bad:
     hd_recovery_fault=true;return false;
 }
+bool sio_disk_patch_arm_test(void){
+#ifdef ATARI_HD_ROLLBACK_TEST
+    if(hd_recovery_fault||hd_exists(HD_PENDING)!=1||hd_exists(HD_ARMED)!=0||
+       hd_exists(HD_LEGACY_PENDING)!=0||hd_exists(HD_LEGACY_ARMED)!=0)return false;
+    hd_boot_result=0;
+    if(hd_patch(HD_PENDING,0)&&f_rename(HD_PENDING,HD_ARMED)==FR_OK&&
+       hd_patch(HD_ARMED,3))return true;
+    hd_recovery_fault=true;return false;
+#else
+    return false;
+#endif
+}
 bool sio_disk_patch_apply_pending(void){
 #ifdef ATARI_HD_EXPERIMENTAL_WRITE
     if(hd_recovery_fault||hd_exists(HD_PENDING)!=1||hd_exists(HD_ARMED)!=0||
@@ -174,6 +197,7 @@ bool sio_disk_patch_apply_pending(void){
 }
 #else
 static bool hd_boot_recover(void){return true;}
+bool sio_disk_patch_arm_test(void){return false;}
 bool sio_disk_patch_apply_pending(void){return false;}
 bool sio_disk_patch_available(void){return false;}
 bool sio_disk_patch_prepare(void){return false;}

@@ -330,7 +330,10 @@ int main(void)
 #endif
 #ifdef ATARI_SD_DISK
     sio_disk_mount();
-    fw_boot_accept(sio_disk_mounted());
+    /* A journal fault is a media-recovery state, not grounds to boot an
+     * older image that might expose an inconsistent partition. The serial
+     * recovery gate remains closed even if the firmware is accepted. */
+    fw_boot_accept(sio_disk_mounted()||sio_disk_patch_fault());
 #endif
 #ifdef ATARI_PC_SERIAL
     pc_serial_init();
