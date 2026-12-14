@@ -22,6 +22,8 @@ jobs:
           python3 PICO/atari/bwtools/transfer/build_transfer.py build-pc-053/ATARI
           python3 PICO/atari/bwtools/pcserial/build_pcstat.py build-pc-053/ATARI/PCSTAT.XEX
           cmp build-pc-053/ATARI/PCSTAT.XEX PICO/atari/bwtools/pcserial/PCSTAT.XEX
+          python3 PICO/atari/bwtools/reboot/build_reboot.py build-pc-053/ATARI/REBOOT.XEX
+          cmp build-pc-053/ATARI/REBOOT.XEX PICO/atari/bwtools/reboot/REBOOT.XEX
           cp PICOUPD/utility-v0.2/PICOUPD.XEX build-pc-053/ATARI/
       - uses: actions/upload-artifact@v4
         with:
