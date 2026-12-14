@@ -29,7 +29,8 @@ static unsigned used;
 static uint32_t size, offset, want_crc, crc;
 static uint64_t deadline;
 static unsigned hd_unit;
-bool pc_serial_active(void){return active||hd_unit;}
+static bool hd_patch_upload,hd_hold;
+bool pc_serial_active(void){return active||hd_unit||hd_hold||sio_disk_patch_fault();}
 static void say(const char *s){uart_puts(PC,s);}
 static void touch(void){deadline=time_us_64()+10000000u;}
 static uint32_t crc_add(uint32_t v,const uint8_t *p,unsigned n){
@@ -70,6 +71,10 @@ static void command(bool allowed){
     if(!op)return;
     if(!strcmp(op,"PING")&&!a){say("PICO-PC 2\n");return;}
     if(!strcmp(op,"INFO")&&!a){say("FW " STR(ATARI_FW_MAJOR) "." STR(ATARI_FW_MINOR) "." STR(ATARI_FW_PATCH) "\n");return;}
+    if(!strcmp(op,"HDCAPS")&&!a){
+        say(sio_disk_patch_fault()?"HD RECOVERY\n":hd_hold?"HD REBOOT\n":sio_disk_patch_available()?"HD D4 STAGED\n":"HD READONLY\n");return;
+    }
+    if(hd_hold||sio_disk_patch_fault()){say("ERR REBOOT\n");return;}
     if(!strcmp(op,"ABORT")&&!a){hd_unit=0;say(cancel()?"OK\n":"ERR SD\n");return;}
     if(failed){say("ERR SD\n");return;}
     if(!allowed){say("ERR BUSY\n");return;}
@@ -148,7 +153,12 @@ static void command(bool allowed){
         if(!xfer_name(raw,safe)||!strcmp(safe,"SERPART.BAK")){say("ERR NAME\n");return;}
         const char *dir=NULL;
         updating=!strcmp(a,"UPDATE");
-        if(!strcmp(a,"TRANSFER"))dir="0:/TRANSFER/";
+        hd_patch_upload=!strcmp(a,"HDPATCH");
+        if(hd_patch_upload){
+            if(strcmp(op,"PUT")||strcmp(safe,"HDWRITE.PND")||len<672u||len>148u+512u*524u||
+               (len-148u)%524u||!sio_disk_patch_available()){say("ERR WRITELOCK\n");return;}
+            dir="0:/UPDATE/";
+        }else if(!strcmp(a,"TRANSFER"))dir="0:/TRANSFER/";
         else if(!strcmp(a,"MIDI")){
             const char *ext=strrchr(safe,'.');
             if(!ext||strcmp(ext,".MID")||!len||len>65536u){say("ERR MIDI\n");return;}
@@ -198,6 +208,10 @@ static void command(bool allowed){
         bool synced=f_sync(&file)==FR_OK;
         bool closed=close_stage();
         if(!synced||!closed){failed=true;say("ERR SD\n");return;}
+        if(hd_patch_upload&&!sio_disk_patch_validate(temp)){
+            if(f_unlink(temp)!=FR_OK)failed=true;
+            say("ERR PATCH\n");return;
+        }
         /* Keep the old file until the verified stage is closed. FatFs
          * rename is not power-loss atomic; preserve recovery files on error. */
         if(replace&&f_rename(dest,backup)!=FR_OK){failed=true;say("ERR BACKUP\n");return;}
@@ -206,6 +220,7 @@ static void command(bool allowed){
             failed=true;say("ERR RECOVERY\n");return;
         }
         if(replace&&f_unlink(backup)!=FR_OK){failed=true;say("ERR RECOVERY\n");return;}
+        if(hd_patch_upload)hd_hold=true;
         say("OK\n");return;
     }
     say("ERR CMD\n");

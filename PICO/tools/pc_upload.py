@@ -35,8 +35,10 @@ def upload(port, path, name, area="TRANSFER", overwrite=False, progress=None):
     name = name.upper()
     if not re.fullmatch(r"[A-Z][A-Z0-9]{0,7}(\.[A-Z0-9]{1,3})?", name) or name in {"SERPART.TMP", "SERPART.BAK", "XFERPART.TMP"}:
         raise ValueError("Use an Atari 8.3 filename starting with A-Z")
-    if area not in {"TRANSFER","MIDI","UPDATE"}:
+    if area not in {"TRANSFER","MIDI","UPDATE","HDPATCH"}:
         raise ValueError("Unknown destination")
+    if area=="HDPATCH" and (name!="HDWRITE.PND" or overwrite):
+        raise ValueError("D4 patch must be staged without overwrite")
     with pathlib.Path(path).open("rb") as source:
         data=source.read(MAX_BYTES+1)
     if len(data)>MAX_BYTES:

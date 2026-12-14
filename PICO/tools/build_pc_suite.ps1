@@ -1,4 +1,4 @@
-param([string]$FatFsPath="D:/Downloads/pico_fatfs",[string]$BuildDir="build-pc-048",[int]$Patch=8,[int]$Minor=4,[switch]$WindowsExe)
+param([string]$FatFsPath="D:/Downloads/pico_fatfs",[string]$BuildDir="build-pc-048",[int]$Patch=8,[int]$Minor=4,[switch]$WindowsExe,[switch]$ExperimentalHDWrite)
 $ErrorActionPreference="Stop"
 Set-Location (Join-Path $PSScriptRoot "../..")
 function Run([string]$Program,[string[]]$Arguments) {
@@ -10,14 +10,16 @@ Run python @("PICO/tests/test_pc_upload.py")
 Run python @("PICO/tests/test_pc_download.py")
 Run python @("PICO/tests/test_bwdos_read.py")
 Run python @("PICO/tests/test_bwdos_write.py")
+Run python @("PICO/tests/test_hd_patch.py")
 Run python @("PICO/atari/bwtools/transfer/test_transfer.py")
 Run python @("PICO/atari/bwtools/transfer/build_transfer.py","$BuildDir/ATARI")
 Run python @("PICO/atari/bwtools/pcserial/build_pcstat.py","$BuildDir/ATARI/PCSTAT.XEX")
 Copy-Item "PICOUPD/utility-v0.2/PICOUPD.XEX" "$BuildDir/ATARI/"
-Run cmake @("-S","PICO/firmware","-B",$BuildDir,"-G","Ninja","-DPICO_BOARD=pico2","-DPICO_FATFS_PATH=$FatFsPath","-DATARI_BUILD_UPDATER=ON","-DATARI_UPDATE_FLASH=ON","-DATARI_UPDATE_TBYB=ON","-DATARI_DISK_WRITE=ON","-DATARI_SD_PLAYER=ON","-DATARI_TRACKER=ON","-DATARI_FOUR_DRIVES=ON","-DATARI_PICOHD=ON","-DATARI_MIDIMON=ON","-DATARI_FILE_TRANSFER=ON","-DATARI_PC_SERIAL=ON","-DATARI_FW_MAJOR=0","-DATARI_FW_MINOR=$Minor","-DATARI_FW_PATCH=$Patch")
+Run cmake @("-S","PICO/firmware","-B",$BuildDir,"-G","Ninja","-DPICO_BOARD=pico2","-DPICO_FATFS_PATH=$FatFsPath","-DATARI_BUILD_UPDATER=ON","-DATARI_UPDATE_FLASH=ON","-DATARI_UPDATE_TBYB=ON","-DATARI_DISK_WRITE=ON","-DATARI_SD_PLAYER=ON","-DATARI_TRACKER=ON","-DATARI_FOUR_DRIVES=ON","-DATARI_PICOHD=ON","-DATARI_MIDIMON=ON","-DATARI_FILE_TRANSFER=ON","-DATARI_PC_SERIAL=ON","-DATARI_HD_EXPERIMENTAL_WRITE=$([int]$ExperimentalHDWrite.IsPresent)","-DATARI_FW_MAJOR=0","-DATARI_FW_MINOR=$Minor","-DATARI_FW_PATCH=$Patch")
 Run cmake @("--build",$BuildDir,"--target","atari_sio_updater")
 Run python @("PICO/tools/package_update.py","$BuildDir/atari_sio_updater.bin","$BuildDir/UPDATE/ATARISIO.UPD")
 if ($WindowsExe) {
     Run python @("-m","PyInstaller","--noconfirm","--onefile","--windowed","--name","PicoSIOManager","--distpath","$BuildDir/WINDOWS","--workpath","$BuildDir/pyinstaller","--specpath",$BuildDir,"PICO/tools/pc_manager.py")
+    Run python @("-m","PyInstaller","--noconfirm","--onefile","--windowed","--name","PicoSIOFileManager","--distpath","$BuildDir/WINDOWS","--workpath","$BuildDir/pyinstaller","--specpath",$BuildDir,"PICO/tools/pc_fileman.py")
 }
 Get-FileHash "$BuildDir/UPDATE/ATARISIO.UPD" -Algorithm SHA256
