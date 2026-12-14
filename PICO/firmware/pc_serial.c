@@ -12,6 +12,7 @@
 #include "xfer_name.h"
 #include "transfer_dir.h"
 #include "fw_update.h"
+#include "sio_disk.h"
 #include <stdio.h>
 
 #define PC uart1
@@ -27,7 +28,8 @@ static char line[300], dest[32];
 static unsigned used;
 static uint32_t size, offset, want_crc, crc;
 static uint64_t deadline;
-bool pc_serial_active(void){return active;}
+static unsigned hd_unit;
+bool pc_serial_active(void){return active||hd_unit;}
 static void say(const char *s){uart_puts(PC,s);}
 static void touch(void){deadline=time_us_64()+10000000u;}
 static uint32_t crc_add(uint32_t v,const uint8_t *p,unsigned n){
@@ -68,9 +70,33 @@ static void command(bool allowed){
     if(!op)return;
     if(!strcmp(op,"PING")&&!a){say("PICO-PC 2\n");return;}
     if(!strcmp(op,"INFO")&&!a){say("FW " STR(ATARI_FW_MAJOR) "." STR(ATARI_FW_MINOR) "." STR(ATARI_FW_PATCH) "\n");return;}
-    if(!strcmp(op,"ABORT")&&!a){say(cancel()?"OK\n":"ERR SD\n");return;}
+    if(!strcmp(op,"ABORT")&&!a){hd_unit=0;say(cancel()?"OK\n":"ERR SD\n");return;}
     if(failed){say("ERR SD\n");return;}
     if(!allowed){say("ERR BUSY\n");return;}
+    if(!strcmp(op,"HDBEGIN")){
+        uint32_t unit,sectors;uint16_t ss;char out[64];
+        if(active||hd_unit){say("ERR BUSY\n");return;}
+        if(!a||b||!number(a,10,&unit)||!(unit==1||unit==2||unit==3||unit==4||unit==8)){
+            say("ERR ARG\n");return;
+        }
+        if(!sio_disk_geometry(unit,&sectors,&ss)){say("ERR DRIVE\n");return;}
+        hd_unit=unit;touch();
+        snprintf(out,sizeof out,"GEOM %lu %u\n",(unsigned long)sectors,(unsigned)ss);say(out);return;
+    }
+    if(hd_unit){
+        if(!strcmp(op,"HDEND")&&!a){hd_unit=0;say("OK\n");return;}
+        if(!strcmp(op,"HDREAD")){
+            uint32_t sector;uint16_t n;uint8_t data[256];char out[540];
+            static const char hex[]="0123456789ABCDEF";
+            if(!a||b||!number(a,10,&sector)){say("ERR ARG\n");return;}
+            if(!sio_disk_read_pc(hd_unit,sector,data,&n)){say("ERR SECTOR\n");return;}
+            memcpy(out,"SECTOR ",7);
+            for(unsigned i=0;i<n;i++){out[7+2*i]=hex[data[i]>>4];out[8+2*i]=hex[data[i]&15];}
+            snprintf(out+7+2*n,sizeof out-7-2*n," %08lX\n",(unsigned long)~crc_add(UINT32_MAX,data,n));
+            touch();say(out);return;
+        }
+        say("ERR BUSY\n");return;
+    }
     if(!strcmp(op,"LIST")){
         uint32_t index,len;char name[13],out[64];
         if(active){say("ERR BUSY\n");return;}
@@ -191,7 +217,7 @@ void pc_serial_init(void){
     gpio_pull_up(5);
 }
 void pc_serial_poll(bool allowed){
-    if(active&&time_us_64()>=deadline){cancel();used=0;discard=false;}
+    if((active||hd_unit)&&time_us_64()>=deadline){hd_unit=0;cancel();used=0;discard=false;}
     /* Bounded receive polling. The PC waits for a response to each line.
      * FatFs calls may still block: use only with the Atari idle. */
     for(unsigned i=0;i<32&&gpio_get(2)&&uart_is_readable(PC);i++){

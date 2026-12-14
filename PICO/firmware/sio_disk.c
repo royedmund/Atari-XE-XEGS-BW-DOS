@@ -136,6 +136,16 @@ static bool read_sector(disk_unit *d,FSIZE_t pos,uint8_t *p,uint16_t len){
     UINT n=0;
     return f_lseek(d->file,pos)==FR_OK && f_read(d->file,p,len,&n)==FR_OK && n==len;
 }
+bool sio_disk_geometry(unsigned unit,uint32_t *sectors,uint16_t *sector_size){
+    disk_unit *d=get_unit(unit);
+    if(!d||!d->mounted)return false;
+    *sectors=d->geom.sectors;*sector_size=d->geom.sector_size;return true;
+}
+bool sio_disk_read_pc(unsigned unit,uint32_t sector,uint8_t data[256],uint16_t *length){
+    disk_unit *d=get_unit(unit);uint64_t pos;
+    if(!d||!d->mounted||!atr_sector(&d->geom,sector,&pos,length))return false;
+    return read_sector(d,(FSIZE_t)(d->base+pos),data,*length);
+}
 static bool receive_data(uint8_t *p,uint16_t len) {
     uint64_t end=time_us_64()+250000;
     for(unsigned i=0;i<=len;i++) {

@@ -13,15 +13,16 @@ jobs:
         run: |
           python3 PICO/tests/test_pc_upload.py
           python3 PICO/tests/test_pc_download.py
+          python3 PICO/tests/test_bwdos_read.py
           python3 PICO/atari/bwtools/transfer/test_transfer.py
-          python3 PICO/atari/bwtools/transfer/build_transfer.py build-pc-049/ATARI
-          python3 PICO/atari/bwtools/pcserial/build_pcstat.py build-pc-049/ATARI/PCSTAT.XEX
-          cmp build-pc-049/ATARI/PCSTAT.XEX PICO/atari/bwtools/pcserial/PCSTAT.XEX
-          cp PICOUPD/utility-v0.2/PICOUPD.XEX build-pc-049/ATARI/
+          python3 PICO/atari/bwtools/transfer/build_transfer.py build-pc-050/ATARI
+          python3 PICO/atari/bwtools/pcserial/build_pcstat.py build-pc-050/ATARI/PCSTAT.XEX
+          cmp build-pc-050/ATARI/PCSTAT.XEX PICO/atari/bwtools/pcserial/PCSTAT.XEX
+          cp PICOUPD/utility-v0.2/PICOUPD.XEX build-pc-050/ATARI/
       - uses: actions/upload-artifact@v4
         with:
           name: PicoSIO-Atari-clients
-          path: build-pc-049/ATARI/
+          path: build-pc-050/ATARI/
       - name: Install toolchain
         run: |
           sudo apt-get update
@@ -33,17 +34,17 @@ jobs:
       - name: Compile and package candidate
         run: |
           export PICO_SDK_PATH="$RUNNER_TEMP/pico-sdk"
-          cmake -S PICO/firmware -B build-pc-049 -G Ninja -DPICO_BOARD=pico2 -DPICO_FATFS_PATH="$RUNNER_TEMP/pico_fatfs" -DATARI_BUILD_UPDATER=ON -DATARI_UPDATE_FLASH=ON -DATARI_UPDATE_TBYB=ON -DATARI_DISK_WRITE=ON -DATARI_SD_PLAYER=ON -DATARI_TRACKER=ON -DATARI_FOUR_DRIVES=ON -DATARI_PICOHD=ON -DATARI_MIDIMON=ON -DATARI_FILE_TRANSFER=ON -DATARI_PC_SERIAL=ON -DATARI_FW_MAJOR=0 -DATARI_FW_MINOR=4 -DATARI_FW_PATCH=9
-          cmake --build build-pc-049 --target atari_sio_updater
-          python3 PICO/tools/package_update.py build-pc-049/atari_sio_updater.bin build-pc-049/UPDATE/ATARISIO.UPD
-          sha256sum build-pc-049/UPDATE/ATARISIO.UPD
+          cmake -S PICO/firmware -B build-pc-050 -G Ninja -DPICO_BOARD=pico2 -DPICO_FATFS_PATH="$RUNNER_TEMP/pico_fatfs" -DATARI_BUILD_UPDATER=ON -DATARI_UPDATE_FLASH=ON -DATARI_UPDATE_TBYB=ON -DATARI_DISK_WRITE=ON -DATARI_SD_PLAYER=ON -DATARI_TRACKER=ON -DATARI_FOUR_DRIVES=ON -DATARI_PICOHD=ON -DATARI_MIDIMON=ON -DATARI_FILE_TRANSFER=ON -DATARI_PC_SERIAL=ON -DATARI_FW_MAJOR=0 -DATARI_FW_MINOR=5 -DATARI_FW_PATCH=0
+          cmake --build build-pc-050 --target atari_sio_updater
+          python3 PICO/tools/package_update.py build-pc-050/atari_sio_updater.bin build-pc-050/UPDATE/ATARISIO.UPD
+          sha256sum build-pc-050/UPDATE/ATARISIO.UPD
       - uses: actions/upload-artifact@v4
         with:
-          name: PicoSIO-firmware-049-candidate
+          name: PicoSIO-firmware-050-candidate
           path: |
-            build-pc-049/atari_sio_updater.uf2
-            build-pc-049/atari_sio_updater.elf
-            build-pc-049/UPDATE/ATARISIO.UPD
+            build-pc-050/atari_sio_updater.uf2
+            build-pc-050/atari_sio_updater.elf
+            build-pc-050/UPDATE/ATARISIO.UPD
   windows:
     runs-on: windows-latest
     steps:
@@ -53,7 +54,7 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install pyserial pyinstaller
       - run: python PICO/tests/test_pc_upload.py
-      - run: python -m py_compile PICO/tools/pc_manager.py PICO/tools/pc_upload.py PICO/tools/pc_fileman.py PICO/tools/pc_download.py
+      - run: python -m py_compile PICO/tools/pc_manager.py PICO/tools/pc_upload.py PICO/tools/pc_fileman.py PICO/tools/pc_download.py PICO/tools/pc_hd.py PICO/tools/bwdos_read.py
       - run: python -m PyInstaller --noconfirm --onefile --windowed --name PicoSIOManager PICO/tools/pc_manager.py
       - run: python -m PyInstaller --noconfirm --onefile --windowed --name PicoSIOFileManager PICO/tools/pc_fileman.py
       - uses: actions/upload-artifact@v4

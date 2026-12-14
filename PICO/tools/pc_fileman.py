@@ -5,9 +5,10 @@ import serial
 from serial.tools import list_ports
 from pc_upload import upload,exchange
 from pc_download import listing,download,safe_name
+from pc_hd import volume,save_file
 
 def main():
-    root=tk.Tk();root.title("PicoSIO File Manager 0.2");root.geometry("900x520")
+    root=tk.Tk();root.title("PicoSIO File Manager 0.3 — read-only drives");root.geometry("900x520")
     port=tk.StringVar(value="COM12");folder=tk.StringVar(value=str(pathlib.Path.cwd()/"TRANSFER"))
     status=tk.StringVar(value="Keep Atari idle during PC transfers.");progress=tk.DoubleVar()
     events=queue.Queue();busy=False;drag=None
@@ -19,7 +20,14 @@ def main():
     ttk.Label(left,text="Local PC").pack(anchor="w")
     ttk.Entry(left,textvariable=folder,state="readonly").pack(fill="x")
     ttk.Label(right,text="Remote Pico 2").pack(anchor="w")
-    ttk.Label(right,text="0:/TRANSFER/").pack(anchor="w")
+    drive=tk.StringVar(value="SD TRANSFER");path=tk.StringVar(value="0:/TRANSFER/")
+    drives=ttk.Combobox(right,textvariable=drive,values=["SD TRANSFER","D1","D2","D3","D4","D8"],state="readonly")
+    drives.pack(fill="x");ttk.Label(right,textvariable=path).pack(anchor="w")
+    parts=[];remote_entries={}
+    def changed(event=None):
+        if busy:return
+        parts.clear();remote_entries.clear();fill(remote,[]);run()
+    drives.bind("<<ComboboxSelected>>",changed)
     def table(parent):
         frame=ttk.Frame(parent);frame.pack(fill="both",expand=True)
         tree=ttk.Treeview(frame,columns=("size",),selectmode="extended")
@@ -43,11 +51,16 @@ def main():
     def run(direction=None):
         nonlocal busy
         if busy:return
+        selected_drive=drive.get();hd=selected_drive!="SD TRANSFER"
+        if direction=="up" and hd:
+            messagebox.showinfo("Read-only drive","Direct disk writes are disabled in this alpha. Use SD TRANSFER or IMPORT2.");return
         names=[]
         if direction:
             tree=local if direction=="up" else remote
             names=[tree.item(i,"text") for i in tree.selection()]
             if not names:return
+            if hd and direction=="down" and any(n not in remote_entries or remote_entries[n].directory for n in names):
+                messagebox.showinfo("Select files","Open a directory by double-clicking it; select files to download.");return
             try:
                 canonical=[safe_name(n) for n in names]
                 if len(set(canonical))!=len(canonical):raise ValueError("Duplicate destination names")
@@ -60,19 +73,31 @@ def main():
             if collisions:
                 over=messagebox.askyesno("Replace existing files?","Replace selected existing destination files?\n"+", ".join(sorted(collisions)))
                 if not over:return
-        d=pathlib.Path(folder.get());com=port.get()
+        d=pathlib.Path(folder.get());com=port.get();current_parts=tuple(parts)
         busy=True;progress.set(0);status.set("Communicating...");controls(False)
         def worker():
             try:
                 with serial.Serial(com,115200,timeout=5,write_timeout=5,xonxoff=False,rtscts=False,dsrdtr=False) as s:
                     exchange(s,"PING",b"PICO-PC 2");fw=exchange(s,"INFO",None).decode()
+                    entries={}
+                    if hd:
+                        with volume(s,int(selected_drive[1:])) as vol:
+                            entries={e.name:e for e in vol.resolve(current_parts)}
+                            for i,n in enumerate(names):
+                                if n not in entries or entries[n].directory:raise ValueError("File no longer exists")
+                                def report(done,total):events.put(("progress",100*(i+done/max(total,1))/len(names)))
+                                save_file(vol,entries[n],d,overwrite=over,progress=report)
+                        rows=[(e.name,"DIR" if e.directory else e.size) for e in entries.values()]
+                    else:
+                        rows=legacy_transfer(s,names,direction,d,over)
+                events.put(("done",(fw,rows,len(names),entries,selected_drive,current_parts)))
+            except Exception as e:events.put(("error",str(e)))
+        def legacy_transfer(s,names,direction,d,over):
                     for i,n in enumerate(names):
                         def report(done,total):events.put(("progress",100*(i+done/max(total,1))/len(names)))
                         if direction=="up":upload(s,d/n,safe_name(n),overwrite=over,progress=report)
                         else:download(s,n,d,overwrite=over,progress=report)
-                    rows=listing(s)
-                events.put(("done",(fw,rows,len(names))))
-            except Exception as e:events.put(("error",str(e)))
+                    return listing(s)
         threading.Thread(target=worker,daemon=True).start()
     buttons=ttk.Frame(root,padding=8);buttons.pack(fill="x")
     refresh=ttk.Button(buttons,text="Connect / Refresh",command=run)
@@ -80,7 +105,21 @@ def main():
     down=ttk.Button(buttons,text="← Download",command=lambda:run("down"))
     for b in (refresh,up,down):b.pack(side="left",padx=5)
     def controls(enabled):
-        for b in (refresh,up,down):b.configure(state="normal" if enabled else "disabled")
+        drives.configure(state="readonly" if enabled else "disabled")
+        for b in (refresh,down):b.configure(state="normal" if enabled else "disabled")
+        up.configure(state="normal" if enabled and drive.get()=="SD TRANSFER" else "disabled")
+    def parent():
+        if busy or not parts:return
+        parts.pop();remote_entries.clear();fill(remote,[]);run()
+    ttk.Button(buttons,text="Up folder",command=parent).pack(side="left",padx=5)
+    def open_remote(event):
+        if busy:return
+        item=remote.identify_row(event.y)
+        if item:
+            name=remote.item(item,"text");e=remote_entries.get(name)
+            if e and e.directory:
+                parts.append(name);remote_entries.clear();fill(remote,[]);run()
+    remote.bind("<Double-1>",open_remote)
     def start(event,tree):
         nonlocal drag
         drag=(tree,event.x_root,event.y_root) if tree.identify_row(event.y) else None
@@ -105,7 +144,9 @@ def main():
             if k=="progress":progress.set(v);continue
             busy=False;controls(True);local_refresh()
             if k=="done":
-                fw,rows,count=v;fill(remote,rows);progress.set(100 if count else 0);status.set(f"{fw} — {len(rows)} remote files; {count} transferred")
+                fw,rows,count,entries,selected,current=v;remote_entries.clear();remote_entries.update(entries)
+                path.set("0:/TRANSFER/" if selected=="SD TRANSFER" else selected+":>"+">".join(current)+(">" if current else "")+" (read-only)")
+                fill(remote,rows);progress.set(100 if count else 0);status.set(f"{fw} — {len(rows)} remote entries; {count} transferred")
             else:
                 status.set(v);messagebox.showerror("PicoSIO",v)
         root.after(100,poll)

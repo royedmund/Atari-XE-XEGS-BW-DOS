@@ -6,3 +6,6 @@ bool sio_disk_mounted(void);
 void sio_disk_command(uint8_t cmd,uint16_t sector);
 bool sio_disk_unit_mounted(unsigned unit);
 void sio_disk_unit_command(unsigned unit,uint8_t cmd,uint16_t sector);
+/* Read-only PC maintenance gateway; all access remains on core 0. */
+bool sio_disk_geometry(unsigned unit,uint32_t *sectors,uint16_t *sector_size);
+bool sio_disk_read_pc(unsigned unit,uint32_t sector,uint8_t data[256],uint16_t *length);
