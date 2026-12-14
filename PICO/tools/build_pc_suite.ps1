@@ -7,6 +7,9 @@ function Run([string]$Program,[string[]]$Arguments) {
 }
 if ($Minor -lt 4 -or $Minor -gt 255 -or $Patch -lt 0 -or $Patch -gt 255 -or ($Minor -eq 4 -and $Patch -lt 8)) { throw "Choose a new version >=0.4.8" }
 Run python @("PICO/tests/test_pc_upload.py")
+Run python @("PICO/tests/test_pc_download.py")
+Run python @("PICO/tests/test_bwdos_read.py")
+Run python @("PICO/tests/test_bwdos_write.py")
 Run python @("PICO/atari/bwtools/transfer/test_transfer.py")
 Run python @("PICO/atari/bwtools/transfer/build_transfer.py","$BuildDir/ATARI")
 Run python @("PICO/atari/bwtools/pcserial/build_pcstat.py","$BuildDir/ATARI/PCSTAT.XEX")
