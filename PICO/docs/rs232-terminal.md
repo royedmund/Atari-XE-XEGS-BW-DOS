@@ -48,3 +48,7 @@ Private device $6D, AUX2=$54, SIO read direction $40 for all operations:
 - $6B AUX1 zero, 68-byte response T, version 1, count 0..64, sticky error flags, 64 bytes padded. Destructive dequeue, no retransmission guarantee. 4096-entry interrupt RX queue; host must pace bursts. Overflow or UART error causes client to report loss and close, not silently claim success.
 
 While raw, normal SIO/PCSYNC and PC parser are blocked. On close or timeout normal Atari disk access resumes, but PC parser and PCSYNC remain disabled until restart. No terminal-specific filesystem writes. PCTERM is a plain 40-column keyboard/display diagnostic, with CR/LF conversion and basic backspace transmission, not a VT52/VT102/ANSI emulator. It uses a free CIO channel for K: and normal E: display. Test short lines, keyboard echo from remote, Return/Backspace, SELECT, quarantine and normal DOS access. No actual Ice-T source imported or modified at this stage; the next step is the pinned 48K baseline/port. Firmware CI and mocked CIO/SIO tests do not substitute for real hardware.
+
+## Physical commissioning — PCTERM V0.1
+
+Operator reports that PCTERM.XEX works with PuTTY in serial mode on the Windows computer. This establishes initial real-hardware Atari/Pico/RS-232 terminal interoperability. Detailed baud-rate stress tests, byte loss measurements, SELECT/quarantine verification and VT emulation remain separate tests. No new photographs or firmware changes in this record. Next step: Ice-T 48K baseline and native SIO port, retaining attribution and GPLv3 source.
