@@ -4,12 +4,18 @@
  * roll back, never replay forward. Invalid journal blocks mounting.
  */
 #ifdef ATARI_PICOHD
-#define HD_PENDING "0:/UPDATE/HDWRITE.PND"
-#define HD_ARMED "0:/UPDATE/HDWRITE.JRN"
+/* Keep pending/armed names in the same directory for FatFs rename.
+ * V0.5.1 used UPDATE; recover there too, but never accept both generations. */
+#define HD_PENDING "0:/TEMP/HDWRITE.PND"
+#define HD_ARMED "0:/TEMP/HDWRITE.JRN"
+#define HD_LEGACY_PENDING "0:/UPDATE/HDWRITE.PND"
+#define HD_LEGACY_ARMED "0:/UPDATE/HDWRITE.JRN"
+#define HD_TEMP "0:/TEMP/HDPART.TMP"
 #define HD_LIMIT 512u
 #define HD_HDR 148u
 #define HD_REC 524u
 static bool hd_recovery_fault;
+static unsigned hd_boot_result; /* 0 idle, 1 applied, 2 rolled back */
 static uint32_t hd_crc(const uint8_t *p,unsigned n){
     uint32_t c=~0u;while(n--){c^=*p++;for(unsigned i=0;i<8;i++)c=(c>>1)^((c&1)?0xedb88320u:0);}return ~c;
 }
@@ -79,34 +85,54 @@ static int hd_exists(const char *p){
 }
 bool sio_disk_patch_available(void){
 #ifdef ATARI_HD_EXPERIMENTAL_WRITE
-    return !hd_recovery_fault&&hd_target()&&hd_exists(HD_PENDING)==0&&hd_exists(HD_ARMED)==0;
+    return !hd_recovery_fault&&hd_target()&&hd_exists(HD_PENDING)==0&&hd_exists(HD_ARMED)==0&&
+           hd_exists(HD_LEGACY_PENDING)==0&&hd_exists(HD_LEGACY_ARMED)==0;
 #else
     return false;
 #endif
 }
+bool sio_disk_patch_prepare(void){
+    if(!sio_disk_patch_available())return false;
+    FRESULT r=f_mkdir("0:/TEMP");
+    if(r!=FR_OK&&r!=FR_EXIST)return false;
+    FILINFO info;
+    return f_stat("0:/TEMP",&info)==FR_OK&&(info.fattrib&AM_DIR)&&hd_exists(HD_TEMP)==0;
+}
 bool sio_disk_patch_validate(const char *p){return sio_disk_patch_available()&&hd_patch(p,0);}
+unsigned sio_disk_patch_result(void){return hd_boot_result;}
 bool sio_disk_patch_fault(void){return hd_recovery_fault;}
 static bool hd_boot_recover(void){
     int pending=hd_exists(HD_PENDING),armed=hd_exists(HD_ARMED);
-    if(pending<0||armed<0||(pending&&armed))goto bad;
-    if(armed){
-        if(!hd_patch(HD_ARMED,2)||f_unlink(HD_ARMED)!=FR_OK)goto bad;
-        return true;
-    }
-    if(!pending)return true;
+    int legacy_pending=hd_exists(HD_LEGACY_PENDING),legacy_armed=hd_exists(HD_LEGACY_ARMED);
+    if(pending<0||armed<0||legacy_pending<0||legacy_armed<0||
+       pending+armed+legacy_pending+legacy_armed>1)goto bad;
+    const char *pp=legacy_pending?HD_LEGACY_PENDING:HD_PENDING;
+    const char *jp=legacy_pending||legacy_armed?HD_LEGACY_ARMED:HD_ARMED;
+    if(armed||legacy_armed){
+        if(!hd_patch(jp,2)||f_unlink(jp)!=FR_OK)goto bad;
+        hd_boot_result=2;
+    }else if(pending||legacy_pending){
 #ifdef ATARI_HD_EXPERIMENTAL_WRITE
-    if(!hd_patch(HD_PENDING,0)||f_rename(HD_PENDING,HD_ARMED)!=FR_OK||
-       !hd_patch(HD_ARMED,1)||f_unlink(HD_ARMED)!=FR_OK)goto bad;
-    return true;
+        if(!hd_patch(pp,0)||f_rename(pp,jp)!=FR_OK||
+           !hd_patch(jp,1)||f_unlink(jp)!=FR_OK)goto bad;
+        hd_boot_result=1;
 #else
-    goto bad;
+        goto bad;
 #endif
+    }
+    /* An incomplete upload never modified the disk. Remove only our own
+       unarmed temporary name, after resolving every journal. */
+    int temp=hd_exists(HD_TEMP);
+    if(temp<0||(temp&&f_unlink(HD_TEMP)!=FR_OK))goto bad;
+    return true;
 bad:
     hd_recovery_fault=true;return false;
 }
 #else
 static bool hd_boot_recover(void){return true;}
 bool sio_disk_patch_available(void){return false;}
+bool sio_disk_patch_prepare(void){return false;}
+unsigned sio_disk_patch_result(void){return 0;}
 bool sio_disk_patch_validate(const char *p){(void)p;return false;}
 bool sio_disk_patch_fault(void){return false;}
 #endif

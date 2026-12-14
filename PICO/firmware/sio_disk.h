@@ -12,3 +12,5 @@ bool sio_disk_read_pc(unsigned unit,uint32_t sector,uint8_t data[256],uint16_t *
 bool sio_disk_patch_available(void);
 bool sio_disk_patch_validate(const char *path);
 bool sio_disk_patch_fault(void);
+bool sio_disk_patch_prepare(void);
+unsigned sio_disk_patch_result(void);
