@@ -6,11 +6,11 @@ from serial.tools import list_ports
 from pc_upload import upload,exchange
 from pc_download import listing,download,safe_name
 from pc_hd import volume,save_file
-from pc_hd_write import stage_files
+from pc_hd_write import stage_files,verify_files
 from pc_backup import backup
 
 def main():
-    root=tk.Tk();root.title("PicoSIO File Manager 0.4 — D4 candidate");root.geometry("900x520")
+    root=tk.Tk();root.title("PicoSIO File Manager 0.4.1 — staged D4");root.geometry("900x520")
     port=tk.StringVar(value="COM12");folder=tk.StringVar(value=str(pathlib.Path.cwd()/"TRANSFER"))
     status=tk.StringVar(value="Keep Atari idle during PC transfers.");progress=tk.DoubleVar()
     events=queue.Queue();busy=False;drag=None
@@ -61,8 +61,9 @@ def main():
             if not hd:return
             backup_path=filedialog.asksaveasfilename(defaultextension=".ATR",initialfile=selected_drive+"-BACKUP.ATR")
             if not backup_path:return
-        if direction in ("up","down"):
-            tree=local if direction=="up" else remote
+        if direction=="verify" and not hd:return
+        if direction in ("up","down","verify"):
+            tree=remote if direction=="down" else local
             names=[tree.item(i,"text") for i in tree.selection()]
             if not names:return
             if hd and direction=="down" and any(n not in remote_entries or remote_entries[n].directory for n in names):
@@ -88,6 +89,12 @@ def main():
                 with serial.Serial(com,115200,timeout=5,write_timeout=5,xonxoff=False,rtscts=False,dsrdtr=False) as s:
                     exchange(s,"PING",b"PICO-PC 2");fw=exchange(s,"INFO",None).decode()
                     cap=exchange(s,"HDCAPS",None)==b"HD D4 STAGED"
+                    hd_status=exchange(s,"HDSTATUS",None).decode("ascii","replace")
+                    if hd_status in ("HD PENDING","HD RECOVERY"):
+                        raise RuntimeError(hd_status+" — cold restart or recovery required")
+                    if direction=="verify":
+                        results=verify_files(s,int(selected_drive[1:]),current_parts,[d/n for n in names])
+                        events.put(("verified",results));return
                     if direction=="backup":
                         digest=backup(s,int(selected_drive[1:]),backup_path,lambda n,t:events.put(("progress",100*n/t)))
                         events.put(("backup",digest));return
@@ -107,7 +114,7 @@ def main():
                         rows=[(e.name,"DIR" if e.directory else e.size) for e in entries.values()]
                     else:
                         rows=legacy_transfer(s,names,direction,d,over)
-                events.put(("done",(fw,rows,len(names),entries,selected_drive,current_parts,cap)))
+                events.put(("done",(fw,rows,len(names),entries,selected_drive,current_parts,cap,hd_status)))
             except Exception as e:events.put(("error",str(e)))
         def legacy_transfer(s,names,direction,d,over):
                     for i,n in enumerate(names):
@@ -121,12 +128,14 @@ def main():
     up=ttk.Button(buttons,text="Upload →",command=lambda:run("up"))
     down=ttk.Button(buttons,text="← Download",command=lambda:run("down"))
     backup_btn=ttk.Button(buttons,text="Backup drive",command=lambda:run("backup"))
-    for b in (refresh,up,down,backup_btn):b.pack(side="left",padx=5)
+    verify_btn=ttk.Button(buttons,text="Verify installed",command=lambda:run("verify"))
+    for b in (refresh,up,down,backup_btn,verify_btn):b.pack(side="left",padx=5)
     def controls(enabled):
         drives.configure(state="readonly" if enabled else "disabled")
         for b in (refresh,down):b.configure(state="normal" if enabled else "disabled")
         up.configure(state="normal" if enabled and (drive.get()=="SD TRANSFER" or (drive.get()=="D4" and write_cap)) else "disabled")
         backup_btn.configure(state="normal" if enabled and drive.get()!="SD TRANSFER" else "disabled")
+        verify_btn.configure(state="normal" if enabled and drive.get()!="SD TRANSFER" else "disabled")
     def parent():
         if busy or not parts:return
         parts.pop();remote_entries.clear();fill(remote,[]);run()
@@ -166,16 +175,18 @@ def main():
                 write_cap=False;controls(True);fill(remote,[]);remote_entries.clear();progress.set(100)
                 status.set("Patch staged, NOT committed. Cold restart Pico and Atari.")
                 messagebox.showinfo("Restart required","Do not access Atari disks. Cold restart Pico and Atari, then Refresh and verify files.");continue
+            if k=="verified":
+                controls(True);progress.set(100);status.set(f"Verified {len(v)} installed files byte-for-byte.");continue
             if k=="backup":
                 controls(True);progress.set(100);status.set("Backup SHA256 "+v);continue
             if k=="done":
-                fw,rows,count,entries,selected,current,write_cap=v;controls(True);remote_entries.clear();remote_entries.update(entries)
+                fw,rows,count,entries,selected,current,write_cap,hd_status=v;controls(True);remote_entries.clear();remote_entries.update(entries)
                 path.set("0:/TRANSFER/" if selected=="SD TRANSFER" else selected+":>"+">".join(current)+(">" if current else "")+(" (D4 staged write)" if selected=="D4" and write_cap else " (read-only)"))
-                fill(remote,rows);progress.set(100 if count else 0);status.set(f"{fw} — {len(rows)} remote entries; {count} transferred")
+                fill(remote,rows);progress.set(100 if count else 0);status.set(f"{fw} — {len(rows)} remote entries; {count} transferred"+(f" · {hd_status}" if hd_status.startswith("HD ") else ""))
             else:
                 write_cap=False;controls(True);status.set(v);messagebox.showerror("PicoSIO",v)
         root.after(100,poll)
     def close():
         if not busy:root.destroy()
-    root.protocol("WM_DELETE_WINDOW",close);local_refresh();poll();root.mainloop()
+    root.protocol("WM_DELETE_WINDOW",close);local_refresh();controls(True);poll();root.mainloop()
 if __name__=="__main__":main()

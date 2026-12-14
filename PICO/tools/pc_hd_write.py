@@ -1,12 +1,12 @@
 """Stage a direct D4 file transaction for the next cold boot.
 Do not access Atari drives from the moment staging begins until cold restart.
 """
-import pathlib,tempfile
+import pathlib,tempfile,hashlib
 from bwdos_read import Volume
 from bwdos_write import Writer
 from pc_hd import volume
 from pc_download import request,safe_name
-from pc_upload import upload
+from pc_upload import upload,exchange
 from hd_patch import encode
 def stage_files(port,drive,parts,files,overwrite=False,progress=None):
     if drive!=4:raise PermissionError("Only D4 experimental staging supported")
@@ -23,5 +23,49 @@ def stage_files(port,drive,parts,files,overwrite=False,progress=None):
         data=encode(original.sectors,original.sector(1),delta)
     with tempfile.TemporaryDirectory() as tmp:
         p=pathlib.Path(tmp)/"HDWRITE.PND";p.write_bytes(data)
-        upload(port,p,p.name,"HDPATCH",False,progress)
+        # Firmware reads the complete closed staging file and checks every old
+        # sector before accepting it. Allow time for SD validation at END.
+        previous=port.timeout
+        try:
+            port.timeout=max(60,previous or 0)
+            upload(port,p,p.name,"HDPATCH",False,progress)
+        finally:
+            port.timeout=previous
+    if request(port,"HDSTATUS")!=b"HD PENDING":
+        raise RuntimeError("Staging not confirmed. Check HDSTATUS before retrying.")
     return True
+
+def verify_files(port,drive,parts,files):
+    """After cold reboot compare installed files byte-for-byte, without writes."""
+    if drive not in (1,2,3,4,8):raise ValueError("Unsupported drive")
+    results=[]
+    with volume(port,drive) as vol:
+        entries={e.name:e for e in vol.resolve(parts)}
+        for path in files:
+            path=pathlib.Path(path);name=safe_name(path.name);expected=path.read_bytes()
+            entry=entries.get(name)
+            if entry is None or entry.directory:raise ValueError("Missing destination file: "+name)
+            actual=b"".join(vol.file(entry))
+            if expected!=actual:raise ValueError("Destination differs: "+name)
+            results.append((name,len(actual),hashlib.sha256(actual).hexdigest()))
+    return results
+
+def main():
+    import argparse,serial
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("port")
+    parser.add_argument("action",choices=["status","verify"])
+    parser.add_argument("--drive",type=int,default=4)
+    parser.add_argument("--directory",default="")
+    parser.add_argument("files",nargs="*")
+    args=parser.parse_intermixed_args()
+    with serial.Serial(args.port,115200,timeout=5,write_timeout=5,rtscts=False,xonxoff=False,dsrdtr=False) as port:
+        exchange(port,"PING",b"PICO-PC 2")
+        status=request(port,"HDSTATUS").decode("ascii")
+        print(status)
+        if args.action=="verify":
+            if not args.files:parser.error("verify needs local source files")
+            if status in ("HD PENDING","HD RECOVERY"):raise RuntimeError("Cold restart or recovery required")
+            for name,size,digest in verify_files(port,args.drive,[x.upper() for x in args.directory.split(">") if x],args.files):
+                print(f"VERIFIED {name}: {size} bytes SHA256 {digest}")
+if __name__=="__main__":main()
