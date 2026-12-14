@@ -7,15 +7,6 @@ BW-DOS does not use extended RAM or the RAM under OS-ROM of XL/XE
 machines, so it is compatible with software which uses these memory
 spaces, such as the popular Turbo Basic, and others.
 
-Hardcover book is available:
-
-BW-DOS 1.5 - Manual and History\
-Holger Janz & Jiří Bernášek\
-ISBN-10: 3565419989\
-ISBN-13: 978-3565419982\
-[Epubli](https://www.epubli.com/shop/bw-dos-1-5-9783565419982)\
-[Amazon](https://amzn.eu/d/0c3VG5L2)
-
 
 Highlights:
 - can be started from cartridges supporting executables files
@@ -72,8 +63,13 @@ All future PICO MIDI BW firmware update packages and version records belong in [
 
 The project combines Pico 2 SIO disk emulation, BW-DOS, the private PICOHD container, native USB-MIDI input/output and Atari-side MIDI applications.
 
-[Real-hardware milestone photographs](PICO/docs/milestone-gallery.md) · [13 December commissioning checkpoint](PICO/docs/checkpoint-2026-12-13.md) · [AXIOM Studio V0.3](PICO/docs/axiom-studio.md)
-
-![BW-DOS boot](PICO/docs/images/milestones/bwdos-boot.webp) ![Blue MIDI player](PICO/docs/images/milestones/midipico-blue.webp) ![Native MIDI input](PICO/docs/images/milestones/midimon-rx.webp)
-
 V0.4.4 update package generation was reported with checksums. PIANO.XEX was reported working on hardware; initial AXIOM protocol failure may have been caused by an older installed firmware, but its resolution has not been independently documented here. V0.4.5 adds RAM recording/playback in source; V0.4.6 adds LOOP, SD MIDI browsing, Open, Save New and confirmed Overwrite in source. The latest build and physical validation results have not yet been supplied. No new PICOHD image or firmware binary is included in this documentation checkpoint.
+
+BW DOS 1.5 Hardcover book is available:
+
+BW-DOS 1.5 - Manual and History\
+Holger Janz & Jiří Bernášek\
+ISBN-10: 3565419989\
+ISBN-13: 978-3565419982\
+[Epubli](https://www.epubli.com/shop/bw-dos-1-5-9783565419982)\
+[Amazon](https://amzn.eu/d/0c3VG5L2)
