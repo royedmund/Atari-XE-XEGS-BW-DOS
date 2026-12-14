@@ -29,3 +29,15 @@ The test is not a full image hash or proof against arbitrary power loss, torn wr
 ## Next gate: D2/D3
 
 After successful physical rollback and normal post-recovery installation, extend the transaction format to explicitly bind the destination unit and its identity; preserve legacy D4 recovery and reject D1/D8. Parameterise all read/write paths and add wrong-unit, stale, protection and cross-partition isolation tests. D2 and D3 remain read-only from Windows in this build. Do not treat the opt-in test firmware as a production release.
+
+## Physical commissioning result — 14 December 2026 (AEDT)
+
+Operator reported HD TEST_ARMED on an initial verification attempt before Pico restart; the utility refused to verify. After a complete Pico power cycle, HDSTATUS reported HD ROLLEDBACK. Independent host verification on COM12 then reported:
+
+```text
+PASS BOOT ROLLBACK: 8 candidate sectors restored byte-for-byte.
+PASS: probe absent; allocation graph valid; fresh staging capability available.
+Keep snapshot and backup; now boot Atari and check normal DOS access.
+```
+
+**PASS:** controlled armed-journal recovery on physical hardware, all eight candidate sectors restored, probe absent, allocation graph valid, staging available. Retain snapshot, marker and backup. This is not a test of arbitrary torn writes or a whole-volume hash. Normal Atari boot/D1–D4 access and a successful new-file PCSYNC installation with post-boot byte verification on the test clone remain to be confirmed. D2/D3 remain read-only from Windows. [CI run 49240134759](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/runs/49240134759) passed for V0.5.5 source commit 6ca9cad. No firmware changes or photographs added.
