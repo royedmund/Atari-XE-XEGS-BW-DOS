@@ -83,3 +83,7 @@ V0.4.4 update package generation was reported with checksums. PIANO.XEX was repo
 [Windows File Manager user guide, limitations and mandatory cold-boot procedure](PICO/docs/windows-transfer.md) · [V0.5.3 technical notes](PICO/docs/pc-hd-053.md)
 
 Current development branch: Pico V0.5.3 / Windows File Manager V0.4.3. Native D4 writes are experimental; D1–D3 and D8 are read-only from Windows. **After successfully staging a native filesystem change, cold power-cycle both Pico and Atari before accessing the disks.** SD TRANSFER uploads and read-only operations do not require this restart. REBOOT.XEX alone does not restart the Pico. Automatic reboot is not implemented. Preserve backups and verify installed files after startup. Earlier sections describe historical milestones.
+
+### PCSYNC commissioning checkpoint — 14 December 2026
+
+Pico V0.5.4 / File Manager V0.4.4 / PCSYNC.XEX V1.0: [technical notes and hardware test record](PICO/docs/pcsync-054.md). Real Atari maintenance handshake, unchanged-file detection and byte-for-byte verification have been demonstrated. Automatic installation and actual cold boot on a changed D4 file still require hardware confirmation. D4 remains experimental; manual joint cold restart remains the fallback. [CI passed](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/runs/49229114766).

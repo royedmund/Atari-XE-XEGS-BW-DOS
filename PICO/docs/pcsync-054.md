@@ -1,6 +1,6 @@
 # PCSYNC.XEX V1.0 — firmware V0.5.4, File Manager V0.4.4 candidate
 
-Experimental, D4 only. PCSYNC must be loaded before staging, with all files closed. No physical hardware reset line is used. The Pico applies the existing checked journal while the Atari remains in RAM; PCSYNC invokes the Atari OS cold-start vector only after successful installation. The Pico itself does not reboot in this path. This is a new commissioning candidate, not validated on real hardware.
+Experimental, D4 only. PCSYNC must be loaded before staging, with all files closed. No physical hardware reset line is used. The Pico applies the existing checked journal while the Atari remains in RAM; PCSYNC invokes the Atari OS cold-start vector only after successful installation. The Pico itself does not reboot in this path. This is an experimental commissioning candidate; partial real-hardware validation is recorded below. Automatic installation and cold start are not yet confirmed.
 
 1. Keep verified backups; use disposable D4. Complete any pending V0.5.3 transaction before upgrading. Build with -ExperimentalHDWrite.
 2. Transfer PCSYNC.XEX by the legacy SD TRANSFER / IMPORT2 route, while the Atari is idle. Install to a known existing directory (e.g. D4 root). Launch PCSYNC from BW-DOS after closing all files and stopping MIDI.
@@ -15,3 +15,16 @@ An expired or lost PCSYNC connection does not silently release the disk gate. A 
 CLI diagnostics (File Manager closed): python PICO/tools/pc_sync.py COM12 status
 Build from repo root: powershell -ExecutionPolicy Bypass -File PICO/tools/build_pc_suite.ps1 -Minor 5 -Patch 4 -BuildDir build-pc-054 -ExperimentalHDWrite -WindowsExe
 Output: build-pc-054/ATARI/PCSYNC.XEX, build-pc-054/UPDATE/ATARISIO.UPD, build-pc-054/WINDOWS/PicoSIOFileManager.exe.
+
+## Real-hardware commissioning — 14 December 2026 (AEDT)
+
+Atari XEGS / Pico 2 and Windows 11, COM12. Operator evidence confirms:
+
+- PCSYNC.XEX V1.0 launched from D2: and displayed READY, establishing the initial maintenance handshake.
+- File Manager V0.4.4 ran with Auto cold boot (PCSYNC) enabled and browsed native D4.
+- An identical-file upload displayed No changes required and No filesystem changes — no reboot required. No transaction was needed.
+- Verify installed reported one installed file matching its Windows original byte-for-byte; the displayed D4 selection was REBOOT.XEX (15 bytes).
+- D4 directory also displayed AXREC.XEX (5837 bytes), PCTEST.XEX (294 bytes), PROJECTS, TEMP and TRANSFER.
+- GitHub [CI run 49229114766](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/runs/49229114766) passed for commit 341679a, including host tests, Atari client generation, firmware and Windows builds.
+
+Still to verify: upload a genuinely new or changed file to backed-up D4 with PCSYNC active; observe installation and actual Atari cold start; verify installed bytes after boot. SELECT cancellation, failure recovery, physical interruption tests, and expansion to D2/D3 remain outstanding. Existing manual joint cold-power-cycle fallback remains in effect without a successful PCSYNC handshake. No new photos included at the operator's request.
