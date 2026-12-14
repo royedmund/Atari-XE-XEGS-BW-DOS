@@ -87,3 +87,19 @@ Current development branch: Pico V0.5.4 / Windows File Manager V0.4.4 / PCSYNC.X
 ### PCSYNC commissioning checkpoint — 14 December 2026
 
 Pico V0.5.4 / File Manager V0.4.4 / PCSYNC.XEX V1.0: [technical notes and hardware test record](PICO/docs/pcsync-054.md). Real Atari maintenance handshake, unchanged-file detection and byte-for-byte verification have been demonstrated. Automatic journal installation and actual Atari cold boot on a changed D4 file have now been confirmed on real hardware; post-reboot byte verification of this newly installed file and controlled recovery testing remain outstanding. D4 remains experimental; manual joint cold restart remains the fallback. [CI passed](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/runs/49229114766).
+
+
+## PICO RS-232 terminal — development tangent
+
+A native 80-column terminal for the Atari XL/XE/XEGS, using the Pico 2 SIO-to-RS-232 interface. Target modes: VT52, VT102 and ANSI-BBS. The existing Windows deployment protocol and D4 journal recovery remain separate. See [terminal port design](PICO/docs/rs232-terminal.md).
+
+## Credits and related projects
+
+### Atari 800 Emulator in a terminal or console
+
+[Ivo van Poorten — AtariTerm](https://github.com/ivop/atariterm). GPL-2.0. A host-side Atari 800 emulator that renders its Atari display in a VT100/ANSI terminal or console; a useful related project, rather than a native Atari serial terminal.
+
+### Ice-T XE - Telecommunications Software for the Atari 8-bit.
+
+[Itay Chamiel — Ice-T](https://github.com/itaych/Ice-T). GPL-3.0. Native 80-column Atari terminal software with VT52, VT102 and ANSI-BBS emulation. The upstream 48K edition is the proposed starting point for the stock 64K XEGS port. Original authorship and licence must be retained in any distributed derivative.
+
