@@ -129,8 +129,6 @@ This deliberately enables experimental D4 writes and raw serial terminal for the
 
 [Milestone gallery](PICO/docs/milestone-gallery.md) · [13 December checkpoint](PICO/docs/checkpoint-2026-12-13.md) · [PCSYNC](PICO/docs/pcsync-054.md) · [Rollback](PICO/docs/pc-rollback-055.md) · [Terminal](PICO/docs/rs232-terminal.md)
 
-![BW-DOS boot](PICO/docs/images/milestones/bwdos-boot.webp) ![Blue MIDI player](PICO/docs/images/milestones/midipico-blue.webp) ![Native MIDI input](PICO/docs/images/milestones/midimon-rx.webp)
-
 The V0.5.6 experimental branch [CI build](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/runs/49256302227) passed. Main integration retains the full development history and CI; it does not imply every optional feature has been physically validated.
 
 ## Credits and related projects
