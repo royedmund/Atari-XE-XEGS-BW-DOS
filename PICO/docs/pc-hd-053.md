@@ -18,4 +18,8 @@ Deploy only after CI and local build pass. Retry with small fresh file
 on backed-up disposable D4, inspect exact END error or HD PENDING,
 then cold restart both and verify installed file. Keep original backups.
 
-The updated firmware requires the read-to-stage handoff for HDPATCH. Old GUI clients remain usable for read-only browsing and legacy TRANSFER only; use File Manager 0.4.2 for D4 writes. Linux CI runs the production C transaction validator with emulated FatFs against Python-generated patches, including invalid CRCs, stale sectors, cold-boot apply and rollback. This is not a physical SD test.
+The updated firmware requires the read-to-stage handoff for HDPATCH. Old GUI clients remain usable for read-only browsing and legacy TRANSFER only; use File Manager 0.4.3 (or compatible 0.4.2) for D4 writes. Linux CI runs the production C transaction validator with emulated FatFs against Python-generated patches, including invalid CRCs, stale sectors, cold-boot apply and rollback. This is not a physical SD test.
+
+## Operator warning — V0.4.3 completion dialogues
+
+See the [current Windows transfer guide](windows-transfer.md) for the full limitations and required cold restart. **Staging completed successfully is not installation.** Cold power-cycle both devices after an accepted native D4 change, before normal disk access. Do not run REBOOT.XEX or press RESET as a substitute; neither resets the independently powered Pico. Ordinary FAT32 TRANSFER uploads, browsing, downloads, backups and verification do not require a reboot. After restart verify the installed file byte-for-byte. Do not proceed on HD RECOVERY; preserve journals and backups. Automatic restart is not implemented. CI passed for 54749f1; physical recovery remains unverified.

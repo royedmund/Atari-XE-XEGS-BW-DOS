@@ -1,4 +1,7 @@
 # Three-part PC serial commissioning
+
+> Historical V0.4.8 commissioning record. For current V0.5.3 / File Manager V0.4.3 instructions, see the [Windows transfer guide and limitations](windows-transfer.md). Native filesystem writes require a cold restart of BOTH Pico and Atari after successful staging; ordinary SD transfers do not. D4 only, experimental.
+
 V0.4.8 source candidate. PCSTAT.XEX checks SIO device $6D command $66, protocol 2; it does not claim a PC cable is connected. IMPORT2 V0.3 receives PC uploads from /TRANSFER, EXPORT2 V0.2 sends Atari files to /TRANSFER (PC download not implemented yet). PICOUPD.XEX remains the confirmed Atari A/B installer.
 
 ## Windows

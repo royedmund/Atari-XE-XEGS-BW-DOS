@@ -1,5 +1,8 @@
 # PicoSIO Manager CLI — V0.4.8 commissioning
 
+> Historical V0.4.8 commissioning record. For current V0.5.3 / File Manager V0.4.3 instructions, see the [Windows transfer guide and limitations](windows-transfer.md). Native filesystem writes require a cold restart of BOTH Pico and Atari after successful staging; ordinary SD transfers do not. D4 only, experimental.
+
+
 Source candidate extending V0.4.7; same wiring and 115200 8N1. Keep Atari idle, stop MIDI, close file transfers, do not run updater while uploading. Firmware must first be installed via the existing SD/A/B route. Protocol 2 client is intentionally incompatible with protocol 1. Use this candidate only with matching client.
 
 ## Direct destinations

@@ -77,3 +77,9 @@ The project combines Pico 2 SIO disk emulation, BW-DOS, the private PICOHD conta
 ![BW-DOS boot](PICO/docs/images/milestones/bwdos-boot.webp) ![Blue MIDI player](PICO/docs/images/milestones/midipico-blue.webp) ![Native MIDI input](PICO/docs/images/milestones/midimon-rx.webp)
 
 V0.4.4 update package generation was reported with checksums. PIANO.XEX was reported working on hardware; initial AXIOM protocol failure may have been caused by an older installed firmware, but its resolution has not been independently documented here. V0.4.5 adds RAM recording/playback in source; V0.4.6 adds LOOP, SD MIDI browsing, Open, Save New and confirmed Overwrite in source. The latest build and physical validation results have not yet been supplied. No new PICOHD image or firmware binary is included in this documentation checkpoint.
+
+## BW-DOS 1.5 — PICO MIDI Edition: current Windows transfer tools
+
+[Windows File Manager user guide, limitations and mandatory cold-boot procedure](PICO/docs/windows-transfer.md) · [V0.5.3 technical notes](PICO/docs/pc-hd-053.md)
+
+Current development branch: Pico V0.5.3 / Windows File Manager V0.4.3. Native D4 writes are experimental; D1–D3 and D8 are read-only from Windows. **After successfully staging a native filesystem change, cold power-cycle both Pico and Atari before accessing the disks.** SD TRANSFER uploads and read-only operations do not require this restart. REBOOT.XEX alone does not restart the Pico. Automatic reboot is not implemented. Preserve backups and verify installed files after startup. Earlier sections describe historical milestones.

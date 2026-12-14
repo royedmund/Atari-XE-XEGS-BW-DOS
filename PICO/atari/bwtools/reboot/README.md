@@ -9,3 +9,5 @@ Build: python PICO/atari/bwtools/reboot/build_reboot.py build-pc-053/ATARI/REBOO
 Install via the existing SD TRANSFER / IMPORT2 path while the disk is idle. Run REBOOT.XEX from its installed directory. The program immediately cold-starts without prompting. Hardware validation pending.
 
 Reference: https://www.atariarchives.org/mapping/appendix12.php
+
+See the [Windows transfer guide](../../../docs/windows-transfer.md) for the mandatory joint cold power-cycle procedure and distinction between ordinary FAT32 transfers and native PICOHD transactions.

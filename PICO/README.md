@@ -4,6 +4,10 @@ This is an isolated copy of the original Atari-XE-Midi-Player file-transfer-v040
 
 Copied firmware (including native USB notices), tests, packaging utility, earlier updater C prototype and historical transfer protocol notes. The separate Atari XEX generators and tested binaries were not tracked in the original repository, and are not copied here; use local copies only after checking compatibility. MIDIMON branch remains paused and was not imported. No firmware logic changed, compiled or flashed in this import.
 
+## Current Windows transfer tools (14 December 2026)
+
+See [Windows transfer guide and limitations](docs/windows-transfer.md) for V0.5.3 firmware / File Manager V0.4.3. **Native D4 writes must be staged, followed by a cold power cycle of both Pico and Atari, then verified.** D1–D3 and D8 remain read-only from Windows. Ordinary FAT32 TRANSFER uploads/downloads do not require a cold boot. REBOOT.XEX alone is insufficient; automatic reboot is not implemented. The following early commissioning sections are retained as historical records, not current deployment instructions.
+
 ## First test: no firmware change
 
 Use a separate FAT32 SD card. BW-DOS 1.5 Single Density A and B each have 720 x 128-byte sectors (92,176 bytes including ATR header). These match the existing disk emulator's geometry. The regular BW-DOS 1.5.atr is 1,040 x 128 and is not supported by the current disk target. A is a candidate boot disk; actual BW-DOS boot is unverified.
