@@ -5,7 +5,8 @@ import argparse
 from asm6502 import ASM,seg
 BASE=0x4000; CIO=0xe456; SIO=0xe459; I=0x350; D=0x300
 
-def build(export=False):
+def build(export=False,sync=False):
+    assert not (export and sync)
     a=ASM(BASE); L=a.label; E=a.e; A=a.a; M=a.i; R=a.r
     def setb(p,v,off=0): M(0xa9,v);A(0x8d,p,off)
     def load(p,off=0): A(0xad,p,off)
@@ -48,7 +49,15 @@ def build(export=False):
     L('channel_ok');xfer(0x60,8,'ident');require()
     for j,v in enumerate(b'XFER\x01\x80'):load('ident',j);M(0xc9,v);branch_if(0xd0,'protocol')
     load('ident',6);eq(0,'ready');say('Transfer busy. Restart Pico first.\n');E(0x60)
-    L('ready');say('Filename (8.3, e.g. TEST.XEX):\n');get_line()
+    L('ready')
+    if sync:
+        say('XFERSYNC V0.1: new files only.\nD4:>TRANSFER> must exist.\n')
+        setb('listing',0);setb('listing',0,1)
+        L('sync_next');xfer(0x67,18,'entry',aux='listing');require()
+        load('entry');eq(1,'sync_done');M(0xc9,0);branch_if(0xd0,'protocol')
+        M(0xa2,0);L('sync_name');A(0xbd,'entry',1);A(0x9d,'name');E(0xe8);M(0xe0,13);R(0xd0,'sync_name')
+        jmp('make_spec')
+    say('Filename (8.3, e.g. TEST.XEX):\n');get_line()
     M(0xa2,0);M(0xa9,0);L('clearname');A(0x9d,'name');E(0xe8);M(0xe0,13);R(0xd0,'clearname')
     # Same name on both sides. Validate before DOS or FAT can interpret it.
     setb('basecount',0);setb('extcount',0);setb('dot',0);M(0xa2,0)
@@ -63,7 +72,8 @@ def build(export=False):
     L('savechar');load('char');A(0x9d,'name');E(0xe8);jmp('name_loop')
     L('name_end');M(0xe0,0);branch_if(0xf0,'badname');load('dot');R(0xf0,'askdrive');load('extcount');branch_if(0xf0,'badname')
     L('askdrive');say('Source drive 1-4 or 8?\n' if export else 'Destination drive 2-4 or 8?\n');get_line();load('line',1);M(0xc9,0x9b);branch_if(0xd0,'badname');load('line');M(0xc9,ord('1' if export else '2'));branch_if(0x90,'badname');M(0xc9,ord('8'));R(0xf0,'drive_ok');M(0xc9,ord('5'));branch_if(0xb0,'badname');L('drive_ok');store('spec',1)
-    M(0xa2,0);L('spec_loop');A(0xbd,'name');R(0xf0,'spec_end');A(0x9d,'spec',3);E(0xe8);jmp('spec_loop');L('spec_end');M(0xa9,0x9b);A(0x9d,'spec',3)
+    L('make_spec');prefix=13 if sync else 3
+    M(0xa2,0);L('spec_loop');A(0xbd,'name');R(0xf0,'spec_end');A(0x9d,'spec',prefix);E(0xe8);jmp('spec_loop');L('spec_end');M(0xa9,0x9b);A(0x9d,'spec',prefix)
     if export:
         open_file(4);require();setb('opened',1)
         setb('session',1);xfer(0x63,13,'name',True);require();jsr('progress_start')
@@ -82,11 +92,18 @@ def build(export=False):
         L('copy');xfer(0x62,130,'packet',aux='block');require();load('packet',1);branch_if(0xd0,'protocol');load('packet');M(0xc9,129);branch_if(0xb0,'protocol');eq(0,'done')
         store(I+8);setb(I+9,0);setb(I+2,11);addr(I+4,'packet_data');jsr('cio');require();load(I+8);A(0xcd,'packet');branch_if(0xd0,'protocol');load(I+9);branch_if(0xd0,'protocol');jsr('progress_block');jsr('next');require();jmp('copy')
         L('exists');close();require()
+        if sync:
+            say('Existing file retained.\n');jmp('sync_advance')
         L('confirm');say('Destination exists. Overwrite (Y/N)?\n');get_line()
         load('line',1);M(0xc9,0x9b);branch_if(0xd0,'confirm')
         load('line');M(0x29,0xdf);eq(ord('Y'),'start_import');eq(ord('N'),'declined');jmp('confirm')
         L('declined');say('Cancelled. Original file retained.\n');E(0x60)
-    L('done');close();require();setb('opened',0);finish(True);require();setb('session',0);jsr('progress_done');say('Transfer complete.\n');E(0x60)
+    L('done');close();require();setb('opened',0);finish(True);require();setb('session',0);jsr('progress_done');say('Transfer complete.\n')
+    if sync:
+        setb('created',0);setb('progress_active',0)
+        L('sync_advance');A(0xee,'listing');R(0xd0,'sync_again');A(0xee,'listing',1);L('sync_again');jmp('sync_next')
+        L('sync_done');say('Synchronisation complete.\n')
+    E(0x60)
     L('badname');say('Invalid name/drive, or cancelled.\n');E(0x60)
     L('protocol');setb('status',255);jmp('fail')
     L('fail');load('status');store('errorcode');load('opened');R(0xf0,'no_close');close();L('no_close');load('session');R(0xf0,'no_abort');finish(False);L('no_abort');load('progress_active');R(0xf0,'fail_text');say('\n');L('fail_text')
@@ -95,7 +112,13 @@ def build(export=False):
         load('created');R(0xf0,'quit');say('Destination may be incomplete.\nRestore backup before retrying.\n')
     else:say('Check TRANSFER for destination or TMP.\n')
     L('quit');E(0x60)
-    L('progress_start');setb('progress_active',1);printbuf('progress_line',line_length);E(0x60)
+    L('progress_start');setb('progress_active',1)
+    if sync:
+        setb('block',0);setb('block',0,1);setb('marker',15)
+        for i in range(7):setb('digits',ord('0'),i)
+        for i in range(16):setb('bar',ord('.'),i)
+        for i,v in enumerate(b'COPY'):setb('progress_line',v,i)
+    printbuf('progress_line',line_length);E(0x60)
     L('progress_block');load('packet');store('count')
     # Decimal counter: at most 128 increments per accepted block; no BCD mode.
     L('count_byte');M(0xa2,6)
@@ -120,7 +143,9 @@ def build(export=False):
     for n,size in [('opened',1),('session',1),('block',2),('zero',2),('finisharg',2),('status',1),('count',1),('created',1),('marker',1),('progress_active',1),('errorcode',1),('basecount',1),('extcount',1),('dot',1),('char',1),('eof_flag',1),('ident',8),('name',13),('line',32)]:L(n);E(*bytes(size))
     L('cursor_left');E(*([0x1e]*line_length))
     L('progress_line');E(*b'COPY [');L('bar');E(*b'................] ');L('digits');E(*b'0000000 B')
-    L('spec');E(*b'D2:',*bytes(13));L('packet');E(0,0);L('packet_data');E(*bytes(128))
+    if sync:
+        L('listing');E(0,0);L('entry');E(*bytes(18))
+    L('spec');E(*(b'D4:>TRANSFER>' if sync else b'D2:'),*bytes(13));L('packet');E(0,0);L('packet_data');E(*bytes(128))
     for name,data in strings.items():L(name);E(*data)
     code=a.finish();assert BASE+len(code)<0x8000
     return b'\xff\xff'+seg(BASE,code)+seg(0x2e0,bytes([BASE&255,BASE>>8])),a.labels
@@ -129,3 +154,4 @@ if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('output',type=Path,nargs='?',default=Path('.'));args=p.parse_args();args.output.mkdir(parents=True,exist_ok=True)
     for exp,name in [(False,'IMPORT2.XEX'),(True,'EXPORT2.XEX')]:
         data,_=build(exp);(args.output/name).write_bytes(data);print(name,len(data))
+    data,_=build(sync=True);(args.output/'XFERSYNC.XEX').write_bytes(data);print('XFERSYNC.XEX',len(data))

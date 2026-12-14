@@ -413,7 +413,7 @@ int main(void)
         }
 #endif
 #ifdef ATARI_FILE_TRANSFER
-        if(frame[1]>=0x60 && frame[1]<=0x65){
+        if((frame[1]>=0x60 && frame[1]<=0x65)||frame[1]==0x67){
             if(fw_busy() || (usb_status()==USB_PLAYING && frame[1]!=0x65)){
                 send_byte(0x4e);continue;
             }

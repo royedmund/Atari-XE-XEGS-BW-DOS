@@ -10,6 +10,7 @@
 #include "ff.h"
 #include "sio_xfer.h"
 #include "xfer_name.h"
+#include "transfer_dir.h"
 #define TMP "0:/TRANSFER/XFERPART.TMP"
 #define ACK 0x41
 #define NAK 0x4e
@@ -88,6 +89,12 @@ static bool write_block(uint16_t block,const uint8_t p[130]){
 }
 void sio_xfer_command(uint8_t cmd,uint16_t aux){
     uint8_t p[130]={0};
+    if(cmd==0x67 && mode==NONE){
+        char name[13];uint32_t len=0;
+        p[0]=(uint8_t)transfer_entry(aux,name,&len);
+        if(!p[0]){memcpy(p+1,name,13);for(unsigned i=0;i<4;i++)p[14+i]=(uint8_t)(len>>(8*i));}
+        byte(ACK);reply(p,18);return;
+    }
     if(cmd==0x60 && !aux){
         const uint8_t id[8]={'X','F','E','R',1,128,(uint8_t)mode,0};
         byte(ACK);reply(id,8);return;

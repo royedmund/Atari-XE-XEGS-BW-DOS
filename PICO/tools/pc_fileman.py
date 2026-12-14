@@ -1,0 +1,115 @@
+"""Two-pane local/remote TRANSFER manager; no raw image access."""
+import pathlib,queue,threading,tkinter as tk
+from tkinter import ttk,filedialog,messagebox
+import serial
+from serial.tools import list_ports
+from pc_upload import upload,exchange
+from pc_download import listing,download,safe_name
+
+def main():
+    root=tk.Tk();root.title("PicoSIO File Manager 0.2");root.geometry("900x520")
+    port=tk.StringVar(value="COM12");folder=tk.StringVar(value=str(pathlib.Path.cwd()/"TRANSFER"))
+    status=tk.StringVar(value="Keep Atari idle during PC transfers.");progress=tk.DoubleVar()
+    events=queue.Queue();busy=False;drag=None
+    top=ttk.Frame(root,padding=8);top.pack(fill="x")
+    ttk.Label(top,text="Serial port").pack(side="left")
+    ttk.Combobox(top,textvariable=port,values=[p.device for p in list_ports.comports()],width=12).pack(side="left",padx=8)
+    panes=ttk.Panedwindow(root,orient="horizontal");panes.pack(fill="both",expand=True,padx=8)
+    left=ttk.Frame(panes);right=ttk.Frame(panes);panes.add(left,weight=1);panes.add(right,weight=1)
+    ttk.Label(left,text="Local PC").pack(anchor="w")
+    ttk.Entry(left,textvariable=folder,state="readonly").pack(fill="x")
+    ttk.Label(right,text="Remote Pico 2").pack(anchor="w")
+    ttk.Label(right,text="0:/TRANSFER/").pack(anchor="w")
+    def table(parent):
+        frame=ttk.Frame(parent);frame.pack(fill="both",expand=True)
+        tree=ttk.Treeview(frame,columns=("size",),selectmode="extended")
+        tree.heading("#0",text="Filename");tree.heading("size",text="Bytes")
+        tree.column("#0",width=220);tree.column("size",width=90,anchor="e")
+        scroll=ttk.Scrollbar(frame,command=tree.yview);tree.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right",fill="y");tree.pack(fill="both",expand=True)
+        return tree
+    local=table(left);remote=table(right)
+    def fill(tree,rows):
+        tree.delete(*tree.get_children())
+        for n,s in sorted(rows,key=lambda x:x[0].upper()):tree.insert("","end",text=n,values=(s,))
+    def local_refresh():
+        d=pathlib.Path(folder.get());d.mkdir(parents=True,exist_ok=True)
+        fill(local,[(p.name,p.stat().st_size) for p in d.iterdir() if p.is_file() and not p.name.startswith(".picosio-")])
+    def browse():
+        if busy:return
+        p=filedialog.askdirectory(initialdir=folder.get())
+        if p:folder.set(p);local_refresh()
+    ttk.Button(top,text="Local folder...",command=browse).pack(side="left")
+    def run(direction=None):
+        nonlocal busy
+        if busy:return
+        names=[]
+        if direction:
+            tree=local if direction=="up" else remote
+            names=[tree.item(i,"text") for i in tree.selection()]
+            if not names:return
+            try:
+                canonical=[safe_name(n) for n in names]
+                if len(set(canonical))!=len(canonical):raise ValueError("Duplicate destination names")
+            except ValueError as e:messagebox.showerror("Filename",str(e));return
+        over=False
+        if direction:
+            other=remote if direction=="up" else local
+            existing={other.item(i,"text").upper() for i in other.get_children()}
+            collisions=existing.intersection(n.upper() for n in names)
+            if collisions:
+                over=messagebox.askyesno("Replace existing files?","Replace selected existing destination files?\n"+", ".join(sorted(collisions)))
+                if not over:return
+        d=pathlib.Path(folder.get());com=port.get()
+        busy=True;progress.set(0);status.set("Communicating...");controls(False)
+        def worker():
+            try:
+                with serial.Serial(com,115200,timeout=5,write_timeout=5,xonxoff=False,rtscts=False,dsrdtr=False) as s:
+                    exchange(s,"PING",b"PICO-PC 2");fw=exchange(s,"INFO",None).decode()
+                    for i,n in enumerate(names):
+                        def report(done,total):events.put(("progress",100*(i+done/max(total,1))/len(names)))
+                        if direction=="up":upload(s,d/n,safe_name(n),overwrite=over,progress=report)
+                        else:download(s,n,d,overwrite=over,progress=report)
+                    rows=listing(s)
+                events.put(("done",(fw,rows,len(names))))
+            except Exception as e:events.put(("error",str(e)))
+        threading.Thread(target=worker,daemon=True).start()
+    buttons=ttk.Frame(root,padding=8);buttons.pack(fill="x")
+    refresh=ttk.Button(buttons,text="Connect / Refresh",command=run)
+    up=ttk.Button(buttons,text="Upload →",command=lambda:run("up"))
+    down=ttk.Button(buttons,text="← Download",command=lambda:run("down"))
+    for b in (refresh,up,down):b.pack(side="left",padx=5)
+    def controls(enabled):
+        for b in (refresh,up,down):b.configure(state="normal" if enabled else "disabled")
+    def start(event,tree):
+        nonlocal drag
+        drag=(tree,event.x_root,event.y_root) if tree.identify_row(event.y) else None
+    def release(event):
+        nonlocal drag
+        if not drag:return
+        tree,x,y=drag;drag=None
+        if abs(event.x_root-x)+abs(event.y_root-y)<12:return
+        other=remote if tree is local else local
+        if other.winfo_rootx()<=event.x_root<other.winfo_rootx()+other.winfo_width() and other.winfo_rooty()<=event.y_root<other.winfo_rooty()+other.winfo_height():
+            run("up" if tree is local else "down")
+    for t in (local,remote):
+        t.bind("<ButtonPress-1>",lambda e,t=t:start(e,t),add="+")
+        t.bind("<ButtonRelease-1>",release,add="+")
+    local.bind("<Return>",lambda e:run("up"));remote.bind("<Return>",lambda e:run("down"))
+    ttk.Progressbar(root,variable=progress,maximum=100).pack(fill="x",padx=8)
+    ttk.Label(root,textvariable=status,padding=8,wraplength=850).pack(fill="x")
+    def poll():
+        nonlocal busy
+        while not events.empty():
+            k,v=events.get_nowait()
+            if k=="progress":progress.set(v);continue
+            busy=False;controls(True);local_refresh()
+            if k=="done":
+                fw,rows,count=v;fill(remote,rows);progress.set(100 if count else 0);status.set(f"{fw} — {len(rows)} remote files; {count} transferred")
+            else:
+                status.set(v);messagebox.showerror("PicoSIO",v)
+        root.after(100,poll)
+    def close():
+        if not busy:root.destroy()
+    root.protocol("WM_DELETE_WINDOW",close);local_refresh();poll();root.mainloop()
+if __name__=="__main__":main()

@@ -10,6 +10,7 @@
 #include "ff.h"
 #include "pc_serial.h"
 #include "xfer_name.h"
+#include "transfer_dir.h"
 #include "fw_update.h"
 #include <stdio.h>
 
@@ -20,7 +21,7 @@
 #define MAX_BYTES 8388480u
 #define BLOCK 128u
 static FIL file;
-static bool active, failed, discard, replace, updating;
+static bool active, failed, discard, replace, updating, reading;
 static char temp[32], backup[32];
 static char line[300], dest[32];
 static unsigned used;
@@ -49,13 +50,15 @@ static bool number(const char *s,unsigned radix,uint32_t *v){
     *v=n;return true;
 }
 static bool close_stage(void){
-    active=false;
+    active=false;reading=false;
     if(f_close(&file)!=FR_OK){failed=true;return false;}
     return true;
 }
 static bool cancel(void){
     if(!active)return !failed;
+    bool was_reading=reading;
     if(!close_stage())return false;
+    if(was_reading)return true;
     if(f_unlink(temp)!=FR_OK){failed=true;return false;}
     return true;
 }
@@ -68,6 +71,46 @@ static void command(bool allowed){
     if(!strcmp(op,"ABORT")&&!a){say(cancel()?"OK\n":"ERR SD\n");return;}
     if(failed){say("ERR SD\n");return;}
     if(!allowed){say("ERR BUSY\n");return;}
+    if(!strcmp(op,"LIST")){
+        uint32_t index,len;char name[13],out[64];
+        if(active){say("ERR BUSY\n");return;}
+        if(!a||b||!number(a,10,&index)){say("ERR ARG\n");return;}
+        unsigned st=transfer_entry(index,name,&len);
+        if(st==1)say("EOF\n");
+        else if(st)say("ERR DIR\n");
+        else {snprintf(out,sizeof out,"FILE %s %lu\n",name,(unsigned long)len);say(out);}
+        return;
+    }
+    if(!strcmp(op,"GET")){
+        char name[13],path[32]=XFER_DIR,out[40];
+        if(active){say("ERR BUSY\n");return;}
+        if(!a||b||!transfer_safe_name(a,name)){say("ERR NAME\n");return;}
+        strcat(path,name);
+        if(f_open(&file,path,FA_READ)!=FR_OK){say("ERR OPEN\n");return;}
+        if(f_size(&file)>MAX_BYTES){if(f_close(&file)!=FR_OK)failed=true;say("ERR SIZE\n");return;}
+        size=(uint32_t)f_size(&file);offset=0;crc=UINT32_MAX;reading=true;active=true;touch();
+        snprintf(out,sizeof out,"SIZE %lu\n",(unsigned long)size);say(out);return;
+    }
+    if(reading){
+        if(!strcmp(op,"READ")){
+            uint32_t pos;uint8_t data[BLOCK];UINT n=0;char out[2*BLOCK+7];
+            static const char hex[]="0123456789ABCDEF";
+            if(!a||b||!number(a,10,&pos)||pos!=offset||offset>=size){say("ERR ARG\n");return;}
+            UINT count=(size-offset>BLOCK)?BLOCK:(UINT)(size-offset);
+            if(f_read(&file,data,count,&n)!=FR_OK||n!=count){cancel();say("ERR READ\n");return;}
+            crc=crc_add(crc,data,n);offset+=n;touch();
+            memcpy(out,"DATA ",5);
+            for(unsigned i=0;i<n;i++){out[5+2*i]=hex[data[i]>>4];out[6+2*i]=hex[data[i]&15];}
+            out[5+2*n]='\n';out[6+2*n]=0;say(out);return;
+        }
+        if(!strcmp(op,"CLOSE")&&!a){
+            char out[24];
+            if(offset!=size){cancel();say("ERR SIZE\n");return;}
+            if(!close_stage()){say("ERR SD\n");return;}
+            snprintf(out,sizeof out,"CRC %08lX\n",(unsigned long)(~crc));say(out);return;
+        }
+        say("ERR STATE\n");return;
+    }
     if(!strcmp(op,"PUT")||!strcmp(op,"PUTR")){
         uint8_t raw[13]={0};char safe[13];uint32_t len,hash;FILINFO info;
         if(active){say("ERR BUSY\n");return;}
