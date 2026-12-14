@@ -282,5 +282,24 @@ def main():
     check_xex(candidate)
     shutil.copy2(HERE/"build_icet.py",src/"build_icet.py")
     shutil.copy2(HERE/"README.md",src/"PICO-PORT.md")
-    print("Built original and Ice-T PICO candidate; Altirra and hardware testing remain required.")
+    # Preserve the commissioned 9600 executable byte-for-byte.
+    # Build the 19200 profile from an independent copy, differing only
+    # in the OPEN operation, expected rate code and menu identification.
+    fast=out/"icet-19200-src"
+    shutil.copytree(src,fast)
+    adapter=fast/"pico_serial.asm"
+    a=adapter.read_text(encoding="utf-8")
+    a=one(a,"    sta pico_attempted\n    sta pico_aux\n","    sta pico_attempted\n    lda #2 ; OPEN 19200\n    sta pico_aux\n")
+    a=one(a,"    lda pico_reply+7\n    cmp #1","    lda pico_reply+7\n    cmp #2")
+    a=one(a,"AUX2=$54, 9600 8N1.","AUX2=$54, 19200 8N1.")
+    adapter.write_text(a,encoding="utf-8")
+    menu=fast/"vtv.asm"
+    m=menu.read_text(encoding="utf-8")
+    m=one(m,"        | Ice-T PICO 0.4      ","        | Ice-T PICO 19200    ")
+    menu.write_text(m,encoding="utf-8")
+    fast_candidate=out/"ICE19200.XEX"
+    run(exe,"-mae","-o"+str(fast_candidate),"-l"+str(out/"ICE19200.LAB"),"vtsend.asm",cwd=fast)
+    check_xex(fast_candidate)
+    (fast/"BAUD.txt").write_text("19200 8N1, no flow control; experimental hardware profile.\n",encoding="utf-8")
+    print("Built original and two Ice-T PICO profiles; 19200 hardware testing remains required.")
 if __name__=="__main__":main()

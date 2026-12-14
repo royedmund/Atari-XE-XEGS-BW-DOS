@@ -80,7 +80,7 @@ Windows restrictions are separate from normal Atari DOS writes. D4 transactions 
 - Optional raw SIO terminal transport: firmware selections 4800/9600/19200, 4096-entry interrupt receive ring, sticky receive error reporting.
 - Exclusive UART ownership; raw data bypasses PC deployment parser. SELECT exit and ten-second lease timeout enter quarantine; sustained throughput and physical exit testing remain outstanding.
 - Disconnect remote transmitter before boot/deployment; connect after terminal READY. After exit, disconnect remote host and cold restart before restoring PC transfer. The shared UART cannot serve terminal and PC transfers simultaneously.
-- Ice-T PICO V0.4: lean native 80-column VT100/basic ANSI terminal, fixed 9600 8N1, XEGS-specific memory layout and serial OPEN diagnostics. VT102/VT52 extensions excluded. [Port and build instructions](PICO/atari/icet-pico/README.md).
+- Ice-T PICO V0.4: lean native 80-column VT100/basic ANSI terminal, 9600 8N1 hardware demonstrated (including ASCII Star Wars via Telnet), optional 19200 8N1 candidate, XEGS-specific memory layout and serial OPEN diagnostics. VT102/VT52 extensions excluded. [Port and build instructions](PICO/atari/icet-pico/README.md).
 
 [Terminal design, build and hardware record](PICO/docs/rs232-terminal.md)
 
