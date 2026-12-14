@@ -95,7 +95,8 @@ class Writer:
         free=sum(self.free(n) for n in range(1,self.total+1))
         if free!=le(self.boot,13):raise ValueError("Free count mismatch")
         # Reject orphan allocations rather than silently repair an unknown layout.
-        if any(not self.free(n) and n not in owned for n in range(1,self.total+1)):
+        if any(not self.free(n) and n not in owned for n in range(1,self.total)):
+            # Original BW-DOS A/B reserve the final sector; never reclaim it.
             raise ValueError("Unreferenced allocated sectors; run CHKDSK first")
         return free
     def find(self,b,name):
