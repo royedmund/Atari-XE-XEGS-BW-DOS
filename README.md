@@ -65,7 +65,7 @@ The project combines Pico 2 SIO disk emulation, BW-DOS, the private PICOHD conta
 
 V0.4.4 update package generation was reported with checksums. PIANO.XEX was reported working on hardware; initial AXIOM protocol failure may have been caused by an older installed firmware, but its resolution has not been independently documented here. V0.4.5 adds RAM recording/playback in source; V0.4.6 adds LOOP, SD MIDI browsing, Open, Save New and confirmed Overwrite in source. The latest build and physical validation results have not yet been supplied. No new PICOHD image or firmware binary is included in this documentation checkpoint.
 
-BW DOS 1.5 Hardcover book is available:
+## BW DOS 1.5 Hardcover book is available:
 
 BW-DOS 1.5 - Manual and History\
 Holger Janz & Jiří Bernášek\
