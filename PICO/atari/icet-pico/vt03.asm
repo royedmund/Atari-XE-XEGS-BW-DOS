@@ -38,6 +38,35 @@ vt03_not_cnl
     bne vt03_not_cpl
     jmp vt03_cpl
 vt03_not_cpl
+    cmp #$73
+    bne vt04_not_save
+    lda tx
+    sta vt04_saved_x
+    lda ty
+    sta vt04_saved_y
+    jmp vt03_done
+vt04_not_save
+    cmp #$75
+    bne vt04_not_restore
+    lda vt04_saved_x
+    sta tx
+    lda vt04_saved_y
+    sta ty
+    jmp vt03_done
+vt04_not_restore
+    cmp #$60
+    bne vt04_not_hpa
+    jmp vt03_cha
+vt04_not_hpa
+    cmp #$61
+    bne vt04_not_hpr
+    lda #$43
+    rts
+vt04_not_hpr
+    cmp #$65
+    bne vt04_not_vpr
+    lda #$42
+vt04_not_vpr
     rts
 vt03_cnl
     lda #0
@@ -66,6 +95,7 @@ vt03_vpa
     lda #24
 vt03_vpa_ok
     sta ty
+    jsr vt04_origin_row
     jmp vt03_done
 vt03_il
     lda #0
@@ -336,3 +366,74 @@ vt03_dest .byte 0
 vt03_rows .byte 0
 vt03_nibble .byte 0
 vt03_pixold .byte 0
+
+; Origin mode and bounded unsupported control strings.
+vt04_home
+    lda #0
+    sta tx
+    lda #1
+    ldx vt04_origin
+    beq vt04_home_set
+    lda scrltop
+vt04_home_set
+    sta ty
+    rts
+vt04_origin_row
+    lda vt04_origin
+    beq vt04_clamp_row
+    lda ty
+    clc
+    adc scrltop
+    sec
+    sbc #1
+    sta ty
+vt04_clamp_row
+    lda vt04_origin
+    beq vt04_clamp_done
+    lda ty
+    cmp scrltop
+    bcs vt04_clamp_bottom
+    lda scrltop
+    sta ty
+vt04_clamp_bottom
+    lda ty
+    cmp scrlbot
+    bcc vt04_clamp_done
+    lda scrlbot
+    sta ty
+vt04_clamp_done
+    rts
+vt04_string_byte
+    cmp #7
+    beq vt04_string_end
+    cmp #24
+    beq vt04_string_end
+    cmp #26
+    beq vt04_string_end
+    cmp #$9c
+    beq vt04_string_end
+    cmp #27
+    bne vt04_string_other
+    lda #1
+    sta vt04_string_esc
+    rts
+vt04_string_other
+    cmp #92
+    bne vt04_string_clear_esc
+    lda vt04_string_esc
+    bne vt04_string_end
+vt04_string_clear_esc
+    lda #0
+    sta vt04_string_esc
+    rts
+vt04_string_end
+    lda #0
+    sta vt04_string
+    sta vt04_string_esc
+    jmp fincmnd
+vt04_origin .byte 0
+vt04_saved_x .byte 0
+vt04_saved_y .byte 1
+vt04_discard .byte 0
+vt04_string .byte 0
+vt04_string_esc .byte 0

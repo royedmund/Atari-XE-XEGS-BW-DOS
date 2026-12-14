@@ -1,4 +1,4 @@
-"""Ice-T PICO 0.3: reproducible original 48K build and native SIO derivative.
+"""Ice-T PICO 0.3.1: reproducible original 48K build and native SIO derivative.
 Original Ice-T by Itay Chamiel, GPL-3.0; see upstream LICENSE.
 No Atari 850 loader is used. All changes are applied to a disposable copy.
 """
@@ -27,7 +27,7 @@ def span(s,a,b,new):
 def patch_sources(src):
     def read(f):return (src/f).read_text(encoding="utf-8")
     def write(f,s):
-        (src/f).write_text("; Ice-T PICO V0.3 modifications, 2026; original by Itay Chamiel, GPL-3.0.\n"+s,encoding="utf-8")
+        (src/f).write_text("; Ice-T PICO V0.3.1 modifications, 2026; original by Itay Chamiel, GPL-3.0.\n"+s,encoding="utf-8")
     s=read("vtin.asm")
     # XEGS: preserve OS ROM and all other bank bits. Disable only internal
     # BASIC/game ROM; probe real writable RAM and restore probe bytes.
@@ -176,7 +176,7 @@ bckcolr   .byte 0
     # Remove splash/logo bytes altogether; upstream attribution remains
     # in the source/license and the main menu. Keep the 80-cell menu.
     s=span(s,"\ntilmesg1\n","\n;  End of data","\n")
-    s=one(s,"                  | Ice-T PICO","        | Ice-T PICO 0.3    ")
+    s=one(s,"                  | Ice-T PICO","        | Ice-T PICO 0.3.1    ")
     write("vtv.asm",s)
     s=read("vt11.asm")
     s=span(s,"\n\tjsr close2\n\n\tldx #$20\n\tlda #3","\nreset\n","\n; Built-in settings only; no config disk access.\n\tjmp interr\n")
@@ -210,10 +210,119 @@ bckcolr   .byte 0
     s=one(s,"\nconnect\n","\nconnect\n\tlda #255\n\tsta pico_clock_second\n")
     # Dispatch extra non-private CSI commands before the existing VT100 engine.
     s=one(s,"\ndoall\n\tcmp #72","\ndoall\n\tjsr vt03_dispatch\n\tcmp #72")
-    # Limit the parameter count and clamp numeric values to 99 (larger
-    # than either screen dimension); avoid 8-bit wrap in cursor maths.
-    s=one(s,"\tsta numstk,x\n\tinc numgot\n\tlda #255","\tsta numstk,x\n\tcpx #15\n\tbcs vt03_param_full\n\tinc numgot\nvt03_param_full\n\tlda #255")
-    s=one(s,"\nmltpl10\n\tlda finnum","\nmltpl10\n\tlda finnum\n\tcmp #10\n\tbcc vt03_digit_ok\n\tlda #99\n\tsta finnum\n\trts\nvt03_digit_ok\n\tlda finnum")
+    # Bound CSI parameters; ignore malformed/intermediate sequences until final.
+    s=one(s,"\tsta gogetdg\n\trts\nnobrak","\tsta gogetdg\n\tsta vt04_discard\n\trts\nnobrak")
+    start=s.index("\nqmarkdo\n")
+    end=s.index("\ndoall\n",start)
+    s=s[:start]+"""
+brakpro1
+    cmp #63
+    bne vt04_csi_first
+    lda #1
+    sta qmark
+    lda #<brakpro
+    sta trmode+1
+    lda #>brakpro
+    sta trmode+2
+    rts
+vt04_csi_first
+    pha
+    lda #<brakpro
+    sta trmode+1
+    lda #>brakpro
+    sta trmode+2
+    pla
+brakpro
+    sta temp
+    cmp #$40
+    bcs vt04_final
+    lda vt04_discard
+    bne vt04_ignore
+    lda temp
+    cmp #59
+    beq vt04_sep
+    cmp #48
+    bcc vt04_invalid
+    cmp #58
+    bcs vt04_invalid
+    sec
+    sbc #48
+    sta temp
+    lda digitgot
+    beq vt04_firstdigit
+    lda finnum
+    cmp #10
+    bcc vt04_mul
+    lda #99
+    bne vt04_store
+vt04_mul
+    asl a
+    asl a
+    clc
+    adc finnum
+    asl a
+    clc
+    adc temp
+    jmp vt04_store
+vt04_firstdigit
+    lda temp
+vt04_store
+    sta finnum
+    lda #1
+    sta digitgot
+    rts
+vt04_sep
+    ldx numgot
+    cpx #15
+    bcs vt04_invalid
+    lda finnum
+    sta numstk,x
+    inc numgot
+    lda #255
+    sta finnum
+    lda #0
+    sta digitgot
+    rts
+vt04_invalid
+    lda #1
+    sta vt04_discard
+vt04_ignore
+    rts
+vt04_final
+    lda vt04_discard
+    beq vt04_finish
+    jmp fincmnd
+vt04_finish
+    lda digitgot
+    ora numgot
+    beq vt04_command
+    ldx numgot
+    lda finnum
+    sta numstk,x
+    inc numgot
+vt04_command
+    lda temp
+    ldx qmark
+    beq doall
+    jmp notbc
+"""+s[end:]
+    # CAN and SUB abort sequences without printing a spurious character.
+    s=one(s,"\ndocan\n\tlda #0\n\tjmp regmode","\ndocan\n\tjmp fincmnd")
+    s=one(s,"\tcmp #25 ; ^Y - SUB, same as CAN.","\tcmp #26 ; SUB - cancel sequence")
+    # Discard unsupported OSC/DCS/PM/APC payloads, terminated by ST (or BEL).
+    s=one(s,"\ndovt100    ; Gets byte from A and","\ndovt100    ; Gets byte from A and\n\tpha\n\tlda vt04_string\n\tbeq vt04_normal_byte\n\tpla\n\tjmp vt04_string_byte\nvt04_normal_byte\n\tpla")
+    s=one(s,"\nesccode\n\tcmp #91","\nesccode\n\tcmp #93\n\tbeq vt04_start_string\n\tcmp #80\n\tbeq vt04_start_string\n\tcmp #94\n\tbeq vt04_start_string\n\tcmp #95\n\tbne vt04_no_string\nvt04_start_string\n\tlda #1\n\tsta vt04_string\n\tlda #0\n\tsta vt04_string_esc\n\tjmp fincmnd\nvt04_no_string\n\tcmp #91")
+    # Correct invalid/equal scroll margins; preserve old region on invalid.
+    s=one(s,"\tcmp numstk\n\tbcs stbm8\n\tbne stbm8\n\tlda #1\n\tsta numstk\n\tlda #24\n\tsta numstk+1","\tcmp numstk\n\tbcc vt04_bad_margin\n\tbne stbm8\nvt04_bad_margin\n\tjmp fincmnd")
+    s=one(s,"\tlda numstk+1\n\tsta scrlbot\n\tlda #1\n\tsta ty\n\tsta tx\n\tdec tx","\tlda numstk+1\n\tsta scrlbot\n\tjsr vt04_home")
+    s=one(s,"\thvpok1","\thvpok1") if False else s
+    s=one(s,"\nhvpok1\n\tinc ty","\nhvpok1\n\tinc ty\n\tjsr vt04_origin_row")
+    s=one(s,"\nfincmnd1\n\tjsr rseol","\nfincmnd1\n\tjsr vt04_clamp_row\n\tjsr rseol")
+    s=one(s,"\tlda numstk\n\tcmp #1 ; Set arrowkeys mode","\tlda numstk\n\tcmp #6\n\tbne vt04_no_origin\n\tlda modedo\n\tsta vt04_origin\n\tjsr vt04_home\n\tjmp fincmnd1\nvt04_no_origin\n\tcmp #1 ; Set arrowkeys mode")
+    # Only supported DA and DSR requests receive answers.
+    s=one(s,"\tjsr decid\n\tjmp fincmnd\nnoda","\tlda numgot\n\tbeq vt04_da_reply\n\tlda numstk\n\tbeq vt04_da_reply\n\tcmp #255\n\tbne vt04_da_ignore\nvt04_da_reply\n\tjsr decid\nvt04_da_ignore\n\tjmp fincmnd\nnoda")
+    s=one(s,"\tlda numgot\n\tcmp #0\n\tbne dsr1\n\tlda #5\n\tsta numstk","\tlda numgot\n\tbne dsr1\n\tjmp fincmnd")
+    s=one(s,"\tlda ty\ncprlp1","\tlda ty\n\tldx vt04_origin\n\tbeq cprlp1\n\tsec\n\tsbc scrltop\n\tclc\n\tadc #1\ncprlp1")
     s=one(s,"\tcmp #8\n\tbne sgrlp\n\tlda #1\n\tsta invsbl\n\tjmp sgrlp","\tcmp #8\n\tbne vt03_sgr_more\n\tlda #1\n\tsta invsbl\n\tjmp sgrlp\nvt03_sgr_more\n\tjsr vt03_sgr_reset\n\tjmp sgrlp")
     write("vt21.asm",s.replace("\tjsr ciov","\tjsr pico_write").replace("\tjmp ciov","\tjmp pico_write"))
     s=read("vt22.asm")
@@ -228,7 +337,7 @@ bckcolr   .byte 0
     s=read("vt3.asm")
     s=span(s,"\nbkfil\n","\nscreenget\n","\n")
     s=span(s,"\nnumber\n","\nchkclok","\n")
-    s=one(s,"minibuf .ds $800",'minibuf\n\t.include pico_serial.asm\n\t.include vt03.asm\n\t.guard *-minibuf <= $800, "PICO adapter exceeds original minibuf"')
+    s=one(s,"minibuf .ds $800",'minibuf\n\t.include pico_serial.asm\n\t.include vt03.asm\n\t.guard * < buftop, "PICO adapter exceeds available memory"')
     s=one(s,"\nbuffer\n","\nbuffer\n\t.guard buftop-buffer >= $1000, \"Need at least 4K receive ring\"")
     write("vt3.asm",s)
     shutil.copy2(HERE/"pico_serial.asm",src/"pico_serial.asm")
@@ -284,7 +393,7 @@ def main():
     patch_sources(src)
     # Each output has a fixed rate; raw ownership is never reopened at a
     # different rate during an active session. Include matching source.
-    for name,code,baud in [("ICET030",1,9600),("ICE4800",4,4800),("ICE19200",2,19200)]:
+    for name,code,baud in [("ICET031",1,9600),("ICE4800",4,4800),("ICE19200",2,19200)]:
         variant=out/(name+"-src")
         shutil.copytree(src,variant)
         adapter=variant/"pico_serial.asm"

@@ -24,12 +24,12 @@ jobs:
         run: python3 PICO/atari/icet-pico/build_icet.py --atasm "$RUNNER_TEMP/atasm/src/atasm" --out build-icet-pico
       - uses: actions/upload-artifact@v4
         with:
-          name: IceT-PICO-V030-with-corresponding-source
+          name: IceT-PICO-V031-with-corresponding-source
           path: |
-            build-icet-pico/ICET030.XEX
+            build-icet-pico/ICET031.XEX
             build-icet-pico/ICE4800.XEX
             build-icet-pico/ICE19200.XEX
             build-icet-pico/*.LAB
-            build-icet-pico/ICET030-src/
+            build-icet-pico/ICET031-src/
             build-icet-pico/ICE4800-src/
             build-icet-pico/ICE19200-src/
