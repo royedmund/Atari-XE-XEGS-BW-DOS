@@ -18,17 +18,20 @@ jobs:
           python3 PICO/tests/test_hd_patch.py
           python3 PICO/tests/test_hd_stage.py
           python3 PICO/tests/test_hd_validator.py
+          python3 PICO/tests/test_pc_sync.py
+          cc -std=c11 -Wall -Wextra -Werror -I PICO/firmware PICO/tests/test_pc_sync_state.c -o /tmp/test_pc_sync_state && /tmp/test_pc_sync_state
           python3 PICO/atari/bwtools/transfer/test_transfer.py
-          python3 PICO/atari/bwtools/transfer/build_transfer.py build-pc-053/ATARI
-          python3 PICO/atari/bwtools/pcserial/build_pcstat.py build-pc-053/ATARI/PCSTAT.XEX
-          cmp build-pc-053/ATARI/PCSTAT.XEX PICO/atari/bwtools/pcserial/PCSTAT.XEX
-          python3 PICO/atari/bwtools/reboot/build_reboot.py build-pc-053/ATARI/REBOOT.XEX
-          cmp build-pc-053/ATARI/REBOOT.XEX PICO/atari/bwtools/reboot/REBOOT.XEX
-          cp PICOUPD/utility-v0.2/PICOUPD.XEX build-pc-053/ATARI/
+          python3 PICO/atari/bwtools/transfer/build_transfer.py build-pc-054/ATARI
+          python3 PICO/atari/bwtools/pcserial/build_pcstat.py build-pc-054/ATARI/PCSTAT.XEX
+          cmp build-pc-054/ATARI/PCSTAT.XEX PICO/atari/bwtools/pcserial/PCSTAT.XEX
+          python3 PICO/atari/bwtools/reboot/build_reboot.py build-pc-054/ATARI/REBOOT.XEX
+          cmp build-pc-054/ATARI/REBOOT.XEX PICO/atari/bwtools/reboot/REBOOT.XEX
+          python3 PICO/atari/bwtools/pcserial/build_pcsync.py build-pc-054/ATARI/PCSYNC.XEX
+          cp PICOUPD/utility-v0.2/PICOUPD.XEX build-pc-054/ATARI/
       - uses: actions/upload-artifact@v4
         with:
           name: PicoSIO-Atari-clients
-          path: build-pc-053/ATARI/
+          path: build-pc-054/ATARI/
       - name: Install toolchain
         run: |
           sudo apt-get update
@@ -40,17 +43,17 @@ jobs:
       - name: Compile and package candidate
         run: |
           export PICO_SDK_PATH="$RUNNER_TEMP/pico-sdk"
-          cmake -S PICO/firmware -B build-pc-053 -G Ninja -DPICO_BOARD=pico2 -DPICO_FATFS_PATH="$RUNNER_TEMP/pico_fatfs" -DATARI_BUILD_UPDATER=ON -DATARI_UPDATE_FLASH=ON -DATARI_UPDATE_TBYB=ON -DATARI_DISK_WRITE=ON -DATARI_SD_PLAYER=ON -DATARI_TRACKER=ON -DATARI_FOUR_DRIVES=ON -DATARI_PICOHD=ON -DATARI_MIDIMON=ON -DATARI_FILE_TRANSFER=ON -DATARI_PC_SERIAL=ON -DATARI_FW_MAJOR=0 -DATARI_FW_MINOR=5 -DATARI_FW_PATCH=3 -DATARI_HD_EXPERIMENTAL_WRITE=ON
-          cmake --build build-pc-053 --target atari_sio_updater
-          python3 PICO/tools/package_update.py build-pc-053/atari_sio_updater.bin build-pc-053/UPDATE/ATARISIO.UPD
-          sha256sum build-pc-053/UPDATE/ATARISIO.UPD
+          cmake -S PICO/firmware -B build-pc-054 -G Ninja -DPICO_BOARD=pico2 -DPICO_FATFS_PATH="$RUNNER_TEMP/pico_fatfs" -DATARI_BUILD_UPDATER=ON -DATARI_UPDATE_FLASH=ON -DATARI_UPDATE_TBYB=ON -DATARI_DISK_WRITE=ON -DATARI_SD_PLAYER=ON -DATARI_TRACKER=ON -DATARI_FOUR_DRIVES=ON -DATARI_PICOHD=ON -DATARI_MIDIMON=ON -DATARI_FILE_TRANSFER=ON -DATARI_PC_SERIAL=ON -DATARI_FW_MAJOR=0 -DATARI_FW_MINOR=5 -DATARI_FW_PATCH=4 -DATARI_HD_EXPERIMENTAL_WRITE=ON
+          cmake --build build-pc-054 --target atari_sio_updater
+          python3 PICO/tools/package_update.py build-pc-054/atari_sio_updater.bin build-pc-054/UPDATE/ATARISIO.UPD
+          sha256sum build-pc-054/UPDATE/ATARISIO.UPD
       - uses: actions/upload-artifact@v4
         with:
-          name: PicoSIO-firmware-053-D4-diagnostic-experimental
+          name: PicoSIO-firmware-054-PCSYNC-experimental
           path: |
-            build-pc-053/atari_sio_updater.uf2
-            build-pc-053/atari_sio_updater.elf
-            build-pc-053/UPDATE/ATARISIO.UPD
+            build-pc-054/atari_sio_updater.uf2
+            build-pc-054/atari_sio_updater.elf
+            build-pc-054/UPDATE/ATARISIO.UPD
   windows:
     runs-on: windows-latest
     steps:
@@ -60,7 +63,7 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install pyserial pyinstaller
       - run: python PICO/tests/test_pc_upload.py
-      - run: python -m py_compile PICO/tools/pc_manager.py PICO/tools/pc_upload.py PICO/tools/pc_fileman.py PICO/tools/pc_download.py PICO/tools/pc_hd.py PICO/tools/bwdos_read.py PICO/tools/bwdos_write.py PICO/tools/bwdos_check.py PICO/tools/pc_backup.py PICO/tools/hd_patch.py PICO/tools/pc_hd_write.py
+      - run: python -m py_compile PICO/tools/pc_manager.py PICO/tools/pc_upload.py PICO/tools/pc_fileman.py PICO/tools/pc_download.py PICO/tools/pc_hd.py PICO/tools/bwdos_read.py PICO/tools/bwdos_write.py PICO/tools/bwdos_check.py PICO/tools/pc_backup.py PICO/tools/hd_patch.py PICO/tools/pc_hd_write.py PICO/tools/pc_sync.py
       - run: python -m PyInstaller --noconfirm --onefile --windowed --name PicoSIOManager PICO/tools/pc_manager.py
       - run: python -m PyInstaller --noconfirm --onefile --windowed --name PicoSIOFileManager PICO/tools/pc_fileman.py
       - uses: actions/upload-artifact@v4

@@ -1,0 +1,17 @@
+# PCSYNC.XEX V1.0 — firmware V0.5.4, File Manager V0.4.4 candidate
+
+Experimental, D4 only. PCSYNC must be loaded before staging, with all files closed. No physical hardware reset line is used. The Pico applies the existing checked journal while the Atari remains in RAM; PCSYNC invokes the Atari OS cold-start vector only after successful installation. The Pico itself does not reboot in this path. This is a new commissioning candidate, not validated on real hardware.
+
+1. Keep verified backups; use disposable D4. Complete any pending V0.5.3 transaction before upgrading. Build with -ExperimentalHDWrite.
+2. Transfer PCSYNC.XEX by the legacy SD TRANSFER / IMPORT2 route, while the Atari is idle. Install to a known existing directory (e.g. D4 root). Launch PCSYNC from BW-DOS after closing all files and stopping MIDI.
+3. The Atari displays READY. Normal SIO is locked; only PCSYNC's private SIO status command is serviced. Press SELECT to cancel before a transfer or pending install; no disk changes will be made. Do not reset the Atari or Pico during a transaction.
+4. In Windows select D4 and an existing directory. Leave Auto cold boot (PCSYNC) checked and confirm the backup. Identical file overwrites do not need a filesystem change. After staging, the host requests HDINSTALL only if the resident handshake is fresh. The Pico waits for the next resident poll before installing. It uses the existing journal validation and recovery path. On success PCSYNC acknowledges release and jumps to COLDSV $E477; no DOS access is performed by PCSYNC after release.
+5. Windows reports successful installation and cold-start acknowledgement, NOT proof that the OS booted. Wait for Atari boot to finish before refreshing or verifying installed bytes.
+
+Without PCSYNC, or with automatic cold boot unchecked, the V0.5.3 manual joint cold restart procedure still applies. Ordinary FAT32 uploads and reads do not trigger a reboot; no-change native uploads leave PCSYNC waiting (SELECT to exit). PCSYNC is a foreground maintenance utility, not a background DOS driver. D1–D3/D8 remain read-only from Windows.
+
+An expired or lost PCSYNC connection does not silently release the disk gate. A reset while waiting may require a deliberate joint cold power cycle. If installation is in progress do not interrupt power. SYNC RECOVERY, HD RECOVERY or ambiguous communication requires status inspection and preservation of the journal/backup; never blindly retry or downgrade. If installed but release not acknowledged, keep Atari off the disks until a safe restart can be arranged. Real SD power-loss behavior is not proven by tests.
+
+CLI diagnostics (File Manager closed): python PICO/tools/pc_sync.py COM12 status
+Build from repo root: powershell -ExecutionPolicy Bypass -File PICO/tools/build_pc_suite.ps1 -Minor 5 -Patch 4 -BuildDir build-pc-054 -ExperimentalHDWrite -WindowsExe
+Output: build-pc-054/ATARI/PCSYNC.XEX, build-pc-054/UPDATE/ATARISIO.UPD, build-pc-054/WINDOWS/PicoSIOFileManager.exe.

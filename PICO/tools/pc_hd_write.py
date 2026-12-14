@@ -16,7 +16,12 @@ def stage_files(port,drive,parts,files,overwrite=False,progress=None):
         if original.ss!=256:raise ValueError("Expected PICOHD 256-byte sectors")
         v=original;combined={}
         for p in files:
-            p=pathlib.Path(p);w=Writer(v);w.add(parts,safe_name(p.name),p.read_bytes(),overwrite)
+            p=pathlib.Path(p);name=safe_name(p.name);payload=p.read_bytes()
+            existing=next((e for e in v.resolve(parts) if e.name==name),None)
+            # Identical explicit overwrites do not mutate the disk or trigger a reboot.
+            if overwrite and existing and not existing.directory and existing.size==len(payload) and b"".join(v.file(existing))==payload:
+                continue
+            w=Writer(v);w.add(parts,name,payload,overwrite)
             for n,(_,new) in w.delta().items():combined[n]=new
             v=Volume(lambda n:combined[n] if n in combined else original.sector(n),original.sectors,original.ss)
         delta={n:(original.sector(n),b) for n,b in combined.items() if original.sector(n)!=b}

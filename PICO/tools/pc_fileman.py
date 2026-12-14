@@ -8,11 +8,13 @@ from pc_download import listing,download,safe_name
 from pc_hd import volume,save_file
 from pc_hd_write import stage_files,verify_files
 from pc_backup import backup
+from pc_sync import status as sync_status,install as sync_install
 
 def main():
-    root=tk.Tk();root.title("PicoSIO File Manager 0.4.3 — staged D4");root.geometry("900x520")
+    root=tk.Tk();root.title("PicoSIO File Manager 0.4.4 — PCSYNC");root.geometry("900x520")
     port=tk.StringVar(value="COM12");folder=tk.StringVar(value=str(pathlib.Path.cwd()/"TRANSFER"))
     status=tk.StringVar(value="Keep Atari idle during PC transfers.");progress=tk.DoubleVar()
+    auto_sync=tk.BooleanVar(value=True)
     events=queue.Queue();busy=False;drag=None
     top=ttk.Frame(root,padding=8);top.pack(fill="x")
     ttk.Label(top,text="Serial port").pack(side="left")
@@ -50,6 +52,8 @@ def main():
         p=filedialog.askdirectory(initialdir=folder.get())
         if p:folder.set(p);local_refresh()
     ttk.Button(top,text="Local folder...",command=browse).pack(side="left")
+    auto_btn=ttk.Checkbutton(top,text="Auto cold boot (PCSYNC)",variable=auto_sync)
+    auto_btn.pack(side="left",padx=8)
     def run(direction=None):
         nonlocal busy
         if busy:return
@@ -81,8 +85,9 @@ def main():
                 over=messagebox.askyesno("Replace existing files?","Replace selected existing destination files?\n"+", ".join(sorted(collisions)))
                 if not over:return
         if direction=="up" and hd:
-            if not messagebox.askyesno("Experimental D4 maintenance","Confirm a verified D4 backup exists. Close all Atari files and stop using Atari disks until cold restart of both Pico and Atari. Stage selected files?",default="no"):return
+            if not messagebox.askyesno("Experimental D4 maintenance","Confirm a verified D4 backup exists and all Atari files are closed. If PCSYNC is running, automatic installation and Atari cold boot can be requested. Otherwise cold restart BOTH devices after staging. Continue?",default="no"):return
         d=pathlib.Path(folder.get());com=port.get();current_parts=tuple(parts)
+        auto=auto_sync.get()
         busy=True;progress.set(0);status.set("Communicating...");controls(False)
         def worker():
             try:
@@ -101,8 +106,13 @@ def main():
                     if hd and direction=="up":
                         pending=stage_files(s,4,current_parts,[d/n for n in names],overwrite=over,
                                             progress=lambda n,t:events.put(("progress",100*n/t)))
-                        if pending:events.put(("reboot",len(names)));return
-                        names.clear()
+                        if pending:
+                            if auto and sync_status(s)==b"SYNC READY":
+                                events.put(("phase","Staging completed; coordinating PCSYNC installation..."))
+                                sync_install(s,lambda text:events.put(("phase",text)))
+                                events.put(("sync_done",len(names)));return
+                            events.put(("reboot",len(names)));return
+                        events.put(("unchanged",len(names)));return
                     entries={}
                     if hd:
                         with volume(s,int(selected_drive[1:])) as vol:
@@ -132,6 +142,7 @@ def main():
     for b in (refresh,up,down,backup_btn,verify_btn):b.pack(side="left",padx=5)
     def controls(enabled):
         drives.configure(state="readonly" if enabled else "disabled")
+        auto_btn.configure(state="normal" if enabled else "disabled")
         for b in (refresh,down):b.configure(state="normal" if enabled else "disabled")
         up.configure(state="normal" if enabled and (drive.get()=="SD TRANSFER" or (drive.get()=="D4" and write_cap)) else "disabled")
         backup_btn.configure(state="normal" if enabled and drive.get()!="SD TRANSFER" else "disabled")
@@ -170,7 +181,16 @@ def main():
         while not events.empty():
             k,v=events.get_nowait()
             if k=="progress":progress.set(v);continue
+            if k=="phase":status.set(v);continue
             busy=False;local_refresh()
+            if k=="sync_done":
+                write_cap=False;controls(True);fill(remote,[]);remote_entries.clear();progress.set(100)
+                status.set("Installation completed successfully — Atari cold start requested. Verify after boot.")
+                messagebox.showinfo("Installation completed successfully",f"{v} selected file(s) processed. The Pico confirmed the journal install and acknowledged the Atari cold-start request.\n\nAfter the Atari finishes booting, Refresh and use Verify installed.",parent=root)
+                progress.set(0);continue
+            if k=="unchanged":
+                controls(True);progress.set(0);status.set("No filesystem changes — no reboot required.")
+                messagebox.showinfo("No changes required","Selected files already match. No filesystem change or reboot. If PCSYNC is waiting, press SELECT on Atari to exit.",parent=root);continue
             if k=="reboot":
                 write_cap=False;controls(True);fill(remote,[]);remote_entries.clear();progress.set(100)
                 status.set("Staging completed successfully — installation pending restart.")

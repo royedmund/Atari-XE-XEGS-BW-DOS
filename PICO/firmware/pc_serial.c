@@ -38,7 +38,7 @@ static pc_sync_state sync_session;
 /* UART1 RX must survive the short Atari PCSYNC SIO poll/reply windows.
  * ISR only buffers bytes; parser, protocol and all FatFs remain on core 0. */
 #define PC_RX_COUNT 1024u
-static uint16_t pc_rx[PC_RX_COUNT];
+static volatile uint16_t pc_rx[PC_RX_COUNT];
 static volatile unsigned pc_rx_head,pc_rx_tail;
 static volatile bool pc_rx_overflow;
 static void pc_rx_irq(void){

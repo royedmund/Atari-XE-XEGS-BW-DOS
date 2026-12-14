@@ -1,5 +1,7 @@
 # BW-DOS 1.5 — PICO MIDI Edition: Windows file transfers and cold boot
 
+> V0.5.3 / File Manager V0.4.3 baseline. See [PCSYNC V0.5.4 experimental candidate](pcsync-054.md) for optional coordinated installation and Atari OS cold start. The manual cold-boot fallback remains mandatory without a successful PCSYNC handshake.
+
 Current experimental baseline, 14 December 2026: Pico firmware V0.5.3, PicoSIO File Manager V0.4.3, serial Protocol 2. Original BW-DOS 1.5 and its attribution remain unchanged. These are Pico integration extensions, not original BW-DOS features.
 
 **IMPORTANT: A Windows upload that changes the native BW-DOS filesystem requires a cold restart of BOTH the Pico and Atari before the new file can be used.** The Windows transfer completion message alone is not evidence that the file is installed. There is no automatic restart in this version.
