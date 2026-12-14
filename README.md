@@ -80,7 +80,7 @@ Windows restrictions are separate from normal Atari DOS writes. D4 transactions 
 - Optional raw SIO terminal transport: firmware selections 4800/9600/19200, 4096-entry interrupt receive ring, sticky receive error reporting.
 - Exclusive UART ownership; raw data bypasses PC deployment parser. SELECT exit and ten-second lease timeout enter quarantine; sustained throughput and physical exit testing remain outstanding.
 - Disconnect remote transmitter before boot/deployment; connect after terminal READY. After exit, disconnect remote host and cold restart before restoring PC transfer. The shared UART cannot serve terminal and PC transfers simultaneously.
-- Ice-T PICO V0.2.2: stock XEGS-focused 48K native SIO port source and reproducible build, retaining original 80-column VT100 engine. Initial V0.2 80-column menu hardware demonstrated after OPTION boot; V0.2.2 performance commissioning pending; VT102/ANSI text expansion remains planned. [Port and build instructions](PICO/atari/icet-pico/README.md).
+- Ice-T PICO V0.3: stock XEGS-focused 48K native SIO port source and reproducible build, retaining original 80-column VT100 engine. Initial V0.2 80-column menu hardware demonstrated after OPTION boot; V0.3 VT102/ANSI text and three baud profiles candidate; validation pending; VT102/ANSI text expansion remains planned. [Port and build instructions](PICO/atari/icet-pico/README.md).
 
 [Terminal design, build and hardware record](PICO/docs/rs232-terminal.md)
 
@@ -109,7 +109,7 @@ Windows restrictions are separate from normal Atari DOS writes. D4 transactions 
 | PCTERM plain-text PuTTY serial terminal | Hardware demonstrated |
 | AXIOM extended performance, recording, loop and MIDI save/load | Source implemented; physical commissioning incomplete |
 | Protected native Windows writes to D2/D3 | Planned |
-| Ice-T PICO 80-column VT100 base | V0.2 menu hardware demonstrated; V0.2.2 candidate pending performance validation |
+| Ice-T PICO 80-column VT100 base | V0.2 menu hardware demonstrated; V0.3 candidate pending performance and VT102 text validation |
 | Ice-T VT102/ANSI text expansion | Planned |
 | RASTER Music Tracker MIDI adaptation, native sequencer, composition and overdubbing | Planned |
 

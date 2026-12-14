@@ -9,6 +9,7 @@ pico_open
 pico_new_open
     lda #1
     sta pico_attempted
+    lda pico_rate
     sta pico_aux
     lda #$69
     jsr pico_short
@@ -19,7 +20,7 @@ pico_new_open
     lda pico_reply+6
     bne pico_open_bad
     lda pico_reply+7
-    cmp #1
+    cmp pico_rate
     bne pico_open_bad
     lda #1
     sta pico_opened
@@ -298,6 +299,7 @@ pico_key_disabled
     sta dobell
     rts
 
+pico_rate .byte 1
 pico_opened .byte 0
 pico_attempted .byte 0
 pico_count .word 0
