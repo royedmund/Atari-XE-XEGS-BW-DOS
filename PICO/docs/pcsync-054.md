@@ -41,3 +41,20 @@ Use a verified backup and disposable D4. Close File Manager and other serial cli
 The utility requires firmware exactly 0.5.4, fresh PCSYNC READY, D4 staged-write capability and safe HDSTATUS. It plans a valid creation of RCVTEST.BIN in RAM (rejects existing names), transfers only 128 bytes of the pending patch, and deliberately never sends END or HDINSTALL. First allow the firmware inactivity timeout to discard staging, then repeat using explicit ABORT. A third partial attempt checks that the prior ABORT cleaned up its temporary file. Each trial verifies original bytes of all candidate changed sectors, absence of the probe and the allocation graph. It does not hash every sector of the partition, verify physical SD power-loss durability or exercise armed journal rollback. An error stops the test; inspect status before recovery.
 
 After success press SELECT on Atari, check SYNC OFF and unchanged safe HDSTATUS, and confirm DIR on D1–D4. Then perform an ordinary new-file upload on the backed-up D4 and verify it after reboot. Do not intentionally cut power during journal application. Physical rollback testing remains a separate controlled milestone.
+
+## Physical pre-install recovery results — 14 December 2026 (AEDT)
+
+Operator confirmed SELECT cancellation with the Atari returning to the BW-DOS D1: prompt and previously reported SYNC OFF / HD APPLIED. The live recovery utility subsequently reported:
+
+```text
+Initial status: HD APPLIED / SYNC READY
+timeout: partial stage accepted (128/4340 bytes); no END sent.
+PASS TIMEOUT: 8 candidate sectors unchanged; allocation graph valid; probe absent.
+abort: partial stage accepted (128/4340 bytes); no END sent.
+PASS ABORT: 8 candidate sectors unchanged; allocation graph valid; probe absent.
+abort: partial stage accepted (128/4340 bytes); no END sent.
+PASS ABORT: 8 candidate sectors unchanged; allocation graph valid; probe absent.
+PASS: timeout and explicit ABORT permit new staging sessions; D4 candidate sectors unchanged.
+```
+
+Result: PASS for physical incomplete-stage timeout, explicit ABORT, repeat staging, candidate-sector preservation and allocation validation. This does not establish whole-partition byte equality or physical armed-journal rollback. Final SELECT cancellation and normal DOS access after this particular test run, followed by an ordinary changed-file install and post-boot verification, remain to be confirmed. Do not interrupt power during installation on the working SD card. Plan armed-journal rollback separately on disposable media. D2/D3 write access remains disabled. No new photographs included.
