@@ -32,3 +32,19 @@ Transport needs OPEN with selected rate, READ (bounded packet, valid byte count)
 5. Test VT52 identify/cursor addressing, VT102 DA/DSR/CPR, cursor movement, line and screen erase, scroll region, wrap, reverse/bold, ANSI SGR subset, keyboard sequences, raw control bytes, local echo, pause, clean exit. Then test real serial OpenVMS login and other hosts. Defer file transfer protocols until terminal transport is reliable.
 
 Proposed executable ICETPICO.XEX in D2:>TOOLS>. Future enhanced XE variant can retain more functionality. No source from upstream copied into this repository in this checkpoint, no executable generated, no firmware version changed. Keep V0.5.5 baseline and protected D2/D3 roadmap intact.
+
+
+## V0.5.6 terminal transport candidate / PCTERM V0.1
+
+First implementation, not yet physical commissioning. D2/D3 native PC writes remain disabled; the prior recovery implementation is retained. Build with -Terminal and without -RollbackTest:
+
+    powershell -ExecutionPolicy Bypass -File PICO/tools/build_pc_suite.ps1 -Minor 5 -Patch 6 -BuildDir build-pc-056-terminal -ExperimentalHDWrite -Terminal -WindowsExe
+
+Use disposable SD copy, finish and verify any prior journal before updating. Deploy update and PCTERM.XEX over PC transfer before connecting a remote host. Import PCTERM.XEX into D2 using IMPORT2.XEX. Close all files and serial clients; **disconnect the remote transmitter during boot and deployment**, then launch D2:PCTERM.XEX. Wait for READY before connecting or sending from the remote endpoint. Remote connection 9600 8N1, no hardware flow control, no local echo on Atari; use a paced sender. SELECT closes. After close or ten-second lease loss, UART stays quarantined: disconnect remote host and cold restart both devices to restore deployment. This is deliberate; never auto-detect terminal commands from the remote stream.
+
+Private device $6D, AUX2=$54, SIO read direction $40 for all operations:
+- $69 AUX1 0 discover, 1 open 9600, 2 open 19200, 3 close, 4 open 4800. 8-byte response TRM!, version 1, state (0 deployment, 1 raw, 2 quarantine), sticky error flags (bit0 RX overflow, bit1 UART errors), rate code. Client uses rate 1.
+- $6A AUX1 raw byte, same 8-byte reply; no translation in firmware. SIO retries can duplicate sent bytes on ambiguous failure, not suitable for reliable file transfer.
+- $6B AUX1 zero, 68-byte response T, version 1, count 0..64, sticky error flags, 64 bytes padded. Destructive dequeue, no retransmission guarantee. 4096-entry interrupt RX queue; host must pace bursts. Overflow or UART error causes client to report loss and close, not silently claim success.
+
+While raw, normal SIO/PCSYNC and PC parser are blocked. On close or timeout normal Atari disk access resumes, but PC parser and PCSYNC remain disabled until restart. No terminal-specific filesystem writes. PCTERM is a plain 40-column keyboard/display diagnostic, with CR/LF conversion and basic backspace transmission, not a VT52/VT102/ANSI emulator. It uses a free CIO channel for K: and normal E: display. Test short lines, keyboard echo from remote, Return/Backspace, SELECT, quarantine and normal DOS access. No actual Ice-T source imported or modified at this stage; the next step is the pinned 48K baseline/port. Firmware CI and mocked CIO/SIO tests do not substitute for real hardware.

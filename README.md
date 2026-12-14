@@ -103,3 +103,7 @@ A native 80-column terminal for the Atari XL/XE/XEGS, using the Pico 2 SIO-to-RS
 
 [Itay Chamiel — Ice-T](https://github.com/itaych/Ice-T). GPL-3.0. Native 80-column Atari terminal software with VT52, VT102 and ANSI-BBS emulation. The upstream 48K edition is the proposed starting point for the stock 64K XEGS port. Original authorship and licence must be retained in any distributed derivative.
 
+
+### First serial terminal candidate
+
+Pico V0.5.6 (opt-in `ATARI_PC_TERMINAL`), `PCTERM.XEX` V0.1 raw serial plain-text diagnostic. [Build and commissioning](PICO/docs/rs232-terminal.md#v056-terminal-transport-candidate--pcterm-v01). Ice-T port and full VT52/VT102/ANSI emulation remain next-stage work. D2/D3 PC writes remain disabled.
