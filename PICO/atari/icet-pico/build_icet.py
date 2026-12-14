@@ -1,4 +1,4 @@
-"""Ice-T PICO 0.2.1: reproducible original 48K build and native SIO derivative.
+"""Ice-T PICO 0.2.2: reproducible original 48K build and native SIO derivative.
 Original Ice-T by Itay Chamiel, GPL-3.0; see upstream LICENSE.
 No Atari 850 loader is used. All changes are applied to a disposable copy.
 """
@@ -27,7 +27,7 @@ def span(s,a,b,new):
 def patch_sources(src):
     def read(f):return (src/f).read_text(encoding="utf-8")
     def write(f,s):
-        (src/f).write_text("; Ice-T PICO V0.2.1 modifications, 2026; original by Itay Chamiel, GPL-3.0.\n"+s,encoding="utf-8")
+        (src/f).write_text("; Ice-T PICO V0.2.2 modifications, 2026; original by Itay Chamiel, GPL-3.0.\n"+s,encoding="utf-8")
     s=read("vtin.asm")
     # XEGS: preserve OS ROM and all other bank bits. Disable only internal
     # BASIC/game ROM; probe real writable RAM and restore probe bytes.
@@ -166,28 +166,17 @@ settbl
 localecho .byte 0
 click     .byte 0
 curssiz   .byte 6
-finescrol .byte 1
+finescrol .byte 0 ; faster jump scroll by default
 autowrap  .byte 1
 delchr    .byte 0
 bckgrnd   .byte 0
 bckcolr   .byte 0
 ''')
     s=one(s,"banksw\t= $d301\n\nbank0 = $ff\nbank4 = $ef\n","")
-    # Keep copyright attribution; replace obsolete shareware prompts.
-    s=span(s,"\ntilmesg3\n","\nicesoft",'''
-tilmesg3
-	.byte 3,10,50
-	.byte "Ice-T PICO V0.2.1 - XEGS / 9600 8N1               "
-tilmesg4
-	.byte 2,12,50
-	.byte "Native Pico SIO terminal / GPLv3                  "
-tilmesg5
-	.byte 3,13,50
-	.byte "No Atari 850, no extended memory required.        "
-tilmesg6
-	.byte 1,14,50
-	.byte "Connect serial host after the menu appears.       "
-''')
+    # Remove splash/logo bytes altogether; upstream attribution remains
+    # in the source/license and the main menu. Keep the 80-cell menu.
+    s=span(s,"\ntilmesg1\n","\n;  End of data","\n")
+    s=one(s,"                  | Ice-T PICO","        | Ice-T PICO 0.2.2    ")
     write("vtv.asm",s)
     s=read("vt11.asm")
     s=span(s,"\n\tjsr close2\n\n\tldx #$20\n\tlda #3","\nreset\n","\n; Built-in settings only; no config disk access.\n\tjmp interr\n")
@@ -202,6 +191,12 @@ tilmesg6
     s=span(s,"\nsetbps ;","\nsetloc ;","\n")
     s=span(s,"\nsetbts ;","\nsetwrp ;","\n")
     s=span(s,"\nsavcfg ;","\n; --- Menu Doer ---","\n")
+    # No splash drawing, acknowledgement wait, or second full clear.
+    s=span(s,"\n\tlda #17\n\tsta x\n\tlda #5\n\tsta y","\n\tjsr ropen","\n")
+    s=one(s,"\tjsr getkeybuff\n\tjsr clrscrn\n","\n")
+    # All startup tables are ready. Enter terminal directly; Shift-ESC
+    # retains the original menu. Initialise menu/terminal state explicitly.
+    s=one(s,"\n\tjmp mnmnloop\nmnmenu\n","\n\tlda #0\n\tsta baktow\n\tsta mnmenux\n\tsta mnlnofbl\n\tjmp connect\nmnmenu\n")
     write("vt11.asm",s)
     s=read("vt12.asm")
     s=span(s,"\nropen ; Sub to open R: (uses config)","\n; Close #2","\nropen\n\tjmp pico_open\n")
@@ -212,11 +207,16 @@ tilmesg6
     write("vt12.asm",s)
     s=read("vt21.asm")
     if s.count("\tjsr ciov")!=2 or s.count("\tjmp ciov")!=1:raise ValueError("unexpected VT reply sites")
+    s=one(s,"\nconnect\n","\nconnect\n\tlda #255\n\tsta pico_clock_second\n")
     write("vt21.asm",s.replace("\tjsr ciov","\tjsr pico_write").replace("\tjmp ciov","\tjmp pico_write"))
     s=read("vt22.asm")
     s=one(s,"\tjmp prntscrn","\tjmp pico_key_disabled")
     s=one(s,"\tsta icbah+$20\n\tjmp ciov\nspshkey","\tsta icbah+$20\n\tjmp pico_write\nspshkey")
     s=span(s,"\nprntscrn\n","\n; Status line doers","\n")
+    # Clock drawing used to occur on every idle-loop iteration.
+    # Skip it if the same clock second was already rendered; force a
+    # refresh when entering terminal after any menu.
+    s=one(s,"\nclokdo\n\tldy #39","\nclokdo\n\tlda clockdat+1\n\tcmp pico_clock_second\n\tbne pico_clock_draw\n\trts\npico_clock_draw\n\tsta pico_clock_second\n\tldy #39")
     write("vt22.asm",s)
     s=read("vt3.asm")
     s=span(s,"\nbkfil\n","\nscreenget\n","\n")
@@ -270,7 +270,7 @@ def main():
         # Original 850 loader is not needed/distributed in this port.
         for f in ("vt.asm","notice.asm","build.sh"):
             (dst/f).unlink(missing_ok=True)
-    baseline=out/"ICET48.XEX";candidate=out/"ICETPICO.XEX"
+    baseline=out/"ICET48.XEX";candidate=out/"ICET022.XEX"
     run(exe,"-mae","-o"+str(baseline),"vtsend.asm",cwd=original)
     check_xex(baseline)
     patch_sources(src)

@@ -27,6 +27,7 @@ pico_new_open
     sta pico_left
     sta pico_count
     sta pico_count+1
+    sta pico_idle
     ldy #1
     rts
 pico_open_bad
@@ -73,6 +74,17 @@ pico_close_done
 pico_status
     lda pico_left
     bne pico_status_ready
+    ; Back off only after an empty reply. Do not delay buffered traffic.
+    lda pico_idle
+    beq pico_poll_now
+    lda $14
+    sec
+    sbc pico_last_poll
+    cmp #2
+    bcs pico_poll_now
+    lda #0
+    jmp pico_status_ready
+pico_poll_now
     lda #0
     sta pico_aux
     lda #68
@@ -96,7 +108,14 @@ pico_poll_ok
     sta pico_left
     lda #0
     sta pico_offset
+    sta pico_idle
     lda pico_left
+    bne pico_status_ready
+    lda $14
+    sta pico_last_poll
+    lda #1
+    sta pico_idle
+    lda #0
 pico_status_ready
     sta pico_count
     lda #0
@@ -291,5 +310,8 @@ pico_aux .byte 0
 pico_len .byte 0
 pico_seconds .byte 0
 pico_tick .byte 0
+pico_idle .byte 0
+pico_last_poll .byte 0
+pico_clock_second .byte 255
 pico_reply .ds 8
 pico_rx_reply .ds 68
