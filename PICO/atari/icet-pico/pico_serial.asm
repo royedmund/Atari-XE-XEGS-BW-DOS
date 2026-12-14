@@ -18,6 +18,9 @@ pico_new_open
     bne pico_open_bad
     lda pico_reply+6
     bne pico_open_bad
+    lda pico_reply+7
+    cmp #1
+    bne pico_open_bad
     lda #1
     sta pico_opened
     lda #0
@@ -79,15 +82,15 @@ pico_status
     bcc pico_poll_ok
     jmp pico_abort
 pico_poll_ok
-    lda pico_reply
+    lda pico_rx_reply
     cmp #$54
     bne pico_status_bad
-    lda pico_reply+1
+    lda pico_rx_reply+1
     cmp #1
     bne pico_status_bad
-    lda pico_reply+3
+    lda pico_rx_reply+3
     bne pico_status_bad
-    lda pico_reply+2
+    lda pico_rx_reply+2
     cmp #65
     bcs pico_status_bad
     sta pico_left
@@ -125,7 +128,7 @@ pico_read_ok
     ldx pico_offset
     ldy #0
 pico_copy
-    lda pico_reply+4,x
+    lda pico_rx_reply+4,x
 pico_store
     sta $ffff,y
     inx
@@ -224,9 +227,18 @@ pico_sio
     sta $306
     lda #$40
     sta $303
+    lda pico_len
+    cmp #68
+    beq pico_rx_ptr
     lda #<pico_reply
     sta $304
     lda #>pico_reply
+    jmp pico_ptr_done
+pico_rx_ptr
+    lda #<pico_rx_reply
+    sta $304
+    lda #>pico_rx_reply
+pico_ptr_done
     sta $305
     lda #0
     sta $307
@@ -287,4 +299,5 @@ pico_aux .byte 0
 pico_len .byte 0
 pico_seconds .byte 0
 pico_tick .byte 0
-pico_reply .ds 68
+pico_reply .ds 8
+pico_rx_reply .ds 68
