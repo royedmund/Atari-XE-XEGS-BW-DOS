@@ -133,7 +133,7 @@ menudta
 	.byte +$80, "   Menu | "
 	.byte " Terminal "
 	.byte +$80, " Options   Settings "
-	.byte +$80, "           "
+	.byte +$80, "          "
 	.byte +$80, "                  | Ice-T PICO"
 mnmnuxdt
 	.byte 3,1,10
@@ -180,13 +180,13 @@ tilmesg3
 	.byte "Ice-T PICO V0.2.1 - XEGS / 9600 8N1               "
 tilmesg4
 	.byte 2,12,50
-	.byte "Native Pico SIO terminal / GPLv3                   "
+	.byte "Native Pico SIO terminal / GPLv3                  "
 tilmesg5
 	.byte 3,13,50
 	.byte "No Atari 850, no extended memory required.        "
 tilmesg6
 	.byte 1,14,50
-	.byte "Connect serial host after the menu appears.        "
+	.byte "Connect serial host after the menu appears.       "
 ''')
     write("vtv.asm",s)
     s=read("vt11.asm")
