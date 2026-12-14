@@ -16,6 +16,13 @@
 #define HD_REC 524u
 static bool hd_recovery_fault;
 static unsigned hd_boot_result; /* 0 idle, 1 applied, 2 rolled back */
+static const char *hd_detail="NONE";
+/* Core 0 only, non-reentrant. Avoid exceeding the Pico's main stack during
+ * nested FatFs operations. The working buffers are not persistent state. */
+static FIL hd_journal_file;
+static uint8_t hd_h[HD_HDR],hd_r[HD_REC],hd_cur[256],hd_verify[256];
+static uint16_t hd_seen[HD_LIMIT];
+const char *sio_disk_patch_detail(void){return hd_detail;}
 static uint32_t hd_crc(const uint8_t *p,unsigned n){
     uint32_t c=~0u;while(n--){c^=*p++;for(unsigned i=0;i<8;i++)c=(c>>1)^((c&1)?0xedb88320u:0);}return ~c;
 }
@@ -26,11 +33,11 @@ static bool hd_target(void){
     disk_unit *d=get_unit(4);return d&&d->mounted&&d->writable&&d->file==&hard_image&&d->geom.sector_size==256;
 }
 static bool hd_raw_write(unsigned sec,const uint8_t *p,uint16_t len){
-    disk_unit *d=get_unit(4);uint64_t pos;uint16_t need;uint8_t verify[256];UINT n=0;
+    disk_unit *d=get_unit(4);uint64_t pos;uint16_t need;UINT n=0;
     if(!hd_target()||sec==2||sec==3||!atr_sector(&d->geom,sec,&pos,&need)||need!=len)return false;
     pos+=d->base;
     return f_lseek(d->file,(FSIZE_t)pos)==FR_OK&&f_write(d->file,p,len,&n)==FR_OK&&n==len&&
-           f_sync(d->file)==FR_OK&&read_sector(d,(FSIZE_t)pos,verify,len)&&!memcmp(p,verify,len);
+           f_sync(d->file)==FR_OK&&read_sector(d,(FSIZE_t)pos,hd_verify,len)&&!memcmp(p,hd_verify,len);
 }
 static bool hd_record_ok(const uint8_t *r){
     unsigned sec=r[0]|((unsigned)r[1]<<8),len=r[2]|((unsigned)r[3]<<8);
@@ -45,37 +52,64 @@ static bool hd_record_ok(const uint8_t *r){
  * Torn sector not equal to either recorded version => fail closed.
  */
 static bool hd_patch(const char *path,unsigned mode){
+    hd_detail="TARGET";
     if(!hd_target())return false;
-    FIL j;uint8_t h[HD_HDR],r[HD_REC],cur[256];uint16_t len;
-    if(f_open(&j,path,FA_READ)!=FR_OK)return false;
-    bool ok=false;unsigned count=0;uint16_t seen[HD_LIMIT];bool boot_record=false;
-    if(!hd_read(&j,h,sizeof h)||memcmp(h,"PHDJ051",8)||hd_le32(h+8)!=get_unit(4)->geom.sectors||
-       hd_le32(h+144)!=hd_crc(h,144))goto done;
+    FIL *j=&hd_journal_file;
+    uint8_t *h=hd_h,*r=hd_r,*cur=hd_cur;
+    uint16_t len;
+    hd_detail="OPEN";
+    if(f_open(j,path,FA_READ)!=FR_OK)return false;
+    bool ok=false;unsigned count=0;bool boot_record=false;
+    hd_detail="HEADER_READ";
+    if(!hd_read(j,h,HD_HDR))goto done;
+    hd_detail="MAGIC";
+    if(memcmp(h,"PHDJ051",8))goto done;
+    hd_detail="GEOMETRY";
+    if(hd_le32(h+8)!=get_unit(4)->geom.sectors)goto done;
+    hd_detail="HEADER_CRC";
+    if(hd_le32(h+144)!=hd_crc(h,144))goto done;
     count=hd_le32(h+12);
-    if(!count||count>HD_LIMIT||f_size(&j)!=HD_HDR+(FSIZE_t)count*HD_REC||
-       !sio_disk_read_pc(4,1,cur,&len)||len!=128||h[16+7]!=0x80||h[16+32]!=0x20)goto done;
+    hd_detail="LENGTH";
+    if(!count||count>HD_LIMIT||f_size(j)!=HD_HDR+(FSIZE_t)count*HD_REC)goto done;
+    hd_detail="BOOT_READ";
+    if(!sio_disk_read_pc(4,1,cur,&len)||len!=128)goto done;
+    hd_detail="BOOT_FORMAT";
+    if(h[16+7]!=0x80||h[16+32]!=0x20)goto done;
+    hd_detail="STALE_BOOT";
     if(mode!=2&&memcmp(cur,h+16,128))goto done;
+    hd_detail="DISK_ID";
     if(mode==2&&(memcmp(cur+22,h+16+22,8)||cur[39]!=h[16+39]||memcmp(cur,h+16,9)))goto done;
     for(unsigned i=0;i<count;i++){
-        if(!hd_read(&j,r,sizeof r)||!hd_record_ok(r))goto done;
+        hd_detail="RECORD_READ";
+        if(!hd_read(j,r,HD_REC))goto done;
+        hd_detail="RECORD_INVALID";
+        if(!hd_record_ok(r))goto done;
         unsigned sec=r[0]|((unsigned)r[1]<<8),n=r[2]|((unsigned)r[3]<<8);
-        for(unsigned k=0;k<i;k++)if(seen[k]==sec)goto done;
-        seen[i]=(uint16_t)sec;
+        hd_detail="DUPLICATE";
+        for(unsigned k=0;k<i;k++)if(hd_seen[k]==sec)goto done;
+        hd_seen[i]=(uint16_t)sec;
+        hd_detail="BOOT_RECORD";
         if(sec==1){if(memcmp(r+12,h+16,128))goto done;boot_record=true;}
-        if(!sio_disk_read_pc(4,sec,cur,&len)||len!=n||
-           (memcmp(cur,r+12,n)&&(mode!=2||memcmp(cur,r+268,n))))goto done;
+        hd_detail="SECTOR_READ";
+        if(!sio_disk_read_pc(4,sec,cur,&len)||len!=n)goto done;
+        hd_detail="STALE_SECTOR";
+        if(memcmp(cur,r+12,n)&&(mode!=2||memcmp(cur,r+268,n)))goto done;
     }
+    hd_detail="NO_BOOT_RECORD";
     if(!boot_record)goto done;
     if(mode){
-        if(f_lseek(&j,HD_HDR)!=FR_OK)goto done;
+        hd_detail="SEEK";
+        if(f_lseek(j,HD_HDR)!=FR_OK)goto done;
         for(unsigned i=0;i<count;i++){
-            if(!hd_read(&j,r,sizeof r)||!hd_record_ok(r)||
-               !hd_raw_write(seen[i],r+(mode==1?268:12),(uint16_t)(r[2]|((unsigned)r[3]<<8))))goto done;
+            hd_detail="REPLAY_READ";
+            if(!hd_read(j,r,HD_REC)||!hd_record_ok(r))goto done;
+            hd_detail="REPLAY_WRITE";
+            if(!hd_raw_write(hd_seen[i],r+(mode==1?268:12),(uint16_t)(r[2]|((unsigned)r[3]<<8))))goto done;
         }
     }
-    ok=true;
+    ok=true;hd_detail="OK";
 done:
-    if(f_close(&j)!=FR_OK)ok=false;
+    if(f_close(j)!=FR_OK){ok=false;hd_detail="CLOSE";}
     return ok;
 }
 static int hd_exists(const char *p){
@@ -98,7 +132,7 @@ bool sio_disk_patch_prepare(void){
     FILINFO info;
     return f_stat("0:/TEMP",&info)==FR_OK&&(info.fattrib&AM_DIR)&&hd_exists(HD_TEMP)==0;
 }
-bool sio_disk_patch_validate(const char *p){return sio_disk_patch_available()&&hd_patch(p,0);}
+bool sio_disk_patch_validate(const char *p){hd_detail="UNAVAILABLE";return sio_disk_patch_available()&&hd_patch(p,0);}
 unsigned sio_disk_patch_result(void){return hd_boot_result;}
 bool sio_disk_patch_fault(void){return hd_recovery_fault;}
 static bool hd_boot_recover(void){
@@ -135,4 +169,5 @@ bool sio_disk_patch_prepare(void){return false;}
 unsigned sio_disk_patch_result(void){return 0;}
 bool sio_disk_patch_validate(const char *p){(void)p;return false;}
 bool sio_disk_patch_fault(void){return false;}
+const char *sio_disk_patch_detail(void){return "UNSUPPORTED";}
 #endif

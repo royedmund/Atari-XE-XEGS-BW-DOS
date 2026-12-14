@@ -11,7 +11,8 @@ from hd_patch import encode
 def stage_files(port,drive,parts,files,overwrite=False,progress=None):
     if drive!=4:raise PermissionError("Only D4 experimental staging supported")
     if request(port,"HDCAPS")!=b"HD D4 STAGED":raise PermissionError("D4 experimental firmware unavailable")
-    with volume(port,4) as original:
+    if request(port,"HDLOCKCAP")!=b"HD LOCK HANDOFF":raise PermissionError("Update to V0.5.3 before staging writes")
+    with volume(port,4,handoff=True) as original:
         if original.ss!=256:raise ValueError("Expected PICOHD 256-byte sectors")
         v=original;combined={}
         for p in files:
@@ -19,18 +20,18 @@ def stage_files(port,drive,parts,files,overwrite=False,progress=None):
             for n,(_,new) in w.delta().items():combined[n]=new
             v=Volume(lambda n:combined[n] if n in combined else original.sector(n),original.sectors,original.ss)
         delta={n:(original.sector(n),b) for n,b in combined.items() if original.sector(n)!=b}
-        if not delta:return False
+        if not delta:
+            exchange(port,"HDEND");return False
         data=encode(original.sectors,original.sector(1),delta)
-    with tempfile.TemporaryDirectory() as tmp:
-        p=pathlib.Path(tmp)/"HDWRITE.PND";p.write_bytes(data)
-        # Firmware reads the complete closed staging file and checks every old
-        # sector before accepting it. Allow time for SD validation at END.
-        previous=port.timeout
-        try:
-            port.timeout=max(60,previous or 0)
-            upload(port,p,p.name,"HDPATCH",False,progress)
-        finally:
-            port.timeout=previous
+        with tempfile.TemporaryDirectory() as tmp:
+            p=pathlib.Path(tmp)/"HDWRITE.PND";p.write_bytes(data)
+            # PUT hands the read lock directly to the staging session.
+            previous=port.timeout
+            try:
+                port.timeout=max(60,previous or 0)
+                upload(port,p,p.name,"HDPATCH",False,progress)
+            finally:
+                port.timeout=previous
     if request(port,"HDSTATUS")!=b"HD PENDING":
         raise RuntimeError("Staging not confirmed. Check HDSTATUS before retrying.")
     return True

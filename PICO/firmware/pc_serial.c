@@ -30,6 +30,8 @@ static uint32_t size, offset, want_crc, crc;
 static uint64_t deadline;
 static unsigned hd_unit;
 static bool hd_patch_upload,hd_hold;
+static FIL stage_check;
+static uint8_t stage_check_bytes[512];
 bool pc_serial_active(void){return active||hd_unit||hd_hold||sio_disk_patch_fault();}
 static void say(const char *s){uart_puts(PC,s);}
 static void touch(void){deadline=time_us_64()+10000000u;}
@@ -54,15 +56,15 @@ static bool number(const char *s,unsigned radix,uint32_t *v){
 }
 /* CRC of the actual closed SD staging file, not just incoming UART bytes. */
 static bool verify_stage(void){
-    FIL check;uint8_t data[512];UINT n=0;uint32_t total=0,hash=UINT32_MAX;
-    if(f_open(&check,temp,FA_READ)!=FR_OK)return false;
-    bool ok=f_size(&check)==size;
+    FIL *check=&stage_check;uint8_t *data=stage_check_bytes;UINT n=0;uint32_t total=0,hash=UINT32_MAX;
+    if(f_open(check,temp,FA_READ)!=FR_OK)return false;
+    bool ok=f_size(check)==size;
     while(ok&&total<size){
-        UINT want=(size-total>sizeof data)?sizeof data:(UINT)(size-total);
-        if(f_read(&check,data,want,&n)!=FR_OK||n!=want){ok=false;break;}
+        UINT want=(size-total>sizeof stage_check_bytes)?sizeof stage_check_bytes:(UINT)(size-total);
+        if(f_read(check,data,want,&n)!=FR_OK||n!=want){ok=false;break;}
         hash=crc_add(hash,data,n);total+=n;
     }
-    if(f_close(&check)!=FR_OK){failed=true;ok=false;}
+    if(f_close(check)!=FR_OK){failed=true;ok=false;}
     return ok&&total==size&&~hash==want_crc;
 }
 static bool close_stage(void){
@@ -87,6 +89,7 @@ static void command(bool allowed){
     if(!strcmp(op,"HDCAPS")&&!a){
         say(sio_disk_patch_fault()?"HD RECOVERY\n":hd_hold?"HD REBOOT\n":sio_disk_patch_available()?"HD D4 STAGED\n":"HD READONLY\n");return;
     }
+    if(!strcmp(op,"HDLOCKCAP")&&!a){say("HD LOCK HANDOFF\n");return;}
     if(!strcmp(op,"HDSTATUS")&&!a){
         unsigned result=sio_disk_patch_result();
         say(sio_disk_patch_fault()?"HD RECOVERY\n":hd_hold?"HD PENDING\n":result==1?"HD APPLIED\n":result==2?"HD ROLLEDBACK\n":"HD IDLE\n");
@@ -106,7 +109,8 @@ static void command(bool allowed){
         hd_unit=unit;touch();
         snprintf(out,sizeof out,"GEOM %lu %u\n",(unsigned long)sectors,(unsigned)ss);say(out);return;
     }
-    if(hd_unit){
+    bool patch_handoff=hd_unit==4&&!strcmp(op,"PUT")&&a&&!strcmp(a,"HDPATCH");
+    if(hd_unit&&!patch_handoff){
         if(!strcmp(op,"HDEND")&&!a){hd_unit=0;say("OK\n");return;}
         if(!strcmp(op,"HDREAD")){
             uint32_t sector;uint16_t n;uint8_t data[256];char out[540];
@@ -200,6 +204,7 @@ static void command(bool allowed){
         if(f_stat(backup,&info)!=FR_NO_FILE){say("ERR RECOVERY\n");return;}
         if(f_open(&file,temp,FA_WRITE|FA_CREATE_NEW)!=FR_OK){say("ERR STAGE\n");return;}
         if(updating)fw_invalidate_package();
+        if(patch_handoff)hd_unit=0; /* active below retains exclusive ownership */
         size=len;offset=0;want_crc=hash;crc=UINT32_MAX;active=true;touch();
         say("OK\n");return;
     }
@@ -226,9 +231,14 @@ static void command(bool allowed){
         bool synced=f_sync(&file)==FR_OK;
         bool closed=close_stage();
         if(!synced||!closed){failed=true;say("ERR SD\n");return;}
-        if(hd_patch_upload&&(!verify_stage()||!sio_disk_patch_validate(temp))){
-            if(f_unlink(temp)!=FR_OK)failed=true;
-            say("ERR PATCH\n");return;
+        if(hd_patch_upload){
+            const char *reason=NULL;
+            if(!verify_stage())reason="STAGE_CRC";
+            else if(!sio_disk_patch_validate(temp))reason=sio_disk_patch_detail();
+            if(reason){
+                if(f_unlink(temp)!=FR_OK)failed=true;
+                char msg[64];snprintf(msg,sizeof msg,"ERR PATCH %s\n",reason);say(msg);return;
+            }
         }
         /* Keep the old file until the verified stage is closed. FatFs
          * rename is not power-loss atomic; preserve recovery files on error. */

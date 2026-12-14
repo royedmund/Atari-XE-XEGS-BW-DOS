@@ -6,7 +6,7 @@ from pc_upload import exchange
 from bwdos_read import Volume
 
 @contextmanager
-def volume(port,drive):
+def volume(port,drive,*,handoff=False):
     if drive not in (1,2,3,4,8):raise ValueError("Unsupported drive")
     opened=False
     try:
@@ -20,7 +20,8 @@ def volume(port,drive):
             if zlib.crc32(b)!=int(r[2],16):raise RuntimeError("Sector CRC mismatch")
             return b
         yield Volume(read,int(m[1]),int(m[2]))
-        exchange(port,"HDEND");opened=False
+        if not handoff:exchange(port,"HDEND")
+        opened=False
     finally:
         if opened:
             try:exchange(port,"ABORT")

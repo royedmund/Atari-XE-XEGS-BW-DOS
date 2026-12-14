@@ -10,7 +10,7 @@ from pc_hd_write import stage_files,verify_files
 from pc_backup import backup
 
 def main():
-    root=tk.Tk();root.title("PicoSIO File Manager 0.4.1 — staged D4");root.geometry("900x520")
+    root=tk.Tk();root.title("PicoSIO File Manager 0.4.2 — staged D4");root.geometry("900x520")
     port=tk.StringVar(value="COM12");folder=tk.StringVar(value=str(pathlib.Path.cwd()/"TRANSFER"))
     status=tk.StringVar(value="Keep Atari idle during PC transfers.");progress=tk.DoubleVar()
     events=queue.Queue();busy=False;drag=None
@@ -88,7 +88,7 @@ def main():
             try:
                 with serial.Serial(com,115200,timeout=5,write_timeout=5,xonxoff=False,rtscts=False,dsrdtr=False) as s:
                     exchange(s,"PING",b"PICO-PC 2");fw=exchange(s,"INFO",None).decode()
-                    cap=exchange(s,"HDCAPS",None)==b"HD D4 STAGED"
+                    cap=(exchange(s,"HDCAPS",None)==b"HD D4 STAGED" and exchange(s,"HDLOCKCAP",None)==b"HD LOCK HANDOFF")
                     hd_status=exchange(s,"HDSTATUS",None).decode("ascii","replace")
                     if hd_status in ("HD PENDING","HD RECOVERY"):
                         raise RuntimeError(hd_status+" — cold restart or recovery required")
