@@ -80,7 +80,7 @@ Windows restrictions are separate from normal Atari DOS writes. D4 transactions 
 - Optional raw SIO terminal transport: firmware selections 4800/9600/19200, 4096-entry interrupt receive ring, sticky receive error reporting.
 - Exclusive UART ownership; raw data bypasses PC deployment parser. SELECT exit and ten-second lease timeout enter quarantine; sustained throughput and physical exit testing remain outstanding.
 - Disconnect remote transmitter before boot/deployment; connect after terminal READY. After exit, disconnect remote host and cold restart before restoring PC transfer. The shared UART cannot serve terminal and PC transfers simultaneously.
-- Planned Ice-T PICO 80-column terminal for stock 64 KB XEGS, targeting VT52, VT102 and ANSI-BBS; not yet implemented in PCTERM.
+- Ice-T PICO V0.2: initial 48K native SIO port source and reproducible build, retaining original 80-column VT100 engine. Compilation and physical commissioning pending; VT52/VT102/ANSI-BBS expansion remains planned. [Port and build instructions](PICO/atari/icet-pico/README.md).
 
 [Terminal design, build and hardware record](PICO/docs/rs232-terminal.md)
 
@@ -105,7 +105,8 @@ Windows restrictions are separate from normal Atari DOS writes. D4 transactions 
 | PCTERM plain-text PuTTY serial terminal | Hardware demonstrated |
 | AXIOM extended performance, recording, loop and MIDI save/load | Source implemented; physical commissioning incomplete |
 | Protected native Windows writes to D2/D3 | Planned |
-| Ice-T PICO 80-column VT52/VT102/ANSI-BBS | Planned |
+| Ice-T PICO 80-column VT100 base | V0.2 source/build candidate; hardware validation pending |
+| Ice-T VT52/VT102/ANSI-BBS expansion | Planned |
 | RASTER Music Tracker MIDI adaptation, native sequencer, composition and overdubbing | Planned |
 
 ## Build the integrated candidate
