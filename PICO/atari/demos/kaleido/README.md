@@ -14,3 +14,7 @@ Build and test from repo root:
 Expected size 1379 bytes. Local instruction-level test passed 300 animation frames, reflection symmetry, colour limits, margins, pause/resume, reseed and display restoration. Real ANTIC/GTIA timing and DOS return are not emulated by the test; Altirra and physical XEGS validation remain pending.
 
 Upload with existing Windows File Manager or pc_upload.py, import into D2 and launch from BW-DOS. Keep existing Ice-T work and Pico firmware unchanged.
+
+## Physical demonstration
+
+14 December 2026: operator successfully displayed the colourful symmetrical kaleidoscope on the real Atari XEGS. Visual rendering confirmed; physical key/exit behaviour not separately recorded.

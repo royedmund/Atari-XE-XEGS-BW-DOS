@@ -75,12 +75,14 @@ Windows restrictions are separate from normal Atari DOS writes. D4 transactions 
 
 ### RS-232 telecommunications
 
+- [Windows serial-to-Telnet gateway](PICO/tools/telnet/README.md): VT100/80×24, adjustable pacing, live ASCII Star Wars demonstrated at 9600 baud with 960 chars/s configured. 19200 profile experimental; transport fault investigation pending.
+
 - PCTERM.XEX V0.1: native 40-column plain-text serial terminal, keyboard transmission, CR/LF conversion and Backspace mapping.
 - Real Atari/Pico/MAX3232 communication with PuTTY on Windows demonstrated at 9600 baud, 8N1.
 - Optional raw SIO terminal transport: firmware selections 4800/9600/19200, 4096-entry interrupt receive ring, sticky receive error reporting.
 - Exclusive UART ownership; raw data bypasses PC deployment parser. SELECT exit and ten-second lease timeout enter quarantine; sustained throughput and physical exit testing remain outstanding.
 - Disconnect remote transmitter before boot/deployment; connect after terminal READY. After exit, disconnect remote host and cold restart before restoring PC transfer. The shared UART cannot serve terminal and PC transfers simultaneously.
-- Ice-T PICO V0.4: lean native 80-column VT100/basic ANSI terminal, 9600 8N1 hardware demonstrated (including ASCII Star Wars via Telnet), optional 19200 8N1 candidate, XEGS-specific memory layout and serial OPEN diagnostics. VT102/VT52 extensions excluded. [Port and build instructions](PICO/atari/icet-pico/README.md).
+- Ice-T PICO V0.4: lean native 80-column VT100/basic ANSI terminal, 9600 8N1 hardware demonstrated (including ASCII Star Wars via Telnet), optional 19200 8N1 initial communication demonstrated, transport abort under animation load, XEGS-specific memory layout and serial OPEN diagnostics. VT102/VT52 extensions excluded. [Port and build instructions](PICO/atari/icet-pico/README.md).
 
 [Terminal design, build and hardware record](PICO/docs/rs232-terminal.md)
 
