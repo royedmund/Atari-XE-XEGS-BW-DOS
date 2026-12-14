@@ -109,7 +109,7 @@ Windows restrictions are separate from normal Atari DOS writes. D4 transactions 
 | PCTERM plain-text PuTTY serial terminal | Hardware demonstrated |
 | AXIOM extended performance, recording, loop and MIDI save/load | Source implemented; physical commissioning incomplete |
 | Protected native Windows writes to D2/D3 | Planned |
-| Ice-T PICO 80-column VT100/basic ANSI | Earlier hardware demonstrated; simplified V0.4 candidate pending validation |
+| Ice-T PICO 80-column VT100/basic ANSI | V0.4 ICET100.XEX initial hardware operation confirmed at 9600 baud |
 | Ice-T VT102/VT52 extensions | Not required; excluded from active build |
 | RASTER Music Tracker MIDI adaptation, native sequencer, composition and overdubbing | Planned |
 
