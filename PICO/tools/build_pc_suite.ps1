@@ -18,6 +18,7 @@ Run python @("PICO/atari/bwtools/pcserial/build_pcstat.py","$BuildDir/ATARI/PCST
 Run python @("PICO/atari/bwtools/reboot/build_reboot.py","$BuildDir/ATARI/REBOOT.XEX")
 Run python @("PICO/atari/bwtools/pcserial/build_pcsync.py","$BuildDir/ATARI/PCSYNC.XEX")
 Run python @("PICO/tests/test_pc_sync.py")
+Run python @("PICO/tests/test_pc_recovery.py")
 Copy-Item "PICOUPD/utility-v0.2/PICOUPD.XEX" "$BuildDir/ATARI/"
 Run cmake @("-S","PICO/firmware","-B",$BuildDir,"-G","Ninja","-DPICO_BOARD=pico2","-DPICO_FATFS_PATH=$FatFsPath","-DATARI_BUILD_UPDATER=ON","-DATARI_UPDATE_FLASH=ON","-DATARI_UPDATE_TBYB=ON","-DATARI_DISK_WRITE=ON","-DATARI_SD_PLAYER=ON","-DATARI_TRACKER=ON","-DATARI_FOUR_DRIVES=ON","-DATARI_PICOHD=ON","-DATARI_MIDIMON=ON","-DATARI_FILE_TRANSFER=ON","-DATARI_PC_SERIAL=ON","-DATARI_HD_EXPERIMENTAL_WRITE=$([int]$ExperimentalHDWrite.IsPresent)","-DATARI_FW_MAJOR=0","-DATARI_FW_MINOR=$Minor","-DATARI_FW_PATCH=$Patch")
 Run cmake @("--build",$BuildDir,"--target","atari_sio_updater")

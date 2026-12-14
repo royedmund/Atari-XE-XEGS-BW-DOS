@@ -19,6 +19,7 @@ jobs:
           python3 PICO/tests/test_hd_stage.py
           python3 PICO/tests/test_hd_validator.py
           python3 PICO/tests/test_pc_sync.py
+          python3 PICO/tests/test_pc_recovery.py
           cc -std=c11 -Wall -Wextra -Werror -I PICO/firmware PICO/tests/test_pc_sync_state.c -o /tmp/test_pc_sync_state && /tmp/test_pc_sync_state
           python3 PICO/atari/bwtools/transfer/test_transfer.py
           python3 PICO/atari/bwtools/transfer/build_transfer.py build-pc-054/ATARI
@@ -63,6 +64,7 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install pyserial pyinstaller
       - run: python PICO/tests/test_pc_upload.py
+      - run: python PICO/tests/test_pc_recovery.py
       - run: python -m py_compile PICO/tools/pc_manager.py PICO/tools/pc_upload.py PICO/tools/pc_fileman.py PICO/tools/pc_download.py PICO/tools/pc_hd.py PICO/tools/bwdos_read.py PICO/tools/bwdos_write.py PICO/tools/bwdos_check.py PICO/tools/pc_backup.py PICO/tools/hd_patch.py PICO/tools/pc_hd_write.py PICO/tools/pc_sync.py
       - run: python -m PyInstaller --noconfirm --onefile --windowed --name PicoSIOManager PICO/tools/pc_manager.py
       - run: python -m PyInstaller --noconfirm --onefile --windowed --name PicoSIOFileManager PICO/tools/pc_fileman.py

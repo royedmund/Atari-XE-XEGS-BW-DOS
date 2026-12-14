@@ -28,3 +28,16 @@ Atari XEGS / Pico 2 and Windows 11, COM12. Operator evidence confirms:
 - GitHub [CI run 49229114766](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/runs/49229114766) passed for commit 341679a, including host tests, Atari client generation, firmware and Windows builds.
 
 Subsequent changed-file test: Windows File Manager V0.4.4 displayed Installation completed successfully, confirming one selected file was processed, journal installation succeeded and the Atari cold-start request was acknowledged. The operator separately confirmed that the Atari rebooted. This establishes a successful automatic installation and cold boot on real hardware. Byte-for-byte verification of this newly installed file after reboot is still outstanding. SELECT cancellation, failure recovery, physical interruption tests, and expansion to D2/D3 remain outstanding. Existing manual joint cold-power-cycle fallback remains in effect without a successful PCSYNC handshake. The earlier photographs remain excluded at the operator's request. The later Windows installation-success screenshot (image(20261214-071102).webp) is explicitly approved for the milestone gallery.
+
+
+## Controlled pre-install interruption test (host-only)
+
+Operator reported SYNC OFF and HD APPLIED after the cancellation checkpoint. No pending transaction or fault was reported. Normal DOS directory access and SELECT return are not independently evidenced by these two status lines.
+
+Use a verified backup and disposable D4. Close File Manager and other serial clients. Launch D2:PCSYNC.XEX, leave READY displayed, do not access Atari disks. Run from repository root:
+
+    python PICO/tools/pc_recovery_test.py COM12 --confirm-backup
+
+The utility requires firmware exactly 0.5.4, fresh PCSYNC READY, D4 staged-write capability and safe HDSTATUS. It plans a valid creation of RCVTEST.BIN in RAM (rejects existing names), transfers only 128 bytes of the pending patch, and deliberately never sends END or HDINSTALL. First allow the firmware inactivity timeout to discard staging, then repeat using explicit ABORT. A third partial attempt checks that the prior ABORT cleaned up its temporary file. Each trial verifies original bytes of all candidate changed sectors, absence of the probe and the allocation graph. It does not hash every sector of the partition, verify physical SD power-loss durability or exercise armed journal rollback. An error stops the test; inspect status before recovery.
+
+After success press SELECT on Atari, check SYNC OFF and unchanged safe HDSTATUS, and confirm DIR on D1–D4. Then perform an ordinary new-file upload on the backed-up D4 and verify it after reboot. Do not intentionally cut power during journal application. Physical rollback testing remains a separate controlled milestone.
