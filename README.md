@@ -6,6 +6,14 @@
 
 > Main now contains the experimental integration. Hardware-tested features and source-only candidates are distinguished below. Experimental write and terminal capabilities remain opt-in build options; this is not a production-certified release.
 
+## Hardware and circuit diagram
+
+![Atari XEGS Pico 2 SIO, MAX3232, microSD and USB-MIDI wiring](PICO/docs/images/pico-sio-rs232-wiring.svg)
+
+*Raspberry Pi Pico 2 multifunction Atari SIO interface: UART0 (GP0/GP1, COMMAND GP2) connects to the Atari through the documented 74HCT244N output circuit and protected inputs; UART1 (GP4/GP5) connects to the MAX3232 RS-232 interface. SPI0 serves the microSD and native USB host serves MIDI. Separate power supplies share signal ground.*
+
+[Detailed hardware wiring guide, physical pin numbers and electrical precautions](PICO/docs/hardware-wiring.md) · [RS-232 hardware](PICO/docs/pc-serial.md)
+
 ## New features
 
 ### Storage and BW-DOS integration
