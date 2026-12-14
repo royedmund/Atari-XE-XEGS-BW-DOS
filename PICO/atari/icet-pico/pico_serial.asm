@@ -7,20 +7,49 @@ pico_open
     ldy #1
     rts
 pico_new_open
+    ; Discover state before requesting ownership. Never adopt or close an
+    ; existing raw session which belongs to another client.
     lda #1
-    sta pico_attempted
-    lda pico_rate
+    sta pico_open_error
+    lda #0
     sta pico_aux
     lda #$69
     jsr pico_short
     bcs pico_open_bad
+    lda pico_reply+5
+    beq pico_discovered
+    cmp #1
+    bne pico_not_raw
+    lda #2
+    bne pico_state_error
+pico_not_raw
+    cmp #2
+    bne pico_unknown_state
+    lda #3
+    bne pico_state_error
+pico_unknown_state
+    lda #5
+pico_state_error
+    sta pico_open_error
+    jmp pico_open_bad
+pico_discovered
+    lda #4
+    sta pico_open_error
+    lda #1
+    sta pico_attempted
+    sta pico_aux
+    lda #$69
+    jsr pico_short
+    bcs pico_open_bad
+    lda #5
+    sta pico_open_error
     lda pico_reply+5
     cmp #1
     bne pico_open_bad
     lda pico_reply+6
     bne pico_open_bad
     lda pico_reply+7
-    cmp pico_rate
+    cmp #1
     bne pico_open_bad
     lda #1
     sta pico_opened
@@ -29,6 +58,7 @@ pico_new_open
     sta pico_count
     sta pico_count+1
     sta pico_idle
+    sta pico_open_error
     ldy #1
     rts
 pico_open_bad
@@ -45,6 +75,18 @@ pico_close
     sta pico_count
     sta pico_count+1
     sta pico_left
+    ; A rejected OPEN may never have acquired raw ownership. If the
+    ; read-only discovery shows deployment or quarantine, no CLOSE needed.
+    lda #0
+    sta pico_aux
+    lda #$69
+    jsr pico_short
+    bcs pico_close_try
+    lda pico_reply+5
+    beq pico_close_done
+    cmp #2
+    beq pico_close_done
+pico_close_try
     lda #3
     sta pico_aux
     lda #$69
@@ -299,7 +341,7 @@ pico_key_disabled
     sta dobell
     rts
 
-pico_rate .byte 1
+pico_open_error .byte 0
 pico_opened .byte 0
 pico_attempted .byte 0
 pico_count .word 0
