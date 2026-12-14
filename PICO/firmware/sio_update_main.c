@@ -399,6 +399,20 @@ int main(void)
             pc_sync_service();
             continue;
         }
+#ifdef ATARI_PC_TERMINAL
+        if(frame[0]==MIDI_DEVICE&&frame[1]>=0x69&&frame[1]<=0x6b&&frame[3]==0x54){
+            bool allowed=!fw_busy()&&!sio_xfer_active()&&usb_status()!=USB_PLAYING;
+#ifdef ATARI_MIDIMON
+            allowed=allowed&&!piano_busy();
+#endif
+            uint8_t reply[68];unsigned length=0;
+            sleep_us(1000);
+            if(!gpio_get(CMD_PIN))continue;
+            if(!pc_terminal_reply(frame[1],frame[2],allowed,reply,&length)){send_byte(0x4e);continue;}
+            send_byte(0x41);sleep_us(1000);send_byte(0x43);sleep_us(1000);
+            send_bytes(reply,length);send_byte(checksum(reply,length));continue;
+        }
+#endif
         if(pc_serial_active()) continue;
 #endif
 #ifdef ATARI_SD_DISK

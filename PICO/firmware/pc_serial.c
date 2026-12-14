@@ -9,6 +9,10 @@
 #include "hardware/structs/uart.h"
 #include "hardware/irq.h"
 #include "pc_sync_state.h"
+#ifdef ATARI_PC_TERMINAL
+#include "pc_terminal_state.h"
+#include "hardware/sync.h"
+#endif
 #include "ff.h"
 #include "pc_serial.h"
 #include "xfer_name.h"
@@ -40,7 +44,13 @@ static bool rollback_requested;
 #endif
 /* UART1 RX must survive the short Atari PCSYNC SIO poll/reply windows.
  * ISR only buffers bytes; parser, protocol and all FatFs remain on core 0. */
+#ifdef ATARI_PC_TERMINAL
+static term_session terminal;
+static uint8_t term_errors; /* bit 0 RX overflow, bit 1 UART error */
+#define PC_RX_COUNT 4096u
+#else
 #define PC_RX_COUNT 1024u
+#endif
 static volatile uint16_t pc_rx[PC_RX_COUNT];
 static volatile unsigned pc_rx_head,pc_rx_tail;
 static volatile bool pc_rx_overflow;
@@ -54,9 +64,70 @@ static void pc_rx_irq(void){
         pc_rx_head=next;
     }
 }
-bool pc_serial_active(void){return active||hd_unit||hd_hold||sio_disk_patch_fault()||pcs_locked(&sync_session);}
+bool pc_serial_active(void){
+#ifdef ATARI_PC_TERMINAL
+    if(terminal.state==TERM_RAW)return true;
+#endif
+    return active||hd_unit||hd_hold||sio_disk_patch_fault()||pcs_locked(&sync_session);
+}
+#ifdef ATARI_PC_TERMINAL
+static void term_reset_rx(void){
+    uint32_t irq=save_and_disable_interrupts();
+    while(uart_is_readable(PC))(void)uart_get_hw(PC)->dr;
+    uart_get_hw(PC)->rsr=0;
+    pc_rx_tail=pc_rx_head;pc_rx_overflow=false;
+    restore_interrupts(irq);
+}
+static void term_status(uint8_t *reply){
+    memcpy(reply,"TRM!",4);reply[4]=1;reply[5]=(uint8_t)terminal.state;
+    reply[6]=term_errors;reply[7]=(uint8_t)terminal.rate;
+}
+/* Control $69: discover=0, open 9600=1, 19200=2, close=3, 4800=4.
+ * TX $6A: one raw byte in AUX1. RX $6B: bounded packet, 64 data bytes.
+ * No storage calls, no interpreting terminal bytes as PC commands. */
+bool pc_terminal_reply(unsigned cmd,unsigned op,bool allowed,uint8_t *reply,unsigned *length){
+    uint64_t now=time_us_64();
+    term_expire(&terminal,now);
+    *length=8;
+    if(cmd==0x69){
+        if(op==0){term_status(reply);return true;}
+        if(op==3){
+            if(!term_close(&terminal))return false;
+            uart_tx_wait_blocking(PC);term_reset_rx();term_status(reply);return true;
+        }
+        bool idle=allowed&&!active&&!hd_unit&&!hd_hold&&!failed&&
+            !sio_disk_patch_fault()&&!pcs_locked(&sync_session)&&
+            !used&&!discard&&!pc_rx_overflow&&pc_rx_head==pc_rx_tail;
+        if(!term_open(&terminal,idle,op,now))return false;
+        uart_tx_wait_blocking(PC);
+        uart_set_baudrate(PC,op==1?9600:op==2?19200:4800);
+        term_reset_rx();term_errors=0;term_status(reply);return true;
+    }
+    if((cmd!=0x6a&&cmd!=0x6b)||(cmd==0x6b&&op))return false;
+    if(!allowed||!term_touch(&terminal,now))return false;
+    if(cmd==0x6a){
+        uart_putc_raw(PC,(char)(uint8_t)op);
+        term_status(reply);return true;
+    }
+    memset(reply,0,68);reply[0]='T';reply[1]=1;*length=68;
+    uint32_t irq=save_and_disable_interrupts();
+    if(pc_rx_overflow){term_errors|=1;pc_rx_overflow=false;}
+    restore_interrupts(irq);
+    unsigned n=0;
+    while(n<64&&pc_rx_tail!=pc_rx_head){
+        uint16_t v=pc_rx[pc_rx_tail];pc_rx_tail=(pc_rx_tail+1u)&(PC_RX_COUNT-1u);
+        if(v&0xf00u){term_errors|=2;continue;}
+        reply[4+n++]=(uint8_t)v;
+    }
+    reply[2]=(uint8_t)n;reply[3]=term_errors;
+    return true;
+}
+#endif
 bool pc_sync_reply(unsigned op,bool allowed,uint8_t reply[8]){
     if(op>3)return false;
+#ifdef ATARI_PC_TERMINAL
+    if(!term_parser_allowed(&terminal))return false;
+#endif
     bool idle=allowed&&!active&&!hd_unit&&!hd_hold&&!failed&&!sio_disk_patch_fault();
     if(op==1){
         if(!pcs_arm(&sync_session,idle&&sio_disk_patch_available(),time_us_64()))return false;
@@ -347,6 +418,13 @@ void pc_serial_init(void){
     uart_set_irq_enables(PC,true,false);
 }
 void pc_serial_poll(bool allowed){
+#ifdef ATARI_PC_TERMINAL
+    term_expire(&terminal,time_us_64());
+    if(!term_parser_allowed(&terminal)){
+        if(terminal.state==TERM_QUARANTINE)term_reset_rx();
+        return;
+    }
+#endif
     if((active||hd_unit)&&time_us_64()>=deadline){hd_unit=0;cancel();used=0;discard=false;}
     /* Bounded receive polling. The PC waits for a response to each line.
      * FatFs calls may still block: use only with the Atari idle. */
