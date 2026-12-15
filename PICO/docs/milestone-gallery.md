@@ -1,6 +1,6 @@
 # Atari 8-bit SIO Pico Drive/HD and MIDI system — milestone gallery
 
-12–13 December 2026. Operator-supplied photographs of the physical Atari XEGS and Sony Trinitron test bench, not emulator screenshots or generated mockups. These are reduced-resolution WebP previews of the original photographs; the original full-resolution files are preserved in the separately prepared milestone-photo archive.
+12–15 December 2026. Operator-supplied photographs of the physical Atari XEGS and Sony Trinitron test bench, not emulator screenshots or generated mockups. These are reduced-resolution WebP previews of the original photographs; the original full-resolution files are preserved in the separately prepared milestone-photo archive.
 
 ## BW-DOS boot on the Atari
 
@@ -19,6 +19,10 @@ CHORDS.MID playing on the Atari display, 3 of 4 seconds, with the 16-channel mon
 ![MIDIMON receiving MIDI input](images/milestones/midimon-rx.webp)
 
 MIDIMON RX TEST 0.2 shows flags 09, two retained note-on events with zero velocity (note releases), and zero dropped or malformed packets. This is native input evidence, not a recording or loop test. Original: PXL_20261213_052442534.webp.
+
+## Jukebox V0.5 — colour visualiser
+
+15 December 2026: ZIGGY.MID playing as track 04, state PLAYING 00, 43 library entries, multicoloured MIDI velocity meters and the four-colour reference strip on the physical Atari XEGS. Native ROM text, blue display and selected-track highlighting remain intact. Original: PXL_20261215_045940698.webp. This is V0.5 visual evidence; V0.6 delay and V0.5.9 firmware tests are separate. See [commissioning notes](midi-jukebox.md).
 
 ## Full-resolution archive index
 

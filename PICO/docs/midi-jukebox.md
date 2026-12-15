@@ -120,10 +120,14 @@ V0.2 confirmed on real XEGS on 15 December 2026: ROM font and blue
 screen, 43 entries, CANYON.MID playing with meters, BOHEMFX.MID
 showing error 03. Exact cause of that file's rejection remains unknown
 without the file. V0.3 coloured overlay is an instruction-tested candidate;
-physical colour, alignment, timing and display restoration remain pending.
+physical colour was subsequently confirmed in V0.5; timing and display restoration remain separate checks.
 
 V0.4 keeps the V0.3 display and adds labelled errors and optional bounded skipping. Physical commissioning pending. It is protocol-compatible with V0.5.7; SysEx playback requires V0.5.8.
 
 V0.5 colour diagnostic candidate (15 December 2026): operator reports V0.5.8 playback and other features excellent, but bars remain white. Root cause not yet verified on physical hardware. Reassert PCOLR0–3 and COLPM0–3 plus GPRIOR/PRIOR after each status poll, reset attract timer and colour masks while active, and restore prior colours/priority on exit. Four permanent colour samples below the channel labels use the same player DMA as the meters, without MIDI activity. Confirm V0.5 title and verify installed XEX byte-for-byte; report sample and moving-bar colours separately. This is not a GTIA raster emulator test; the instruction tests cover memory/register writes and samples, not actual composite output. No firmware changes.
 
 V0.6 adds a nonblocking error delay using the OS RTCLOK VBI counter (250 PAL or 300 NTSC ticks), including counter wrap; the V0.5 palette diagnostic remains unchanged. Automated instruction tests mock the VBI clock and SIO, so wall-clock timing and colours still require target testing.
+
+### Real-hardware colour milestone — 15 December 2026
+
+Operator-supplied photograph PXL_20261215_045940698.webp shows PICO MIDI JUKEBOX V0.5 on the physical Atari XEGS, ZIGGY.MID selected as track 04, STATE: PLAYING 00, library count 43, multicoloured moving velocity bars and the four-colour reference strip, clear ROM text and a blue display. The V0.5 GTIA palette correction is confirmed visually; the exact reason for the earlier white-only bars is not proven. This photograph is evidence for V0.5, not a V0.6 five-second delay test or a V0.5.9 firmware hardware test. See [milestone gallery](milestone-gallery.md#jukebox-v05--colour-visualiser).

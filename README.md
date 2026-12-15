@@ -43,7 +43,7 @@
 
 [MIDIMON](PICO/docs/midimon-bw.md) · [PIANO](PICO/docs/piano-bw.md) · [AXIOM](PICO/docs/axiom-bw.md) · [AXREC](PICO/docs/axiom-record.md) · [AXIOM Studio](PICO/docs/axiom-studio.md)
 
-- **JUKEBOX.XEX V0.6 candidate:** ANTIC 2 native 40-column ROM font, blue background and border, GTIA player/missile four-colour 16-channel MIDI velocity visualiser, scrolling highlighted file list, Play/Stop/Next/Previous, shuffled playback and playlist repeat. Uses the existing FAT `/MIDI` library (up to 64 entries, 64 KiB per file); no firmware update required. V0.1/V0.2 confirmed on physical Atari; V0.4 playback reported excellent but meters white; V0.5 reasserts GTIA palette and adds idle colour samples for real-hardware diagnosis; V0.6 defaults to five-second delayed skipping of incompatible files. [V0.5.9 shared SysEx compatibility](PICO/docs/smf-059.md) extends V0.5.8 to AXIOM Studio; retains the 64 KiB limit; see the read-only MIDI checker. [Controls, build and commissioning](PICO/docs/midi-jukebox.md) · [Latest build workflow](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/midi-jukebox.yml).
+- **JUKEBOX.XEX V0.6 candidate:** ANTIC 2 native 40-column ROM font, blue background and border, GTIA player/missile four-colour 16-channel MIDI velocity visualiser, scrolling highlighted file list, Play/Stop/Next/Previous, shuffled playback and playlist repeat. Uses the existing FAT `/MIDI` library (up to 64 entries, 64 KiB per file); no firmware update required. V0.1/V0.2 confirmed on physical Atari; V0.4 playback reported excellent but meters white; V0.5 GTIA colour correction confirmed on the physical Atari XEGS on 15 December 2026; V0.6 retains it and defaults to five-second delayed skipping of incompatible files (hardware timing test pending). [V0.5.9 shared SysEx compatibility](PICO/docs/smf-059.md) extends V0.5.8 to AXIOM Studio; retains the 64 KiB limit; see the read-only MIDI checker. [Controls, build and commissioning](PICO/docs/midi-jukebox.md) · [Latest build workflow](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/midi-jukebox.yml).
 
 ### Windows development and file management
 
@@ -117,7 +117,7 @@ Windows restrictions are separate from normal Atari DOS writes. D2–D4 transact
 | Capability | Status |
 | --- | --- |
 | PICOHD boot and direct MIDI playback | Hardware demonstrated |
-| MIDI Jukebox V0.1 / V0.2 | V0.1 reported working on real hardware; V0.2 native font and blue screen awaiting physical validation |
+| MIDI Jukebox V0.5 | Real XEGS: ZIGGY.MID playing, multicoloured velocity bars and four-colour reference strip, clear ROM font, blue display and selected-track highlighting. |
 | Basic MIDI reception and live piano | Hardware demonstrated |
 | Windows serial exchange and D4 PCSYNC installation/cold boot | Hardware demonstrated, experimental |
 | Staging timeout/ABORT and controlled armed-journal rollback | Hardware demonstrated |
