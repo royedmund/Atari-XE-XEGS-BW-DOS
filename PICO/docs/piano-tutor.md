@@ -24,6 +24,14 @@ Transfer PIANOTUT.XEX into D2:>TOOLS using PCSYNC and File Manager. Copy PTDEMO.
 
 Instruction-level tests use mocked SIO and VBI; actual USB, display raster, DOS loading, finger visibility on CRT and SD saving require physical commissioning. No firmware or previous application modifications.
 
+## Roland GAIA SH-01 setup — selected controller
+
+The operator selected the GAIA SH-01 (37 velocity-sensitive keys) for the tutor. Standard 5-pin DIN MIDI is the initial commissioning path, using the existing Pico USB-MIDI interface; do not assume the GAIA USB computer port is supported by the native host. Use GAIA MIDI OUT -> adapter MIDI IN; adapter MIDI OUT -> SC-55 MIDI IN for the first tests. Keep the GAIA audio muted if listening to the SC-55, and set GAIA TX/RX channel to 1 (factory default), real velocity, arpeggiator and KEY HOLD off. Release keys before entering the tutor. The initial target span is MIDI note 60 (middle C) through 76 (E above high C), independent of the manufacturer's octave naming. Use OCTAVE UP/DOWN to bring this range into the physical 37-key keyboard; MIDIMON can verify note 60 (hex 3C). The tutor uses exact pitches rather than octave-equivalent chords in V0.1. Do not transpose patches or keyboard during the first exercise.
+
+Alternatively connect adapter MIDI OUT to GAIA MIDI IN so the GAIA is both controller and playback sound module. With that return connection, use LOCAL SW OFF to avoid doubling locally generated notes; restore LOCAL SW ON for standalone use afterwards. The owner's manual p.51 describes holding CANCEL/SHIFT and pressing CENTER CANCEL (unlit = OFF). Do not enable additional MIDI routing loops. Existing AXIOM startup sends channel-1 bank 0/program 0 and panic; this selects GM piano on the SC-55 but may select/change a synth patch on the GAIA instead. Select a polyphonic, short-release sound, and confirm the output instrument before playing. No claim of GAIA USB class compatibility or physical test yet. All controls are Atari keys; no Axiom-specific transport controller is required.
+
+Reference: [Roland GAIA SH-01 product specifications](https://www.roland.com/us/products/gaia_sh-01/) and [official owner's manual](https://www.roland.com/au/support/by_product/gaia_sh-01/owners_manuals/), pp.43–44, 51–52. The SC-55 remains optional; it is recommended for an acoustic-piano sound.
+
 ## Design references (no upstream source copied)
 
 - [Orfeo](https://github.com/Squarebow/Orfeo) — chord explorer and live chord detection (GPL-3.0).
