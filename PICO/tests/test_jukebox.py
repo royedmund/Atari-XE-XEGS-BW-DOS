@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from py65.devices.mpu6502 import MPU
-from build_jukebox import build, SCREEN, DL, CH, RTC, ROM_FONT, BLUE, TEXT_LUMA, PMBASE, PM_PLAYERS, PM_COLORS, PM_TOP, PM_BOTTOM
+from build_jukebox import build, SCREEN, DL, CH, RTC, ROM_FONT, BLUE, TEXT_LUMA, PMBASE, PM_PLAYERS, PM_COLORS, PM_TOP, PM_BOTTOM, PM_SWATCH
 
 class Machine:
     def __init__(self,n=20):
@@ -109,18 +109,28 @@ def test():
     assert c.m[0x2c5]==TEXT_LUMA and c.m[0x2c6]==BLUE and c.m[0x2c8]==BLUE
     assert c.m[0x22f]==0x3a and c.m[0xd01d]==2 and c.m[0xd407]==PMBASE>>8
     assert c.m[0x26f]==1 and c.m[0x2c0:0x2c4]==list(PM_COLORS)
+    assert c.m[0xd01b]==1 and c.m[0xd012:0xd016]==list(PM_COLORS)
+    assert c.m[0x4d:0x50]==[0,0xfe,0]
+    for player in range(4):
+        start=PM_PLAYERS+player*256
+        assert c.m[start+PM_SWATCH:start+PM_SWATCH+4]==[255]*4
     assert c.m[0xd000:0xd004]==[52,68,84,100] and c.m[0xd008:0xd00c]==[1]*4
-    title='PICO MIDI JUKEBOX V0.4'
+    title='PICO MIDI JUKEBOX V0.5'
     assert c.m[SCREEN+1:SCREEN+1+len(title)]==[ord(x)-32 for x in title]
     assert c.m[SCREEN+4*40+19]&128
     c.key(10);c.tick()
     assert c.state==3 and c.slot==1
+    c.m[0xd012:0xd016]=[14]*4;c.m[0x2c0:0x2c4]=[14]*4;c.m[0xd01b]=0
+    c.m[0x4d:0x50]=[128,0xf6,0xff]
     c.vel=127;c.peaks={1:127,4:127,8:127,15:127};c.tick()
+    assert c.m[0xd012:0xd016]==list(PM_COLORS) and c.m[0x2c0:0x2c4]==list(PM_COLORS)
+    assert c.m[0xd01b]==1 and c.m[0x4d:0x50]==[0,0xfe,0]
     assert c.get('levels')==8
     for player,bits in enumerate([0xa0,0x80,0x80,0x02]):
         start=PM_PLAYERS+player*256
         assert c.m[start+PM_TOP:start+PM_BOTTOM]==[bits]*64
-        assert not any(c.m[start:start+PM_TOP]+c.m[start+PM_BOTTOM:start+256])
+        assert not any(c.m[start:start+PM_TOP]+c.m[start+PM_BOTTOM:start+PM_SWATCH]+c.m[start+PM_SWATCH+4:start+256])
+        assert c.m[start+PM_SWATCH:start+PM_SWATCH+4]==[255]*4
     assert all(c.m[SCREEN+y*40+1]==0 for y in range(5,13))
     c.tick()
     assert c.get('levels')==7 and c.m[PM_PLAYERS+PM_TOP:PM_PLAYERS+PM_TOP+8]==[0]*8
@@ -156,6 +166,7 @@ def test():
     assert d.m[0x2c5]==0x02 and d.m[0x2c6]==0x36 and d.m[0x2c8]==0
     assert d.m[0xd01d]==0 and d.m[0xd000:0xd004]==[0]*4
     assert d.m[0x26f]==4 and d.m[0x2c0:0x2c4]==[0x22,0x44,0x66,0x88]
+    assert d.m[0xd01b]==4 and d.m[0xd012:0xd016]==[0x22,0x44,0x66,0x88]
     e=Machine(0);e.run('wait_exit')
     assert not any(x[0]=='N' for x in e.ops)
     f=Machine();f.m[0x22f]=0x3a

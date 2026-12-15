@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""JUKEBOX V0.4: ANTIC 2 text and GTIA player/missile MIDI meters for the Pico SD MIDI player."""
+"""JUKEBOX V0.5: ANTIC 2 text and GTIA player/missile MIDI meters for the Pico SD MIDI player."""
 import argparse
 from pathlib import Path
 from asm6502 import ASM, seg
@@ -16,6 +16,7 @@ PM_COLORS=(0xca,0x1e,0x38,0x6c)
 PM_MASKS=(0x80,0x20,0x08,0x02) # double-width, one bit lit per 4-clock channel
 PM_TOP=32+5*8
 PM_BOTTOM=32+13*8
+PM_SWATCH=32+14*8 # four persistent 4-column colour samples, below labels
 CACHE=0x9000
 BUF=0x7000
 CH=0x02fc
@@ -55,11 +56,12 @@ def build():
     for player,color in enumerate(PM_COLORS):
         setb(0xd000+player,52+16*player) # normal-width left edge + col 1
         setb(0xd008+player,1) # double-width player
-        setb(0x2c0+player,color)
-    setb(0x26f,1) # all players in front of playfield; no overlap with text
+    jsr('palette')
     I(0xa2,0);I(0xa9,0);L('pm_clear')
     for offset in range(0x300,0x800,0x100):A(0x9d,PMBASE+offset)
     E(0xe8);R(0xd0,'pm_clear')
+    for player in range(4):
+        for y in range(4):setb(PM_PLAYERS+player*256+PM_SWATCH+y,0xff)
     for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,ROM_FONT),
                 # ANTIC 2: PF2 supplies text background hue/luma, PF1 text luma.
                 # COLBK supplies the overscan border. Keep unused PF0/PF3 unchanged.
@@ -69,7 +71,7 @@ def build():
     I(0xa2,0);I(0xa9,0);L('clear')
     for p in range(0,1024,256):A(0x9d,SCREEN+p)
     E(0xe8);R(0xd0,'clear')
-    for row,col,s in [(0,1,'PICO MIDI JUKEBOX V0.4'),(1,1,'16 CHANNELS      SD /MIDI'),
+    for row,col,s in [(0,1,'PICO MIDI JUKEBOX V0.5'),(1,1,'16 CHANNELS      SD /MIDI'),
         (3,1,'MIDI ACTIVITY'),(3,19,'TRACK LIST'),(13,1,'123456789ABCDEFG'),
         (15,1,'TRACK:'),(16,1,'STATE:'),(17,1,'RANDOM: OFF'),(18,1,'LOOP:   OFF'),
         (19,1,'LIBRARY:'),(20,1,'SKIP:   OFF'),(21,1,'P PLAY   SPACE STOP   N NEXT'),
@@ -121,7 +123,7 @@ def build():
     L('skipoff');txt(20,9,'OFF');jmp('poll')
     L('poll');cmd('V');check()
     load(BUF+4);I(0xc9,7);R(0xb0,'fatal')
-    jsr('visual');jsr('status')
+    jsr('palette');jsr('visual');jsr('status')
     load('intent');R(0xf0,'idle')
     load('pending');I(0xc9,1);R(0xf0,'need_select')
     I(0xc9,2);R(0xf0,'need_start')
@@ -180,6 +182,14 @@ def build():
     A(0xee,'row');load('row');I(0xc9,16);R(0x90,'list_row')
     load('selected');E(0x18);I(0x69,1);jsr('decimal');store(SCREEN+15*40+9);E(0x8a);store(SCREEN+15*40+8)
     E(0x60)
+    # Keep hardware and OS shadows in agreement. Normal OS attract mode
+    # transforms colour shadows, so reset its timer as an active player UI.
+    # Explicit hardware writes also cover deferred VBI while SIO is active.
+    L('palette');setb(0x4d,0);setb(0x4e,0xfe);setb(0x4f,0)
+    setb(0x26f,1);setb(0xd01b,1)
+    for player,color in enumerate(PM_COLORS):
+        setb(0x2c0+player,color);setb(0xd012+player,color)
+    E(0x60)
     # Note-on peaks are interval samples from actual USB MIDI transmission.
     L('visual')
     for ch in range(16):
@@ -220,6 +230,9 @@ def build():
     for player in range(4):
         setb(0xd000+player,0);setb(0xd008+player,0);setb(0xd00d+player,0)
     for i,p in enumerate(regs[1:],1):load('saved',i);store(p)
+    # Restore the saved colours and priority to GTIA as well as shadows.
+    load('saved',10);store(0xd01b)
+    for player in range(4):load('saved',11+player);store(0xd012+player)
     load('saved');store(0x22f);setb(CH,255);jsr('frame');E(0x60)
     L('frame');load(RTC);L('frame_wait');A(0xcd,RTC);R(0xf0,'frame_wait');E(0x60)
     L('char');I(0xc9,97);R(0x90,'char_range');I(0xc9,123);R(0xb0,'char_range');I(0x29,0xdf)

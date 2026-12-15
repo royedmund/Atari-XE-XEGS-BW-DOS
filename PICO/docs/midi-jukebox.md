@@ -1,4 +1,4 @@
-# PICO MIDI Jukebox V0.4
+# PICO MIDI Jukebox V0.5
 
 Native Atari XL/XE/XEGS application for the existing V0.5.6 Pico 2
 SD player and USB-MIDI host. No changes to the firmware, PICOHD images,
@@ -123,3 +123,5 @@ without the file. V0.3 coloured overlay is an instruction-tested candidate;
 physical colour, alignment, timing and display restoration remain pending.
 
 V0.4 keeps the V0.3 display and adds labelled errors and optional bounded skipping. Physical commissioning pending. It is protocol-compatible with V0.5.7; SysEx playback requires V0.5.8.
+
+V0.5 colour diagnostic candidate (15 December 2026): operator reports V0.5.8 playback and other features excellent, but bars remain white. Root cause not yet verified on physical hardware. Reassert PCOLR0–3 and COLPM0–3 plus GPRIOR/PRIOR after each status poll, reset attract timer and colour masks while active, and restore prior colours/priority on exit. Four permanent colour samples below the channel labels use the same player DMA as the meters, without MIDI activity. Confirm V0.5 title and verify installed XEX byte-for-byte; report sample and moving-bar colours separately. This is not a GTIA raster emulator test; the instruction tests cover memory/register writes and samples, not actual composite output. No firmware changes.
