@@ -1,0 +1,257 @@
+{
+  "build": "picohd-v002-20261215-163630",
+  "reported_by": "Operator Windows 11 build log, 15 December 2026",
+  "source_revision": "bcc667854f22484a2b4fea4ac2bda691c0757b37",
+  "local_image": "DISKS/staging/picohd-v002-20261215-163630/PICOHD.IMG",
+  "state": "host validation passed; physical boot not explicitly confirmed",
+  "sd_backup": "Operator reported SD card backup completed on Windows 11 before direct SD update; backup verification and installed image checksum not independently confirmed.",
+  "tool_count": 31,
+  "skipped_count": 11,
+  "source_sha256": "762b5bde33a62c11cc1ac46ddc80792deaba9e20f03b8d58060a6888aa7df206",
+  "image_sha256": "15f0225a07e190122b1d191085af38c19671f79d24835e8557b9037c16fefae5",
+  "image_bytes": 67107216,
+  "startup_atascii": "MAN HELP\n; PICOSIO TOOLS STARTUP\nDOSDRIVE 1 DOS\nCD D2:>TOOLS\nD2:\n",
+  "partitions": [
+    {
+      "drive": "D1",
+      "file": "SYSTEM.ATR",
+      "volume": "SYSTEM",
+      "bytes": 16776592,
+      "sha256": "d2e03b79b3f1be1f8395c9276d543b80f1d0ccbf58ef606f065bdec404d9d816",
+      "free_sectors": 64873,
+      "write_protected": true
+    },
+    {
+      "drive": "D2",
+      "file": "DEV.ATR",
+      "volume": "DEV",
+      "bytes": 16776592,
+      "sha256": "f67c8a3506286cda792e5303cee3ed0239604664e1a410315569e76dd1727e94",
+      "free_sectors": 64589,
+      "write_protected": false
+    },
+    {
+      "drive": "D3",
+      "file": "MUSIC.ATR",
+      "volume": "MUSIC",
+      "bytes": 16776592,
+      "sha256": "493b62c86b15baaad797e25d032737ed3324629b3142b21802735e7b19d4f09b",
+      "free_sectors": 65487,
+      "write_protected": false
+    },
+    {
+      "drive": "D4",
+      "file": "WORK.ATR",
+      "volume": "WORK",
+      "bytes": 16776592,
+      "sha256": "70f1243f8da39fb78c9539d7a16f9f8bb53d15ba12afb000ae093d70951c7395",
+      "free_sectors": 65491,
+      "write_protected": false
+    }
+  ],
+  "tools": {
+    "AXIOM.XEX": {
+      "bytes": 5077,
+      "sha256": "2366a41d48f240486f65cf9d69d1003f24cadac4665be60bc0122bfe003a67cd",
+      "source": "current suite"
+    },
+    "AXREC.XEX": {
+      "bytes": 5837,
+      "sha256": "f4e6b43f2ecda7eef67fb5223f1aaf4886991df99131b1afe12f1181662bdb53",
+      "source": "current suite"
+    },
+    "AXSTUDIO.XEX": {
+      "bytes": 9305,
+      "sha256": "4b3d38a3793287f372d4482e550bf9eded4f23626ec4ac749003a8d196da593f",
+      "source": "current suite"
+    },
+    "EXPBAR.XEX": {
+      "bytes": 2395,
+      "sha256": "230efae7d5027223d23d3f60051c2f47b65d0759d7d0dd73e10d05dbdeca4b7e",
+      "source": "operator supplied EXPBAR.XEX"
+    },
+    "EXPORT2.XEX": {
+      "bytes": 2395,
+      "sha256": "230efae7d5027223d23d3f60051c2f47b65d0759d7d0dd73e10d05dbdeca4b7e",
+      "source": "current suite"
+    },
+    "ICE19200.XEX": {
+      "bytes": 14205,
+      "sha256": "83cbdfd7d8a78dc7634552fd8e3095577c97dab726575fa491a8a9effb52a24f",
+      "source": "operator supplied ICE19200.XEX"
+    },
+    "ICE4800.XEX": {
+      "bytes": 14979,
+      "sha256": "87288488d6e5f9815fd50c96d39156c72fefc4a2117138bfb8cd6f0ee027b07c",
+      "source": "operator supplied ICE4800.XEX"
+    },
+    "ICET022.XEX": {
+      "bytes": 14102,
+      "sha256": "c8c7fd6f5bc3dd343d66bd2038bb47084c9f68c6054d9dc16648ea66956ed4ad",
+      "source": "operator supplied ICET022.XEX"
+    },
+    "ICET030.XEX": {
+      "bytes": 14715,
+      "sha256": "c7126b22a12905a444469876a11f5a869d02fd72828e575261d736a08e3d13d5",
+      "source": "operator supplied ICET030.XEX"
+    },
+    "ICET031.XEX": {
+      "bytes": 14979,
+      "sha256": "2f1fdbd94c013188e35860d80ec81abaa651efa2623d7ae3125ddeb6e81717b5",
+      "source": "operator supplied ICET031.XEX"
+    },
+    "ICET100.XEX": {
+      "bytes": 14203,
+      "sha256": "086dca7124a4348ba8b5f494a8d6c397fa12a0b3928f24f0103d8e32ff05bd4a",
+      "source": "operator supplied ICET100.XEX"
+    },
+    "ICETPICO.XEX": {
+      "bytes": 14493,
+      "sha256": "9f6dec3e3c69c01a4ffe1e13612287027a3ee6d8a641c818225d8274b6629f32",
+      "source": "operator supplied ICETPICO.XEX"
+    },
+    "IMPBAR.XEX": {
+      "bytes": 2483,
+      "sha256": "7795d708b24b95a553530d039f209496fc4e99c3ff04cc94086cd39628c81d7d",
+      "source": "operator supplied IMPBAR.XEX"
+    },
+    "IMPNEW.XEX": {
+      "bytes": 2990,
+      "sha256": "bd714c1973b9b95f2b9e429f96c0e6dafbea8e9c70ae83dc1e8676fa6e58621f",
+      "source": "current suite"
+    },
+    "IMPORT2.XEX": {
+      "bytes": 2990,
+      "sha256": "bd714c1973b9b95f2b9e429f96c0e6dafbea8e9c70ae83dc1e8676fa6e58621f",
+      "source": "current suite"
+    },
+    "JUKEBOX.XEX": {
+      "bytes": 13679,
+      "sha256": "01eef902adb797c834876eaff2cf042abbb2e0d7cb7bf215c2ae7ec5d302f3a1",
+      "source": "current suite"
+    },
+    "KALEIDO.XEX": {
+      "bytes": 1379,
+      "sha256": "d72291f40f6d93c2ed32a19210b1e874322c804f543518bcabd27446112c2910",
+      "source": "current suite"
+    },
+    "MIDIBLUE.XEX": {
+      "bytes": 9633,
+      "sha256": "4b6b9ee6dc820c67ae309c2573249f7695c29f3a5da361386fb5b0f9163605f5",
+      "source": "operator supplied MIDIBLUE.XEX"
+    },
+    "MIDIMON.XEX": {
+      "bytes": 4361,
+      "sha256": "eea698643f8402dd16e306b0ef3a1a0254e2d01ebbdac8dcf8621522e1c5582a",
+      "source": "current suite"
+    },
+    "MIDIPICO.XEX": {
+      "bytes": 9633,
+      "sha256": "515da5992d93d76f655aacd7f1aa2b51195d708489261c66bcbc013f73dc5165",
+      "source": "carried from D2 TOOLS"
+    },
+    "MIDIPLAY.XEX": {
+      "bytes": 5747,
+      "sha256": "d16282a9ebd5a77186737e8fd545cdd4dde5bdea72aac9bf6584f0e3220b7763",
+      "source": "operator supplied MIDIPLAY.XEX"
+    },
+    "PCSTAT.XEX": {
+      "bytes": 294,
+      "sha256": "b52ead3cee0dfb382dae04fa2a98b9edb97ea62621d9f8fbef017805c0292c5c",
+      "source": "current suite"
+    },
+    "PCSYNC.XEX": {
+      "bytes": 729,
+      "sha256": "044061f1b4439780d6fa017e74dec75e11f47f106c03d1b66e5403699a36c5b4",
+      "source": "current suite"
+    },
+    "PCTERM.XEX": {
+      "bytes": 1192,
+      "sha256": "4dec624ccf92bc6efb10b7dfb4656dcd30ed3fcb6a1cedcfde9d32d46b9a2de8",
+      "source": "current suite"
+    },
+    "PIANO.XEX": {
+      "bytes": 4326,
+      "sha256": "643c36b46e3d446a2f88faecd2b84d4065efcbae1bd112ff4cd97285d99e5d55",
+      "source": "current suite"
+    },
+    "PICOHD.XEX": {
+      "bytes": 3473,
+      "sha256": "17b3b0b01d38b9786b66b3b7c160d8c47edc08f2e14384fa1cdd5b85aa400940",
+      "source": "carried from D2 TOOLS"
+    },
+    "PICOUPD.XEX": {
+      "bytes": 2205,
+      "sha256": "d25f7f43865ede82f6b91e7fe79e8724950220cc88d3014090aa1183bd6dc467",
+      "source": "current suite"
+    },
+    "REBOOT.XEX": {
+      "bytes": 15,
+      "sha256": "06935b386877f176827234fb5423bc8f962d74d87f7ed76c5eef4223ee7448eb",
+      "source": "current suite"
+    },
+    "RMTMIDI.XEX": {
+      "bytes": 10302,
+      "sha256": "ab0ec681ff1a2e9afd54246ac009990f7e66b639fdff6c71b0ef3dd8088c8bff",
+      "source": "current suite"
+    },
+    "SIO2SD.XEX": {
+      "bytes": 4455,
+      "sha256": "f0ade61445c60984beae6f4420664f432243829e509474bb2009461a654c5a46",
+      "source": "operator supplied sio2sd.xex"
+    },
+    "XFERSYNC.XEX": {
+      "bytes": 3147,
+      "sha256": "275ef9aa364227b699aa9f62277f1bde86abd6a5124e9cb1210ecb6e35f7e23f",
+      "source": "current suite"
+    }
+  },
+  "skipped_extra_tools": [
+    {
+      "file": "AXREC (1).XEX",
+      "reason": "Expected Atari 8.3 filename"
+    },
+    {
+      "file": "IMPORT2 (1).XEX",
+      "reason": "Expected Atari 8.3 filename"
+    },
+    {
+      "file": "mcp-with-midibox.xex",
+      "reason": "Expected Atari 8.3 filename"
+    },
+    {
+      "file": "mcp1.6a-midibox-bundle.xex",
+      "reason": "Expected Atari 8.3 filename"
+    },
+    {
+      "file": "mcp1.6a-midicar-bundle.xex",
+      "reason": "Expected Atari 8.3 filename"
+    },
+    {
+      "file": "mcp1.6a-midimate-bundle.xex",
+      "reason": "Expected Atari 8.3 filename"
+    },
+    {
+      "file": "MIDIPICO-METER.XEX",
+      "reason": "Expected Atari 8.3 filename"
+    },
+    {
+      "file": "sio2sd (1).xex",
+      "reason": "Expected Atari 8.3 filename"
+    },
+    {
+      "file": "sio2sd (2).xex",
+      "reason": "Expected Atari 8.3 filename"
+    },
+    {
+      "file": "sio2sd (asm).xex",
+      "reason": "Expected Atari 8.3 filename"
+    },
+    {
+      "file": "sio2sd (new).xex",
+      "reason": "Expected Atari 8.3 filename"
+    }
+  ],
+  "midi_library": "SD FAT32 /MIDI (not embedded or copied)",
+  "validation": "host allocation, inventory, byte readback; physical boot pending"
+}

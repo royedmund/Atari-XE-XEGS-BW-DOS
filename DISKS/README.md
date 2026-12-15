@@ -17,12 +17,14 @@ Original BW-DOS source/version directories and upstream ZIP distributions remain
 
 ## v002 — consolidated local image candidate
 
+**15 December 2026 — local Windows 11 build passed.** The operator produced `DISKS/staging/picohd-v002-20261215-163630/PICOHD.IMG` (67,107,216 bytes), with 31 installed XEX files and 11 skipped optional filenames. Allocation, inventory and byte readback passed. D3 and D4 hashes match v001 exactly; D1 is protected. See [actual build record](build-records/picohd-v002.json) for the complete application inventory and SHA-256 checksums. The operator reported an SD backup before direct Windows SD deployment; cold boot, startup working directory and installed-card checksum have not been explicitly confirmed. The binary images and backup remain local.
+
 The new offline builder clones an existing backed-up working PICOHD.IMG (v001 or a later working copy), rebuilds current Atari utilities, consolidates XEX applications into D2:>TOOLS, and preserves the existing D3 and D4 byte-for-byte. BW-DOS supports one DOS command search directory: retain D1:>DOS via DOSDRIVE 1 DOS and make D2:>TOOLS the active startup working directory. STARTUP.BAT is extended offline with ATASCII end-of-line bytes. D1 remains protected in the ATR header and private container flags; no serial-write policy changes.
 
 From the repository root, with Python and Node.js installed:
 
 ```powershell
-python PICO/tools/rebuild_picohd.py DISKS/staging/picohd-v001/PICOHD.IMG DISKS/staging/picohd-v002
+python PICO/tools/rebuild_picohd.py DISKS/staging/picohd-v001/PICOHD.IMG "DISKS/staging/picohd-v002-$(Get-Date -Format yyyyMMdd-HHmmss)" --extra-tools "."
 ```
 
 Prefer a recent offline backup of the working SD card's PICOHD.IMG in place of the v001 path if it contains newer files. If the baseline lacks MIDIPICO.XEX or ICET100.XEX, supply an explicit XEX file or folder of your existing tested XEX binaries with --extra-tools. Directory scans report and skip invalid Atari 8.3 names and malformed XEX files, recording them in MANIFEST.json; explicitly supplied XEX files fail on invalid names or structure. Required legacy applications must still be present. The older MIDIPICO/PICOHD tools were delivered outside Git; they cannot be regenerated from the tracked sources. ICET100 and optional experimental ICE19200 can be built separately with the pinned Ice-T recipe and passed with --extra-tools; preserve corresponding GPL source. Current tracked generators take precedence. Existing root XEXs are copied into TOOLS (not deleted); existing unrelated D2 files are retained. A newer local version can be carried forward only for names not rebuilt by the current suite. No automatic migration or deletion of private files.

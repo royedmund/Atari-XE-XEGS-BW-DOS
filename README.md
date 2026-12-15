@@ -140,7 +140,7 @@ This deliberately enables experimental D4 writes and raw serial terminal for the
 
 ## Consolidated PICOHD image v002
 
-[Offline local image builder](DISKS/README.md#v002--consolidated-local-image-candidate) retains the existing four 65,535-sector partitions, rebuilds current Atari applications into D2:>TOOLS, extends D1 STARTUP.BAT for the tools working directory while keeping D1:>DOS command search, and preserves D3/D4. FAT32 /MIDI remains separate. D1 serial write protection is unchanged. Local image creation and boot testing are separate from source CI.
+[Offline local image builder](DISKS/README.md#v002--consolidated-local-image-candidate) retains the existing four 65,535-sector partitions, rebuilds current Atari applications into D2:>TOOLS, extends D1 STARTUP.BAT for the tools working directory while keeping D1:>DOS command search, and preserves D3/D4. FAT32 /MIDI remains separate. D1 serial write protection is unchanged. On 15 December 2026 the Windows 11 build passed host validation: 31 XEX files in D2:>TOOLS, 11 optional files skipped for incompatible names, D3/D4 identical to v001, and the SD backup reported complete. [Actual v002 build record and SHA-256 inventory](DISKS/build-records/picohd-v002.json). Physical startup and on-card checksum remain to be explicitly verified.
 
 ## Real-hardware milestones
 

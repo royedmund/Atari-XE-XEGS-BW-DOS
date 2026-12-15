@@ -1,6 +1,6 @@
 {
   "build": "picohd-v002",
-  "state": "source candidate; local base required",
+  "state": "superseded by successful operator local build; see picohd-v002.json",
   "base": "offline working PICOHD.IMG, not checked in",
   "partitions": [
     {
@@ -27,5 +27,6 @@
   "image_bytes": 67107216,
   "partition_bytes": 16776592,
   "midi": "FAT32 /MIDI on SD",
-  "physical_boot": "pending"
+  "physical_boot": "pending",
+  "actual_build_record": "picohd-v002.json"
 }
