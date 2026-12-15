@@ -25,6 +25,6 @@ jobs:
       - run: python PICO/tools/build_song_tutor.py build/ATARI/SONGTUT.XEX --demos build/MIDI/SONGTUT
       - uses: actions/upload-artifact@v4
         with:
-          name: Song-Tutor-V02
+          name: Song-Tutor-V03
           path: build/
           if-no-files-found: error

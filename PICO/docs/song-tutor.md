@@ -1,4 +1,4 @@
-# Pico Song Tutor V0.2
+# Pico Song Tutor V0.3
 
 A separate native mixed-mode Atari application alongside PIANOTUT V0.2. Existing PicoSIO AXIOM transport (tested protocol baseline V0.5.9), no firmware changes. Save any previous practice take before exiting the previous MIDI application: entering SONGTUT starts a fresh AXIOM session. The demo uses its own volatile take; no recording/save function in this companion yet. PIANOTUT retains recording and replay.
 
@@ -11,12 +11,13 @@ All notes in a single octave C3–A3 (MIDI 48–57, scientific pitch naming). No
 | D | Listen to entire selected tune (90 BPM) |
 | L | Listen to selected phrase |
 | N / B | Next / previous phrase |
+| A | Toggle automatic next phrase (ON at launch) |
 | W | Whole-song practice, automatic phrase transition |
 | T | Release all keys, reset/retry phrase or whole song |
 | SPACE | Stop demo |
-| ESC | Exit, release MIDI lease |
+| ESC | Exit, release MIDI lease and reopen the normal DOS text editor |
 
-Play the highlighted note, then release it to advance. Repeated notes require separate presses. Wrong note name and octave displayed; extra held notes invalidate a step. Release all keys before changing lessons or listening. During demonstration no scoring; when it ends, release all keys and practise. Input loss requires T reset. V0.2 shows an approximate demonstration key cue derived from Pico elapsed-millisecond telemetry and the generated demo's note durations. It is a visual guide, not actual MIDI output feedback, and requires unmodified TUT*.MID files. No adjustable tempo or actual chord accompaniment. The generated MIDI files are original simplified arrangements of public-domain melodies.
+Play the highlighted note, then release it to advance. V0.3 starts with AUTO ON: after the final correct release, the next phrase begins immediately, without N. At the last phrase it stops at SONG COMPLETE, never switches to another song. A toggles manual/automatic advancement; enabling AUTO at a completed non-final phrase starts the next phrase. W still runs whole-song practice independently of AUTO. N/B and T remain available. Repeated notes require separate presses. Wrong note name and octave displayed; extra held notes invalidate a step. Release all keys before changing lessons or listening. During demonstration no scoring; when it ends, release all keys and practise. Input loss requires T reset. V0.2 shows an approximate demonstration key cue derived from Pico elapsed-millisecond telemetry and the generated demo's note durations. It is a visual guide, not actual MIDI output feedback, and requires unmodified TUT*.MID files. No adjustable tempo or actual chord accompaniment. The generated MIDI files are original simplified arrangements of public-domain melodies.
 
 ## Build and install
 
@@ -33,3 +34,7 @@ ANTIC mode 2 text (six rows above and six below) and mode F bitmap (320×96, 384
 ## Real-hardware milestone — 15 December 2026
 
 The operator's photograph shows SONGTUT V0.2 on the XEGS with Ode to Joy (opening theme), phrase 2/4, step 7/7, and `PHRASE COMPLETE! N NEXT`. The full C2–C5 keyboard is visible. This records the display and phrase completion, not a comprehensive hardware regression test.
+
+## V0.3 exit repair
+
+ESC releases the AXIOM lease (R/2), disables tutor DMA and removes the highlight. The previous display-list RAM may have been overwritten by the loaded bitmap, so simply restoring its pointer is not sufficient. CIO CLOSE #0 followed by OPEN #0,12,0,"E:" rebuilds the OS text display; an ATASCII $7D clear-screen command resets it. Restore the original colours and clear the keyboard latch, then return to the caller (no cold boot, no changes to RAMTOP or other IOCBs). A failed editor OPEN falls back to saved display shadows; a nonstandard editor may still need RESET. Automated tests mock the editor and check normal, demo and fatal exits; actual BW-DOS screen restoration still needs physical testing.

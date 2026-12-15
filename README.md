@@ -142,9 +142,9 @@ This deliberately enables experimental D4 writes and raw serial terminal for the
 
 The Windows two-pane File Manager adds SD MIDI (`0:/MIDI/`) for direct .MID upload/download and listing, with existing CRC, overwrite and storage safeguards. No PICOHD rebuild. V0.5.10 required for the new remote listing/download; legacy TRANSFER and D1–D4/D8 behaviour unchanged. [Serial documentation](PICO/docs/pc-serial.md#v0510--file-manager-v046--sd-midi-exchange). Physical commissioning pending.
 
-## Pico Song Tutor V0.2
+## Pico Song Tutor V0.3
 
-[SONGTUT.XEX](PICO/docs/song-tutor.md) — beginner public-domain melodies in a single octave (C3–A3), whole-song and phrase demonstrations, 320-pixel high-resolution 37-key keyboard, finger guidance and wait-for-note practice. Uses existing AXIOM transport, with separate demo MIDI files. **Real-hardware milestone, 15 December 2026:** SONGTUT V0.2 running on the Atari XEGS, showing the full labelled 37-key keyboard and completion of Ode to Joy, phrase 2 of 4 (step 7/7).
+[SONGTUT.XEX](PICO/docs/song-tutor.md) — beginner public-domain melodies in a single octave (C3–A3), whole-song and phrase demonstrations, 320-pixel high-resolution 37-key keyboard, finger guidance and wait-for-note practice. Uses existing AXIOM transport, with separate demo MIDI files. V0.3 adds an A AUTO toggle (on by default) and a CIO-based DOS text-screen reset on ESC; hardware retest pending. **Real-hardware milestone, 15 December 2026:** SONGTUT V0.2 running on the Atari XEGS, showing the full labelled 37-key keyboard and completion of Ode to Joy, phrase 2 of 4 (step 7/7).
 
 ## Pico Piano Tutor V0.2
 

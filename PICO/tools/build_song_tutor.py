@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SONGTUT V0.2: one-octave beginner melody lessons, existing AXIOM ABI."""
+"""SONGTUT V0.3: one-octave beginner melody lessons, existing AXIOM ABI."""
 import argparse,struct
 from pathlib import Path
 from asm6502 import ASM,seg
@@ -163,7 +163,7 @@ def build():
     # ANTIC 2 text above/below ANTIC F 320x96 bitmap. Normal GTIA mode.
     for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,0xe0),
                 (0x2c5,0x0e),(0x2c6,0x02),(0x2c8,0x02),(0x26f,0),(0x22f,0x22)]:setb(p,v)
-    setb("visible",255)
+    setb("visible",255);setb("auto_next",1)
     for name in ("song","phrase","step","whole","active","state","lost","resync","demo","owned","notice"):
         setb(name,0)
     jsr("clear_held");setb(CH,255);jsr("draw")
@@ -177,11 +177,15 @@ def build():
     I(0xc9,1);R(0xf0,"ignorekey");E(0x68)
     for i,k in enumerate((31,30,26)):
         I(0xc9,k);R(0xd0,f"songkey{i}");I(0xa9,i);jmp("select_song");L(f"songkey{i}")
-    for k,label in [(35,"next"),(21,"prev"),(46,"whole_key"),(45,"retry"),(58,"listen_full"),(0,"listen_phrase")]:
+    for k,label in [(35,"next"),(21,"prev"),(46,"whole_key"),(63,"toggle_auto"),(45,"retry"),(58,"listen_full"),(0,"listen_phrase")]:
         I(0xc9,k);R(0xf0,label)
     jmp("poll")
     L("ignorekey");E(0x68);jmp("poll")
     L("select_song");store("song");setb("whole",0);jmp("first")
+    L("toggle_auto");load("auto_next");I(0x49,1);store("auto_next");jsr("show_auto")
+    load("auto_next");R(0xf0,"poll");load("lost");R(0xd0,"poll")
+    A(0xac,"phrase");load("step");A(0xd9,"lengths");R(0x90,"poll")
+    A(0xb9,"last_flags");R(0xd0,"poll");jmp("next")
     L("whole_key");setb("whole",1)
     L("first");A(0xae,"song");A(0xbd,"starts");store("phrase");jmp("new_phrase")
     L("next");setb("whole",0);A(0xae,"phrase");A(0xbd,"last_flags");R(0xd0,"new_phrase")
@@ -259,7 +263,7 @@ def build():
     I(0xa9,0);A(0x9d,HELD);A(0xce,"held_count");R(0xd0,"event_next")
     load("good");R(0xf0,"event_next");setb("good",0)
     A(0xee,"step");A(0xac,"phrase");load("step");A(0xd9,"lengths");R(0x90,"event_next")
-    load("whole");R(0xf0,"event_next");A(0xb9,"last_flags");R(0xd0,"event_next")
+    load("whole");A(0x0d,"auto_next");R(0xf0,"event_next");A(0xb9,"last_flags");R(0xd0,"event_next")
     A(0xee,"phrase");setb("step",0);jsr("draw")
     L("event_next");A(0xee,"event");jmp("events")
     L("data_loss");setb("lost",1);jsr("clear_held");jsr("snapshot");jmp("feedback")
@@ -293,7 +297,8 @@ def build():
     jmp("end_poll")
     L("feedback_lost");jsr("msg_lost");jmp("end_poll")
     L("feedback_done");jsr("msg_done");jmp("end_poll")
-    L("complete");load("whole");R(0xd0,"song_complete")
+    L("complete");load("whole");A(0x0d,"auto_next");R(0xd0,"song_complete")
+    A(0xac,"phrase");A(0xb9,"last_flags");R(0xd0,"song_complete")
     jsr("msg_complete");jmp("end_poll")
     L("song_complete");jsr("msg_songcomplete")
     L("end_poll");jsr("frame");jmp("main")
@@ -321,7 +326,10 @@ def build():
     A(0xae,"song");A(0xbd,"song_lengths");E(0x18);I(0x69,screen_code("0"));A(0x8d,SCREEN+3*40+11)
     load("whole");R(0xf0,"draw_step")
     text(3,24,"WHOLE SONG")
-    L("draw_step");jsr("show_step");E(0x60)
+    L("draw_step");jsr("show_auto");jsr("show_step");E(0x60)
+    L("show_auto");load("auto_next");R(0xf0,"auto_off")
+    text(4,24,"A AUTO: ON ");E(0x60)
+    L("auto_off");text(4,24,"A AUTO: OFF");E(0x60)
     L("show_demo_header");text(5,2,"LISTENING          ");E(0x60)
     L("demo_cue")
     load("demo");I(0xc9,3);R(0xd0,"demo_no_cue")
@@ -379,8 +387,28 @@ def build():
     L("fatal_wait");load(CH);I(0xc9,28);R(0xd0,"fatal_wait");jmp("restore")
     L("exit");query(2)
     L("restore");setb(0x22f,0);jsr("frame");I(0xa9,255);jsr("render_target")
+    # The loaded bitmap can overlap old DOS screen RAM. Restoring SDLST
+    # alone is insufficient; rebuild the OS editor via CLOSE/OPEN #0 E:.
+    # Leave RAMTOP and other channels alone; use the existing DOS return.
+    setb(0x342,12);I(0xa2,0);jsr(0xe456);E(0xd8)
+    a.lo(0xa9,"editor_name");A(0x8d,0x344)
+    a.lo(0xa9,"editor_name",True);A(0x8d,0x345)
+    for p,v in [(0x342,3),(0x34a,12),(0x34b,0),(0x348,0),(0x349,0)]:setb(p,v)
+    I(0xa2,0);jsr(0xe456);E(0xd8);A(0x8c,"editor_status")
+    E(0x98);I(0x29,128);R(0xd0,"restore_fallback")
+    # Clear-screen ATASCII via the freshly opened E: (single-byte PUT).
+    for p,v in [(0x342,11),(0x348,0),(0x349,0)]:setb(p,v)
+    I(0xa2,0);I(0xa9,0x7d);jsr(0xe456);E(0xd8)
+    # Keep the new OS display-list and editor pointers, restore colours only.
+    for i in (5,6,7,8):load("saved",i);A(0x8d,regs[i])
+    jmp("restore_done")
+    L("restore_fallback")
+    # If a nonstandard E: handler refuses OPEN, at least restore old shadows.
     for i,p in enumerate(regs[1:],1):load("saved",i);A(0x8d,p)
-    load("saved");A(0x8d,0x22f);setb(CH,255);jsr("frame");E(0x60)
+    load("saved");A(0x8d,0x22f)
+    L("restore_done");setb(CH,255);jsr("frame")
+    L("exit_return");E(0x60)
+    L("editor_name");E(*b"E:\x9b")
     L("frame");load(RTC);L("frame_wait");A(0xcd,RTC);R(0xf0,"frame_wait");E(0x60)
     def sio(name,cmd,dst,n,op,magic):
         L(name);A(0x8d,0x30a)
@@ -412,7 +440,7 @@ def build():
     L("pitches");E(*(p for _,_,n,_,_ in PHRASES for p in ([PITCH[c] for c in n]+[0]*(8-len(n)))))
     for j in range(4):
         L(f"pitch{j}");E(*(screen_code(note_name(n).ljust(4)[j]) for n in range(128)))
-    for name in ("song","phrase","step","whole","active","state","lost","resync","demo","owned","notice","wait","listen_no","files","truncated","fileindex","event","held_count","good","last_wrong","target","visible","new_visible","patch_index","patch_left","cue_end"):
+    for name in ("song","phrase","step","whole","active","state","lost","resync","demo","owned","notice","wait","listen_no","files","truncated","fileindex","event","held_count","good","last_wrong","target","visible","new_visible","patch_index","patch_left","cue_end","auto_next","editor_status"):
         L(name);E(0)
     L("saved");E(*bytes(len(regs)));L("counters");E(*bytes(8))
     L("wanted");E(*b"TUTM00.MID")
@@ -424,10 +452,10 @@ def build():
     def common_text(row,col,t):
         assert col+len(t)<=40
         for j,c in enumerate(t):common[row*40+col+j]=screen_code(c)
-    for row,col,t in [(0,7,"PICO SONG TUTOR V0.2"),(3,2,"PHRASE 0/0"),
+    for row,col,t in [(0,7,"PICO SONG TUTOR V0.3"),(3,2,"PHRASE 0/0"),
         (4,2,"STEP: 0/0"),(5,2,"NEXT:      FINGER:  "),(18,2,"STATUS: "),
         (20,2,"1 MARY  2 ODE  3 TWINKLE"),(21,2,"D SONG DEMO  L PHRASE DEMO"),
-        (22,2,"N/B PHRASE  W WHOLE  T RETRY"),(23,2,"SPACE STOP  ESC EXIT")]:common_text(row,col,t)
+        (22,2,"N/B PHRASE  W WHOLE  T RETRY"),(23,2,"A AUTO  SPACE STOP  ESC EXIT")]:common_text(row,col,t)
     L("common");E(*common)
     code=a.finish();assert BASE+len(code)<=REPLY,hex(BASE+len(code))
     bottom=SCREEN+18*40
