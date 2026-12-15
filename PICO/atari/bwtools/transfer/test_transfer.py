@@ -2,12 +2,12 @@
 import struct
 from build_transfer import build,BASE,CIO,SIO
 class CPU:
-    def __init__(self,export,payload=b'',name='TEST.BIN',drive='4',exists=False,fail_cmd=None,answers=(),probe_status=None,close_status=None,write_open_status=None):
+    def __init__(self,export,payload=b'',name='TEST.BIN',drive='4',exists=False,fail_cmd=None,answers=(),probe_status=None,close_status=None,write_open_status=None,listing_available=True,extra_entries=None):
         data,self.labels=build(export);self.m=bytearray(65536);self.pc=BASE;p=2
         while p<len(data):
             s,e=struct.unpack_from('<HH',data,p);p+=4;n=e-s+1;self.m[s:e+1]=data[p:p+n];p+=n
         self.a=self.x=self.y=0;self.z=self.c=self.n=False;self.stack=[];self.exited=False;self.m[0x350]=255
-        self.input=[name.encode()+b'\x9b',drive.encode()+b'\x9b']+[v.encode()+b'\x9b' for v in answers];self.probe_status=probe_status;self.close_status=close_status;self.write_open_status=write_open_status;self.opens=[];self.screen=b'';self.fat=({'TEST.BIN':payload} if not export else ({'TEST.BIN':b'OLD'} if exists else {}));self.atr=({'D'+drive+':TEST.BIN':payload} if export else ({'D'+drive+':TEST.BIN':b'OLD'} if exists else {}));self.mode=0;self.file=None;self.pos=0;self.fatname=None;self.temp=bytearray();self.commands=[];self.fail_cmd=fail_cmd
+        self.input=[name.encode()+b'\x9b',drive.encode()+b'\x9b']+[v.encode()+b'\x9b' for v in answers];self.probe_status=probe_status;self.close_status=close_status;self.write_open_status=write_open_status;self.opens=[];self.screen=b'';self.fat=({'TEST.BIN':payload} if not export else ({'TEST.BIN':b'OLD'} if exists else {}));self.atr=({'D'+drive+':TEST.BIN':payload} if export else ({'D'+drive+':TEST.BIN':b'OLD'} if exists else {}));self.mode=0;self.file=None;self.pos=0;self.fatname=None;self.temp=bytearray();self.commands=[];self.fail_cmd=fail_cmd;self.listing_available=listing_available;self.extra_entries=extra_entries or {}
     def f(self,v):v&=255;self.z=v==0;self.n=bool(v&128);return v
     def byte(self):v=self.m[self.pc];self.pc+=1;return v
     def word(self):return self.byte()|self.byte()<<8
@@ -48,6 +48,13 @@ class CPU:
             assert n==13 and direction==128;name=bytes(m[buf:buf+n]).split(b'\0')[0].decode()
             if (cmd==0x61 and name not in self.fat) or (cmd==0x63 and name in self.fat):status=144
             else:self.mode=1 if cmd==0x61 else 2;self.fatname=name
+        elif cmd==0x67:
+            assert n==18 and direction==64 and self.mode==0
+            entries=list({**self.extra_entries,**self.fat}.items())
+            if not self.listing_available:status=144
+            elif aux>=len(entries):out=bytes([1])+bytes(17)
+            else:
+                name,data=entries[aux];out=bytes([0])+name.encode().ljust(13,b'\0')+struct.pack('<I',len(data))
         elif cmd==0x62:
             assert n==130 and direction==64 and self.mode==1;v=self.fat[self.fatname][aux*128:aux*128+128];out=bytes([len(v),0])+v.ljust(128,b'\0')
         elif cmd==0x64:
@@ -65,10 +72,18 @@ class CPU:
         elif op==0xad:self.a=self.f(m[self.word()])
         elif op==0xbd:self.a=self.f(m[self.word()+self.x])
         elif op in (0x8d,0x9d):m[self.word()+(self.x if op==0x9d else 0)]=self.a
-        elif op in (0xc9,0xe0,0xcd):
-            v=m[self.word()] if op==0xcd else self.byte();a=self.x if op==0xe0 else self.a;self.c=a>=v;self.f(a-v)
+        elif op in (0xc9,0xe0,0xcd,0xdd):
+            v=m[self.word()+(self.x if op==0xdd else 0)] if op in (0xcd,0xdd) else self.byte();a=self.x if op==0xe0 else self.a;self.c=a>=v;self.f(a-v)
         elif op==0x29:self.a=self.f(self.a&self.byte())
         elif op==0x4a:self.c=bool(self.a&1);self.a=self.f(self.a>>1)
+        elif op==0x0a:self.c=bool(self.a&128);self.a=self.f(self.a<<1)
+        elif op==0x18:self.c=False
+        elif op==0x38:self.c=True
+        elif op==0x0d:self.a=self.f(self.a|m[self.word()])
+        elif op in (0x69,0x6d,0xed):
+            v=self.byte() if op==0x69 else m[self.word()]
+            result=self.a-v-(not self.c) if op==0xed else self.a+v+self.c
+            self.c=result>=0 if op==0xed else result>255;self.a=self.f(result)
         elif op==0xe8:self.x=self.f(self.x+1)
         elif op in (0xee,0xfe,0xce):k=self.word()+(self.x if op==0xfe else 0);m[k]=self.f(m[k]+(-1 if op==0xce else 1))
         elif op==0xca:self.x=self.f(self.x-1)
@@ -112,7 +127,7 @@ if __name__=='__main__':
             c=CPU(exp,drive=invalid_drive).run();assert b'Invalid name' in c.screen
     for exp in (False,True):
         for n in (0,1,127,128,129,259,2048,2049,8193):
-            v=bytes(i%256 for i in range(n));c=CPU(exp,v).run()
+            v=bytes(i%256 for i in range(n));c=CPU(exp,v,listing_available=False).run()
             assert f'DONE [################] {n:07d} B'.encode() in c.screen,(exp,n,c.screen)
             assert b'COPY [................] 0000000 B' in c.screen
             if n>=128:assert b'COPY [#...............] 0000128 B' in c.screen
@@ -120,17 +135,17 @@ if __name__=='__main__':
             if n>=2049:assert b'COPY [#...............] ' in c.screen
             assert c.screen.count(b'\x1e')==33*((n+127)//128+1)
         for fail in ((0x64 if exp else 0x62,1),(0x65,1)):
-            c=CPU(exp,bytes(259),fail_cmd=fail).run()
+            c=CPU(exp,bytes(259),fail_cmd=fail,listing_available=False).run()
             assert b'DONE [' not in c.screen and b'Transfer failed' in c.screen and c.mode==0
             assert b'COPY [#...............] 0000128 B' in c.screen
     for answer in ('Y','y'):
         for payload in (b'', b'X', bytes(range(256))+b'END'):
             c=CPU(False,payload,exists=True,answers=(answer,)).run()
             assert c.atr['D4:TEST.BIN']==payload and c.opens==[4,8] and b'Transfer complete' in c.screen
-    for answers in (('N',),('n',),('', 'YES', 'x', 'N')):
+    for answers in (('N',),('n',),('',),('YES', 'x', 'N')):
         c=CPU(False,b'NEW',exists=True,answers=answers).run()
         assert c.atr['D4:TEST.BIN']==b'OLD' and c.opens==[4] and c.commands==[(0x60,0)] and b'Original file retained' in c.screen
-        assert c.screen.count(b'Overwrite (Y/N)?')==len(answers)
+        assert c.screen.count(b'Overwrite Y/[N]?')==len(answers)
     c=CPU(False,b'NEW',exists=True,answers=('?', 'y')).run();assert c.atr['D4:TEST.BIN']==b'NEW'
     c=CPU(False,b'NEW',exists=True,answers=('Y',),fail_cmd=0x61).run();assert c.atr['D4:TEST.BIN']==b'OLD' and c.opens==[4] and c.mode==0
     c=CPU(False,b'NEW',exists=True,answers=('Y',),write_open_status=167).run();assert c.atr['D4:TEST.BIN']==b'OLD' and c.mode==0 and b'Transfer failed' in c.screen
@@ -138,6 +153,20 @@ if __name__=='__main__':
     c=CPU(False,b'NEW',exists=True,close_status=144).run();assert c.atr['D4:TEST.BIN']==b'OLD' and c.opens==[4] and b'Overwrite' not in c.screen
     c=CPU(False,b'NEW',exists=True,answers=('Y',),fail_cmd=0x62).run();assert b'Destination may be incomplete' in c.screen and c.mode==0
     c=CPU(False,b'NEW',drive='8',exists=True,answers=('Y',)).run();assert c.atr['D8:TEST.BIN']==b'NEW'
+    # Determinate import: exact floor(16 * accepted / size), capped at 15
+    # until close and commit; confirm 32-bit directory size and multiple entries.
+    for n in (1,129,259,2048,2049,8193,65537):
+        payload=bytes(i%256 for i in range(n))
+        c=CPU(False,payload,extra_entries={'OTHER.BIN':b'X'}).run()
+        assert c.atr['D4:TEST.BIN']==payload and (0x67,1) in c.commands
+        for copied in range(128,n,128):
+            filled=min(15,copied*16//n)
+            assert f'COPY [{"#"*filled}{"."*(16-filled)}] {copied:07d} B'.encode() in c.screen,(n,copied)
+        assert f'COPY [{"#"*15}.] {n:07d} B'.encode() in c.screen
+        assert f'DONE [################] {n:07d} B'.encode() in c.screen
+    c=CPU(False,bytes(2048),fail_cmd=(0x65,1)).run()
+    assert b'COPY [###############.] 0002048 B' in c.screen and b'DONE [' not in c.screen
+    print('PASS proportional import progress, directory lookup, 64 KiB boundary, commit-only completion, default No')
     print('PASS explicit Y/y overwrite, N/n preservation, invalid answer retry, D8, source failure before truncation, probe/close/write-open errors and partial-write warning')
     print('PASS live byte count, cycling activity, empty files, 16-block wrap, commit-only DONE, failed block and commit')
     print('PASS D8 and unsupported drive validation')

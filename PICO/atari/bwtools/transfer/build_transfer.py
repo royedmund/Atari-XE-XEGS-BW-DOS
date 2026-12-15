@@ -7,6 +7,7 @@ BASE=0x4000; CIO=0xe456; SIO=0xe459; I=0x350; D=0x300
 
 def build(export=False,sync=False):
     assert not (export and sync)
+    interactive_import=not export and not sync
     a=ASM(BASE); L=a.label; E=a.e; A=a.a; M=a.i; R=a.r
     def setb(p,v,off=0): M(0xa9,v);A(0x8d,p,off)
     def load(p,off=0): A(0xad,p,off)
@@ -44,7 +45,7 @@ def build(export=False,sync=False):
     for i in range(7):setb('digits',ord('0'),i)
     for i in range(16):setb('bar',ord('.'),i)
     for i,v in enumerate(b'COPY'):setb('progress_line',v,i)
-    say('\nMiDi PICO '+('EXPORT2' if export else 'IMPORT2')+(' V0.2\n' if export else ' V0.3\n')+('BW-DOS -> SD /TRANSFER' if export else 'SD /TRANSFER -> BW-DOS')+'\n')
+    say('\nMiDi PICO '+('EXPORT2' if export else 'IMPORT2')+(' V0.4\n' if interactive_import else ' V0.2\n' if export else ' V0.3\n')+('BW-DOS -> SD /TRANSFER' if export else 'SD /TRANSFER -> BW-DOS')+'\n')
     load(I);eq(255,'channel_ok');say('IOCB 1 busy. Return to DOS.\n');E(0x60)
     L('channel_ok');xfer(0x60,8,'ident');require()
     for j,v in enumerate(b'XFER\x01\x80'):load('ident',j);M(0xc9,v);branch_if(0xd0,'protocol')
@@ -87,14 +88,17 @@ def build(export=False,sync=False):
     else:
         # Probe first. A missing file can be created; an existing file needs explicit consent.
         open_file(4);eq(1,'exists');M(0xc9,170);branch_if(0xd0,'fail');close() # clean IOCB after failed OPEN
-        L('start_import');setb('session',1);xfer(0x61,13,'name',True);require()
+        L('start_import')
+        if interactive_import:jsr('find_size')
+        setb('session',1);xfer(0x61,13,'name',True);require()
         open_file(8);require();setb('opened',1);setb('created',1);jsr('progress_start')
         L('copy');xfer(0x62,130,'packet',aux='block');require();load('packet',1);branch_if(0xd0,'protocol');load('packet');M(0xc9,129);branch_if(0xb0,'protocol');eq(0,'done')
         store(I+8);setb(I+9,0);setb(I+2,11);addr(I+4,'packet_data');jsr('cio');require();load(I+8);A(0xcd,'packet');branch_if(0xd0,'protocol');load(I+9);branch_if(0xd0,'protocol');jsr('progress_block');jsr('next');require();jmp('copy')
         L('exists');close();require()
         if sync:
             say('Existing file retained.\n');jmp('sync_advance')
-        L('confirm');say('Destination exists. Overwrite (Y/N)?\n');get_line()
+        L('confirm');say('Destination exists. Overwrite Y/[N]?\n');get_line()
+        load('line');eq(0x9b,'declined') # RETURN alone is No
         load('line',1);M(0xc9,0x9b);branch_if(0xd0,'confirm')
         load('line');M(0x29,0xdf);eq(ord('Y'),'start_import');eq(ord('N'),'declined');jmp('confirm')
         L('declined');say('Cancelled. Original file retained.\n');E(0x60)
@@ -126,6 +130,9 @@ def build(export=False,sync=False):
     M(0xa9,ord('0'));A(0x9d,'digits');E(0xca);R(0x10,'carry_digit');jmp('count_next')
     L('increment_digit');A(0xfe,'digits')
     L('count_next');A(0xce,'count');R(0xd0,'count_byte')
+    if interactive_import:
+        load('known');R(0xf0,'activity');jsr('scaled_progress');jmp('progress_redraw')
+        L('activity')
     load('marker');E(0xaa);M(0xa9,ord('.'));A(0x9d,'bar')
     A(0xee,'marker');load('marker');M(0x29,15);store('marker');E(0xaa);M(0xa9,ord('#'));A(0x9d,'bar')
     jmp('progress_redraw')
@@ -133,6 +140,44 @@ def build(export=False,sync=False):
     for i,v in enumerate(b'DONE'):setb('progress_line',v,i)
     jsr('progress_redraw');say('\n');setb('progress_active',0);E(0x60)
     L('progress_redraw');printbuf('cursor_left',line_length);printbuf('progress_line',line_length);E(0x60)
+    if interactive_import:
+        # Existing $67 list entries include a little-endian 32-bit file size.
+        # Query before opening the source. Older firmware / directory errors
+        # fall back to the original indeterminate marker and byte counter.
+        L('find_size');setb('known',0);setb('filled',0)
+        for i in range(3):setb('remainder',0,i)
+        setb('lookup',0);setb('lookup',0,1)
+        L('lookup_next');xfer(0x67,18,'dir_entry',aux='lookup')
+        M(0xc9,1);branch_if(0xd0,'size_unknown')
+        load('dir_entry');branch_if(0xd0,'size_unknown')
+        M(0xa2,0);L('match_name');A(0xbd,'dir_entry',1);A(0xdd,'name');R(0xd0,'lookup_advance')
+        E(0xe8);M(0xe0,13);R(0xd0,'match_name')
+        load('dir_entry',17);branch_if(0xd0,'size_unknown')
+        for i in range(3):load('dir_entry',14+i);store('total',i)
+        load('total');A(0x0d,'total',1);A(0x0d,'total',2);R(0xf0,'size_unknown')
+        setb('known',1);E(0x60)
+        L('lookup_advance');A(0xee,'lookup');R(0xd0,'lookup_next_jump')
+        A(0xee,'lookup',1);load('lookup',1);M(0xc9,4);R(0xb0,'size_unknown')
+        L('lookup_next_jump');jmp('lookup_next')
+        L('size_unknown');E(0x60)
+        # Accumulate 16 * accepted bytes, subtract total once per filled cell.
+        # 24-bit math is safe for the protocol's maximum 8,388,480 bytes.
+        # Keep the final cell empty until close and FINISH succeed.
+        L('scaled_progress');load('filled');M(0xc9,15);branch_if(0xb0,'scaled_done')
+        load('packet');E(0x4a,0x4a,0x4a,0x4a);store('scaled_hi')
+        load('packet');E(0x0a,0x0a,0x0a,0x0a,0x18);A(0x6d,'remainder');store('remainder')
+        load('scaled_hi');A(0x6d,'remainder',1);store('remainder',1)
+        load('remainder',2);M(0x69,0);store('remainder',2)
+        L('scaled_compare')
+        for i in (2,1,0):
+            load('remainder',i);A(0xcd,'total',i);R(0x90,'scaled_done')
+            if i: R(0xd0,'scaled_fill')
+        L('scaled_fill');E(0x38)
+        for i in range(3):
+            load('remainder',i);A(0xed,'total',i);store('remainder',i)
+        load('filled');E(0xaa);M(0xa9,ord('#'));A(0x9d,'bar')
+        A(0xee,'filled');load('filled');M(0xc9,15);R(0x90,'scaled_compare')
+        L('scaled_done');E(0x60)
     L('next');A(0xee,'block');R(0xd0,'next_ok');A(0xee,'block',1);R(0xd0,'next_ok');M(0xa9,255);store('status');E(0x60);L('next_ok');M(0xa9,1);E(0x60)
     L('open');store(I+10);setb(I+11,0);setb(I+2,3);addr(I+4,'spec');word(I+8,0);jmp('cio')
     L('close');setb(I+2,12);jmp('cio')
@@ -141,6 +186,8 @@ def build(export=False,sync=False):
     L('hex');E(0xaa);A(0xbd,'hextab');store('char');addr(0x344,'char');word(0x348,1);setb(0x342,11);M(0xa2,0);jsr(CIO);E(0xd8,0x60)
     L('hextab');E(*b'0123456789ABCDEF')
     for n,size in [('opened',1),('session',1),('block',2),('zero',2),('finisharg',2),('status',1),('count',1),('created',1),('marker',1),('progress_active',1),('errorcode',1),('basecount',1),('extcount',1),('dot',1),('char',1),('eof_flag',1),('ident',8),('name',13),('line',32)]:L(n);E(*bytes(size))
+    if interactive_import:
+        for n,size in [('known',1),('filled',1),('lookup',2),('dir_entry',18),('total',3),('remainder',3),('scaled_hi',1)]:L(n);E(*bytes(size))
     L('cursor_left');E(*([0x1e]*line_length))
     L('progress_line');E(*b'COPY [');L('bar');E(*b'................] ');L('digits');E(*b'0000000 B')
     if sync:
@@ -154,4 +201,5 @@ if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('output',type=Path,nargs='?',default=Path('.'));args=p.parse_args();args.output.mkdir(parents=True,exist_ok=True)
     for exp,name in [(False,'IMPORT2.XEX'),(True,'EXPORT2.XEX')]:
         data,_=build(exp);(args.output/name).write_bytes(data);print(name,len(data))
+    (args.output/'IMPNEW.XEX').write_bytes((args.output/'IMPORT2.XEX').read_bytes())
     data,_=build(sync=True);(args.output/'XFERSYNC.XEX').write_bytes(data);print('XFERSYNC.XEX',len(data))

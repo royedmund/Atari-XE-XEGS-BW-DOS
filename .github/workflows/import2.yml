@@ -1,0 +1,32 @@
+name: Atari IMPORT2
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'PICO/atari/bwtools/transfer/**'
+      - '.github/workflows/import2.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python PICO/atari/bwtools/transfer/test_transfer.py
+      - run: python PICO/atari/bwtools/transfer/build_transfer.py build-xfer-v04
+      - run: |
+          cd build-xfer-v04
+          cmp IMPORT2.XEX IMPNEW.XEX
+          sha256sum IMPORT2.XEX IMPNEW.XEX > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IMPORT2-XEX
+          path: |
+            build-xfer-v04/IMPORT2.XEX
+            build-xfer-v04/IMPNEW.XEX
+            build-xfer-v04/SHA256SUMS.txt
+          if-no-files-found: error
