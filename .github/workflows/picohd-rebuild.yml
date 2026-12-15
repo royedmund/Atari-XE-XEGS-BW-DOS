@@ -1,0 +1,30 @@
+name: PICOHD offline consolidation
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'PICO/tools/build_atari_suite.py'
+      - 'PICO/tools/rebuild_picohd.py'
+      - 'PICO/tests/test_rebuild_picohd.py'
+      - '.github/workflows/picohd-rebuild.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python PICO/tests/test_bwdos_write.py
+      - run: python PICO/tests/test_rebuild_picohd.py
+      - run: python PICO/tools/build_atari_suite.py build-atari-v002
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Atari-tools-v002
+          path: build-atari-v002/

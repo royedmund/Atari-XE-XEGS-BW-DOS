@@ -138,6 +138,10 @@ powershell -ExecutionPolicy Bypass -File PICO/tools/build_pc_suite.ps1 -Minor 5 
 
 This deliberately enables experimental D4 writes and raw serial terminal for the commissioning profile, not rollback injection. Omit those optional switches for a build without those experimental capabilities. Use a verified backup and disposable SD copy for commissioning, confirm no pending/recovery journal before updating, and follow the [terminal](PICO/docs/rs232-terminal.md) and [PCSYNC](PICO/docs/pcsync-054.md) procedures. The updater requires a strictly newer firmware version for installation; do not reinstall an equal-version candidate.
 
+## Consolidated PICOHD image v002
+
+[Offline local image builder](DISKS/README.md#v002--consolidated-local-image-candidate) retains the existing four 65,535-sector partitions, rebuilds current Atari applications into D2:>TOOLS, extends D1 STARTUP.BAT for the tools working directory while keeping D1:>DOS command search, and preserves D3/D4. FAT32 /MIDI remains separate. D1 serial write protection is unchanged. Local image creation and boot testing are separate from source CI.
+
 ## Real-hardware milestones
 
 [Milestone gallery](PICO/docs/milestone-gallery.md) · [13 December checkpoint](PICO/docs/checkpoint-2026-12-13.md) · [PCSYNC](PICO/docs/pcsync-054.md) · [Rollback](PICO/docs/pc-rollback-055.md) · [Terminal](PICO/docs/rs232-terminal.md)

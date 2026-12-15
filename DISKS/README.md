@@ -15,7 +15,23 @@ All standalone ATR floppy images and PICOHD hard-drive images belong under this 
 
 Original BW-DOS source/version directories and upstream ZIP distributions remain intact except that standalone ATR files have moved here. No ATR payload bytes were changed. Two identical duplicate A/B master paths were consolidated. The two master files consumed by the existing image builder retain their paths directly under upstream/.
 
-## Current build — v001
+## v002 — consolidated local image candidate
+
+The new offline builder clones an existing backed-up working PICOHD.IMG (v001 or a later working copy), rebuilds current Atari utilities, consolidates XEX applications into D2:>TOOLS, and preserves the existing D3 and D4 byte-for-byte. BW-DOS supports one DOS command search directory: retain D1:>DOS via DOSDRIVE 1 DOS and make D2:>TOOLS the active startup working directory. STARTUP.BAT is extended offline with ATASCII end-of-line bytes. D1 remains protected in the ATR header and private container flags; no serial-write policy changes.
+
+From the repository root, with Python and Node.js installed:
+
+```powershell
+python PICO/tools/rebuild_picohd.py DISKS/staging/picohd-v001/PICOHD.IMG DISKS/staging/picohd-v002
+```
+
+Prefer a recent offline backup of the working SD card's PICOHD.IMG in place of the v001 path if it contains newer files. If the baseline lacks MIDIPICO.XEX or ICET100.XEX, supply a folder of your existing tested XEX binaries with --extra-tools. The older MIDIPICO/PICOHD tools were delivered outside Git; they cannot be regenerated from the tracked sources. ICET100 and optional experimental ICE19200 can be built separately with the pinned Ice-T recipe and passed with --extra-tools; preserve corresponding GPL source. Current tracked generators take precedence. Existing root XEXs are copied into TOOLS (not deleted); existing unrelated D2 files are retained. A newer local version can be carried forward only for names not rebuilt by the current suite. No automatic migration or deletion of private files.
+
+The output contains PICOHD.IMG, partitions/SYSTEM.ATR, DEV.ATR, MUSIC.ATR, WORK.ATR and MANIFEST.json with tool provenance and SHA256 values. It does not contain or copy MIDI files; keep the actual FAT32 /MIDI folder on SD. D3 retains its existing volume and data for general use; D4 retains work. Neither is reformatted. All four allocations and output bytes are verified before publishing a fresh staging directory. The real base image is not tracked or available to CI; synthetic full-size regression and application builds are automated, physical boot pending. Do not publish modified DOS disk images without permission.
+
+Before deployment resolve any pending HD journal, shut down Atari/Pico, back up the entire SD card including /MIDI and /UPDATE, and test the new image on a spare card. Keep the previous PICOHD.IMG untouched. At boot verify D2 working directory is TOOLS, DOSDRIVE reports D1 DOS, run JUKEBOX.XEX, and confirm D1 serial upload is disabled. Older tools that use relative or D2-root paths remain at their original locations too. No firmware update needed.
+
+## Historical build — v001
 
 The operator's Windows build on 13 December 2026 generated the real 67,107,216-byte PICOHD.IMG with four 65,535-sector BW-DOS partitions. Structural validation passed; physical boot is untested. See [record](build-records/picohd-v001.json). The build command is unchanged:
 

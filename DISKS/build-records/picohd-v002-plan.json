@@ -1,0 +1,31 @@
+{
+  "build": "picohd-v002",
+  "state": "source candidate; local base required",
+  "base": "offline working PICOHD.IMG, not checked in",
+  "partitions": [
+    {
+      "drive": "D1",
+      "volume": "SYSTEM",
+      "change": "STARTUP.BAT offline; protected"
+    },
+    {
+      "drive": "D2",
+      "volume": "DEV",
+      "change": "consolidate current applications into TOOLS"
+    },
+    {
+      "drive": "D3",
+      "volume": "MUSIC",
+      "change": "preserve byte-for-byte; no MIDI copied"
+    },
+    {
+      "drive": "D4",
+      "volume": "WORK",
+      "change": "preserve byte-for-byte"
+    }
+  ],
+  "image_bytes": 67107216,
+  "partition_bytes": 16776592,
+  "midi": "FAT32 /MIDI on SD",
+  "physical_boot": "pending"
+}
