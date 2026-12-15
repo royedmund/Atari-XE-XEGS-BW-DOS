@@ -106,10 +106,10 @@ def keyboard_bitmap(target=None):
         rect(x+1,47,6,1,0)
     return bytes(sum(p[y*WIDTH+x+i]<<(7-i) for i in range(8))
                  for y in range(HEIGHT) for x in range(0,WIDTH,8))
-def keyboard_patches():
+def keyboard_patches(pitches=None):
     """XOR masks for each teaching key, at most three bytes per scanline."""
     normal=keyboard_bitmap();out=[]
-    for n in PITCH.values():
+    for n in (PITCH.values() if pitches is None else pitches):
         target=keyboard_bitmap(n)
         diff=bytes(a^b for a,b in zip(normal,target))
         cols=[i for i in range(STRIDE) if any(diff[y*STRIDE+i] for y in range(HEIGHT))]
@@ -132,9 +132,21 @@ def demo_timeline():
     assert len(notes)<256 and max(times)<65536
     return starts,ends,notes,times
 
-def build():
-    patches=keyboard_patches()
-    demo_starts,demo_ends,demo_notes,demo_times=demo_timeline()
+def build(chord_mode=False):
+    # Share the tested ANTIC, XOR renderer, AXIOM transport, auto-advance
+    # and CIO cleanup. Only the lesson profile and note matcher differ.
+    songs,phrases,starts,pitches=SONGS,PHRASES,STARTS,PITCH
+    key_pitches=tuple(PITCH.values())
+    timeline=demo_timeline
+    if chord_mode:
+        from build_chord_tutor import GROUPS,CHORD_PHRASES,CHORD_STARTS,CHORDS,chord_timeline
+        songs,phrases,starts=GROUPS,CHORD_PHRASES,CHORD_STARTS
+        pitches={str(i):i for i in range(len(CHORDS))}
+        key_pitches=tuple(range(48,60))
+        key_pitches=tuple(n for n in key_pitches if n in WHITE_KEYS)
+        timeline=chord_timeline
+    patches=keyboard_patches(key_pitches)
+    demo_starts,demo_ends,demo_notes,demo_times=timeline()
     a=ASM(BASE);L=a.label;E=a.e;A=a.a;I=a.i
     branch=0
     def R(op,target):
@@ -249,19 +261,47 @@ def build():
     I(0xc9,0x80);R(0xf0,"note_off");I(0xc9,0xb0);R(0xd0,"event_next")
     A(0xbd,REPLY+22);I(0xc9,120);R(0xf0,"all_off");I(0xc9,123);R(0xd0,"event_next")
     L("all_off");jsr("clear_held");jmp("event_next")
-    L("note_on");A(0xbd,REPLY+23);R(0xf0,"note_off")
-    A(0xbd,REPLY+22);I(0xc9,128);R(0xb0,"data_loss");E(0xaa)
-    A(0xbd,HELD);R(0xd0,"event_next")
-    I(0xa9,1);A(0x9d,HELD);A(0xee,"held_count")
-    setb("notice",0);load("held_count");I(0xc9,1);R(0xd0,"wrong")
-    load("step");A(0xac,"phrase");A(0xd9,"lengths");R(0xb0,"event_next")
-    jsr("expected");A(0xec,"target");R(0xd0,"wrong")
-    setb("good",1);setb("last_wrong",255);jmp("event_next")
-    L("wrong");setb("good",0);A(0x8e,"last_wrong");jmp("event_next")
-    L("note_off");A(0xbd,REPLY+22);I(0xc9,128);R(0xb0,"data_loss");E(0xaa)
-    A(0xbd,HELD);R(0xf0,"event_next")
-    I(0xa9,0);A(0x9d,HELD);A(0xce,"held_count");R(0xd0,"event_next")
-    load("good");R(0xf0,"event_next");setb("good",0)
+    if chord_mode:
+        L("note_on");A(0xbd,REPLY+23);R(0xf0,"note_off")
+        A(0xbd,REPLY+22);I(0xc9,128);R(0xb0,"data_loss");E(0xaa)
+        A(0xbd,HELD);R(0xd0,"event_next")
+        I(0xa9,1);A(0x9d,HELD);A(0xee,"held_count")
+        setb("notice",0)
+        load("step");A(0xac,"phrase");A(0xd9,"lengths");R(0xb0,"event_next")
+        # X contains incoming pitch. Target ID is set by draw/show_step.
+        jsr("is_chord_note");R(0xd0,"chord_on")
+        A(0x8e,"last_wrong");setb("good",0);jmp("event_next")
+        L("chord_on");jsr("count_matches")
+        load("matched");A(0xcd,"held_count");R(0xd0,"bad_chord_on")
+        setb("last_wrong",255)
+        load("matched");I(0xc9,3);R(0xd0,"bad_chord_on")
+        setb("good",1);jmp("event_next")
+        L("bad_chord_on");setb("good",0);jmp("event_next")
+        L("note_off");A(0xbd,REPLY+22);I(0xc9,128);R(0xb0,"data_loss");E(0xaa)
+        A(0xbd,HELD);R(0xf0,"event_next")
+        I(0xa9,0);A(0x9d,HELD);A(0xce,"held_count");R(0xd0,"chord_partial_release")
+        load("good");R(0xf0,"event_next");setb("good",0);jmp("chord_advance")
+        L("chord_partial_release")
+        # A wrong extra key can be corrected while keeping the exact triad held.
+        load("step");A(0xac,"phrase");A(0xd9,"lengths");R(0xb0,"event_next")
+        jsr("count_matches");load("held_count");I(0xc9,3);R(0xd0,"event_next")
+        load("matched");I(0xc9,3);R(0xd0,"event_next")
+        setb("good",1);setb("last_wrong",255);jmp("event_next")
+        L("chord_advance")
+    else:
+        L("note_on");A(0xbd,REPLY+23);R(0xf0,"note_off")
+        A(0xbd,REPLY+22);I(0xc9,128);R(0xb0,"data_loss");E(0xaa)
+        A(0xbd,HELD);R(0xd0,"event_next")
+        I(0xa9,1);A(0x9d,HELD);A(0xee,"held_count")
+        setb("notice",0);load("held_count");I(0xc9,1);R(0xd0,"wrong")
+        load("step");A(0xac,"phrase");A(0xd9,"lengths");R(0xb0,"event_next")
+        jsr("expected");A(0xec,"target");R(0xd0,"wrong")
+        setb("good",1);setb("last_wrong",255);jmp("event_next")
+        L("wrong");setb("good",0);A(0x8e,"last_wrong");jmp("event_next")
+        L("note_off");A(0xbd,REPLY+22);I(0xc9,128);R(0xb0,"data_loss");E(0xaa)
+        A(0xbd,HELD);R(0xf0,"event_next")
+        I(0xa9,0);A(0x9d,HELD);A(0xce,"held_count");R(0xd0,"event_next")
+        load("good");R(0xf0,"event_next");setb("good",0)
     A(0xee,"step");A(0xac,"phrase");load("step");A(0xd9,"lengths");R(0x90,"event_next")
     load("whole");A(0x0d,"auto_next");R(0xf0,"event_next");A(0xb9,"last_flags");R(0xd0,"event_next")
     A(0xee,"phrase");setb("step",0);jsr("draw")
@@ -285,12 +325,20 @@ def build():
     L("demo_wait");A(0xce,"wait");R(0xd0,"demo_show")
     L("demo_abort");seq(1);success();setb("demo",0);setb("notice",2);jsr("msg_fileerror");jmp("end_poll")
     L("demo_show");jsr("show_demo_header");jsr("demo_cue");jsr("msg_demo");jmp("end_poll")
-    L("feedback");jsr("show_step")
-    load("lost");R(0xd0,"feedback_lost");load("resync");R(0xd0,"feedback_lost")
-    load("notice");I(0xc9,2);R(0xf0,"end_poll");I(0xc9,1);R(0xf0,"feedback_done")
-    A(0xac,"phrase");load("step");A(0xd9,"lengths");R(0xb0,"complete")
-    load("last_wrong");I(0xc9,255);R(0xd0,"feedback_wrong")
-    load("good");R(0xd0,"feedback_release");jsr("msg_play");jmp("end_poll")
+    if chord_mode:
+        L("feedback");jsr("show_step")
+        load("lost");R(0xd0,"feedback_lost");load("resync");R(0xd0,"feedback_lost")
+        load("notice");I(0xc9,2);R(0xf0,"end_poll");I(0xc9,1);R(0xf0,"feedback_done")
+        A(0xac,"phrase");load("step");A(0xd9,"lengths");R(0xb0,"complete")
+        load("last_wrong");I(0xc9,255);R(0xd0,"feedback_wrong")
+        load("good");R(0xd0,"feedback_release");jsr("msg_play");jmp("end_poll")
+    else:
+        L("feedback");jsr("show_step")
+        load("lost");R(0xd0,"feedback_lost");load("resync");R(0xd0,"feedback_lost")
+        load("notice");I(0xc9,2);R(0xf0,"end_poll");I(0xc9,1);R(0xf0,"feedback_done")
+        A(0xac,"phrase");load("step");A(0xd9,"lengths");R(0xb0,"complete")
+        load("last_wrong");I(0xc9,255);R(0xd0,"feedback_wrong")
+        load("good");R(0xd0,"feedback_release");jsr("msg_play");jmp("end_poll")
     L("feedback_release");jsr("msg_release");jmp("end_poll")
     L("feedback_wrong");jsr("msg_wrong");A(0xae,"last_wrong")
     for j in range(4):A(0xbd,f"pitch{j}");A(0x8d,SCREEN+18*40+17+j)
@@ -304,37 +352,64 @@ def build():
     L("end_poll");jsr("frame");jmp("main")
     L("expected");load("phrase");E(0x0a,0x0a,0x0a,0x18);A(0x6d,"step");E(0xa8)
     A(0xb9,"pitches");store("target");E(0x60)
-    L("show_step")
-    text(5,2,"NEXT:      FINGER:  ")
-    A(0xac,"phrase");A(0xb9,"lengths");E(0x18);I(0x69,screen_code("0"));A(0x8d,SCREEN+4*40+10)
-    load("step");A(0xd9,"lengths");R(0xb0,"step_done")
-    E(0x18);I(0x69,screen_code("1"));A(0x8d,SCREEN+4*40+8)
-    jsr("expected");A(0xae,"target")
-    for j in range(4):A(0xbd,f"pitch{j}");A(0x8d,SCREEN+5*40+8+j)
-    A(0xbd,"fingers");A(0x8d,SCREEN+5*40+21)
-    load("target");jsr("render_target");E(0x60)
-    L("step_done");A(0xb9,"lengths");E(0x18);I(0x69,screen_code("0"));A(0x8d,SCREEN+4*40+8)
-    text(5,2,"DONE               ");I(0xa9,255);jsr("render_target");E(0x60)
+    if chord_mode:
+        L("show_step")
+        A(0xac,"phrase");load("step");A(0xd9,"lengths");R(0xb0,"step_done")
+        jsr("expected")
+        # Row 5 is chord pitches and suggested right-hand fingering.
+        for i,(name,notes,fingers) in enumerate(CHORDS):
+            load("target");I(0xc9,i);R(0xd0,f"not_tri{i}")
+            text(3,16,name.ljust(23))
+            text(5,2,(" ".join(note_name(n) for n in notes)+"   RH "+"-".join(map(str,fingers))).ljust(36))
+            jmp("tri_draw");L(f"not_tri{i}")
+        L("tri_draw");jsr("count_matches")
+        load("matched");E(0x18);I(0x69,screen_code("0"));A(0x8d,SCREEN+4*40+8)
+        load("target");jsr("render_target");E(0x60)
+        L("step_done");text(5,2,"DONE                                ");setb(SCREEN+4*40+8,screen_code("0"))
+        I(0xa9,255);jsr("render_target");E(0x60)
+        L("is_chord_note");E(0x8a);A(0xac,"target")
+        for j in range(3):A(0xd9,f"tri{j}");R(0xf0,"chord_yes")
+        I(0xa9,0);E(0x60)
+        L("chord_yes");I(0xa9,1);E(0x60)
+        L("count_matches");setb("matched",0);A(0xac,"target")
+        for j in range(3):
+            A(0xb9,f"tri{j}");E(0xaa);A(0xbd,HELD);R(0xf0,f"tri_missing{j}")
+            A(0xee,"matched");L(f"tri_missing{j}")
+        E(0x60)
+    else:
+        L("show_step")
+        text(5,2,"NEXT:      FINGER:  ")
+        A(0xac,"phrase");A(0xb9,"lengths");E(0x18);I(0x69,screen_code("0"));A(0x8d,SCREEN+4*40+10)
+        load("step");A(0xd9,"lengths");R(0xb0,"step_done")
+        E(0x18);I(0x69,screen_code("1"));A(0x8d,SCREEN+4*40+8)
+        jsr("expected");A(0xae,"target")
+        for j in range(4):A(0xbd,f"pitch{j}");A(0x8d,SCREEN+5*40+8+j)
+        A(0xbd,"fingers");A(0x8d,SCREEN+5*40+21)
+        load("target");jsr("render_target");E(0x60)
+        L("step_done");A(0xb9,"lengths");E(0x18);I(0x69,screen_code("0"));A(0x8d,SCREEN+4*40+8)
+        text(5,2,"DONE               ");I(0xa9,255);jsr("render_target");E(0x60)
     L("draw")
     I(0xa2,0);L("common_copy")
     for j in range(4):A(0xbd,"common",j*256);A(0x9d,SCREEN+j*256)
     E(0xe8);R(0xd0,"common_copy")
-    for i,(_,name,_) in enumerate(SONGS):
+    for i,(_,name,_) in enumerate(songs):
         load("song");I(0xc9,i);R(0xd0,f"not_song{i}")
         text(2,2,name);jmp("draw_phrase");L(f"not_song{i}")
-    L("draw_phrase");A(0xae,"phrase");A(0xbd,"local_numbers");E(0x18);I(0x69,screen_code("0"));A(0x8d,SCREEN+3*40+9)
-    A(0xae,"song");A(0xbd,"song_lengths");E(0x18);I(0x69,screen_code("0"));A(0x8d,SCREEN+3*40+11)
+    L("draw_phrase");A(0xae,"phrase");A(0xbd,"local_numbers");E(0x18);I(0x69,screen_code("0"));A(0x8d,SCREEN+3*40+(8 if chord_mode else 9))
+    A(0xae,"song");A(0xbd,"song_lengths");E(0x18);I(0x69,screen_code("0"));A(0x8d,SCREEN+3*40+(10 if chord_mode else 11))
     load("whole");R(0xf0,"draw_step")
-    text(3,24,"WHOLE SONG")
+    if not chord_mode:text(3,24,"WHOLE SONG")
     L("draw_step");jsr("show_auto");jsr("show_step");E(0x60)
     L("show_auto");load("auto_next");R(0xf0,"auto_off")
     text(4,24,"A AUTO: ON ");E(0x60)
     L("auto_off");text(4,24,"A AUTO: OFF");E(0x60)
-    L("show_demo_header");text(5,2,"LISTENING          ");E(0x60)
+    L("show_demo_header");text(5,2,"LISTENING".ljust(36) if chord_mode else "LISTENING          ")
+    if chord_mode:text(3,16,"".ljust(23))
+    E(0x60)
     L("demo_cue")
     load("demo");I(0xc9,3);R(0xd0,"demo_no_cue")
     load("listen_no");R(0xf0,"demo_full_index")
-    load("phrase");E(0x18);I(0x69,len(SONGS));E(0xaa);jmp("demo_bounds")
+    load("phrase");E(0x18);I(0x69,len(songs));E(0xaa);jmp("demo_bounds")
     L("demo_full_index");A(0xae,"song")
     L("demo_bounds");A(0xbd,"demo_ends");store("cue_end");A(0xbd,"demo_starts");E(0xaa)
     L("demo_find");A(0xec,"cue_end");R(0xb0,"demo_no_cue")
@@ -342,7 +417,13 @@ def build():
     load(SEQ+9);A(0xdd,"demo_hi");R(0x90,"demo_found");R(0xd0,"demo_next")
     load(SEQ+8);A(0xdd,"demo_lo");R(0x90,"demo_found")
     L("demo_next");E(0xe8);jmp("demo_find")
-    L("demo_found");A(0xbd,"demo_notes");jsr("render_target");E(0x60)
+    L("demo_found");A(0xbd,"demo_notes")
+    if chord_mode:
+        E(0x48)
+        for i,(name,notes,fingers) in enumerate(CHORDS):
+            I(0xc9,i);R(0xd0,f"demo_name_not{i}");text(3,16,name.ljust(23));jmp("demo_name_done");L(f"demo_name_not{i}")
+        L("demo_name_done");E(0x68)
+    jsr("render_target");E(0x60)
     L("demo_no_cue");I(0xa9,255);jsr("render_target");E(0x60)
     # Restore previous XOR cue, apply new. No per-poll bitmap rebuild.
     L("render_target");A(0xcd,"visible");R(0xf0,"render_done")
@@ -350,7 +431,15 @@ def build():
     load("new_visible");store("visible");jsr("xor_key")
     L("render_done");E(0x60)
     L("xor_key")
-    for i,n in enumerate(PITCH.values()):
+    if chord_mode:
+        # XOR the same per-key masks in succession. Distinct key faces
+        # are disjoint, including when their byte columns overlap.
+        for i,(_,notes,_) in enumerate(CHORDS):
+            I(0xc9,i);R(0xd0,f"not_chord{i}")
+            for n in notes:I(0xa9,key_pitches.index(n)*3);jsr("patch_start")
+            E(0x60);L(f"not_chord{i}")
+        E(0x60)
+    for i,n in enumerate(() if chord_mode else key_pitches):
         I(0xc9,n);R(0xd0,f"not_key{i}");I(0xa9,i*3);jmp("patch_start");L(f"not_key{i}")
     E(0x60)
     L("patch_start");store("patch_index");setb("patch_left",3)
@@ -379,6 +468,7 @@ def build():
               "fileerror":"DEMO FILE / PLAY ERROR","external":"STOP OTHER TAKE / LOOP",
               "demo":"LISTENING... SPACE STOPS","done":"YOUR TURN - PLAY THE NOTE",
               "complete":"PHRASE COMPLETE! N NEXT","songcomplete":"SONG COMPLETE! T AGAIN"}
+    if chord_mode:messages.update(play="PLAY ALL THREE NOTES",release="CORRECT - RELEASE ALL KEYS",complete="CHORD COMPLETE! N NEXT",songcomplete="LESSON COMPLETE! T AGAIN",done="YOUR TURN - PLAY CHORD")
     for name,t in messages.items():
         L("msg_"+name);I(0xa2,0);L("msg_"+name+"_copy")
         A(0xbd,"msg_"+name+"_text");A(0x9d,SCREEN+18*40+10);E(0xe8);I(0xe0,29);R(0xd0,"msg_"+name+"_copy");E(0x60)
@@ -428,22 +518,26 @@ def build():
     sio("seqquery",0x59,SEQ,16,1,b"AXS!\x02")
     sio("filequery",0x5a,FILE,40,None,b"AXF!")
     L("bad");I(0xa9,0);E(0x60)
-    L("starts");E(*STARTS)
-    L("song_letters");E(*(ord(s[0]) for s in SONGS))
-    L("local_numbers");E(*(pi+1 for _,pi,*_ in PHRASES))
-    L("last_flags");E(*(int(pi+1==len(SONGS[si][2])) for si,pi,*_ in PHRASES))
-    L("lengths");E(*(len(n) for _,_,n,_,_ in PHRASES))
-    L("song_lengths");E(*(len(s[2]) for s in SONGS))
-    L("fingers");E(*(screen_code(str(next((FINGERS[c] for c,p in PITCH.items() if p==n),0))) for n in range(128)))
+    L("starts");E(*starts)
+    L("song_letters");E(*(ord(s[0]) for s in songs))
+    L("local_numbers");E(*(pi+1 for _,pi,*_ in phrases))
+    L("last_flags");E(*(int(pi+1==len(songs[si][2])) for si,pi,*_ in phrases))
+    L("lengths");E(*(len(n) for _,_,n,_,_ in phrases))
+    L("song_lengths");E(*(len(s[2]) for s in songs))
+    if chord_mode:
+        for j in range(3):
+            L(f"tri{j}");E(*(notes[j] for _,notes,_ in CHORDS))
+    else:
+        L("fingers");E(*(screen_code(str(next((FINGERS[c] for c,p in pitches.items() if p==n),0))) for n in range(128)))
     L("demo_starts");E(*demo_starts);L("demo_ends");E(*demo_ends);L("demo_notes");E(*demo_notes)
     L("demo_lo");E(*(n&255 for n in demo_times));L("demo_hi");E(*(n>>8 for n in demo_times))
-    L("pitches");E(*(p for _,_,n,_,_ in PHRASES for p in ([PITCH[c] for c in n]+[0]*(8-len(n)))))
+    L("pitches");E(*(p for _,_,n,_,_ in phrases for p in ([pitches[c] for c in n]+[0]*(8-len(n)))))
     for j in range(4):
         L(f"pitch{j}");E(*(screen_code(note_name(n).ljust(4)[j]) for n in range(128)))
-    for name in ("song","phrase","step","whole","active","state","lost","resync","demo","owned","notice","wait","listen_no","files","truncated","fileindex","event","held_count","good","last_wrong","target","visible","new_visible","patch_index","patch_left","cue_end","auto_next","editor_status"):
+    for name in ("song","phrase","step","whole","active","state","lost","resync","demo","owned","notice","wait","listen_no","files","truncated","fileindex","event","held_count","good","last_wrong","target","visible","new_visible","patch_index","patch_left","cue_end","auto_next","editor_status","matched"):
         L(name);E(0)
     L("saved");E(*bytes(len(regs)));L("counters");E(*bytes(8))
-    L("wanted");E(*b"TUTM00.MID")
+    L("wanted");E(*(b"CHDA00.MID" if chord_mode else b"TUTM00.MID"))
     for i,(_,mask) in enumerate(patches):L(f"mask{i}");E(*mask)
     L("patch_lo");E(*(a.labels[f"mask{i}"]&255 for i in range(len(patches))))
     L("patch_hi");E(*(a.labels[f"mask{i}"]>>8 for i in range(len(patches))))
@@ -456,6 +550,12 @@ def build():
         (4,2,"STEP: 0/0"),(5,2,"NEXT:      FINGER:  "),(18,2,"STATUS: "),
         (20,2,"1 MARY  2 ODE  3 TWINKLE"),(21,2,"D SONG DEMO  L PHRASE DEMO"),
         (22,2,"N/B PHRASE  W WHOLE  T RETRY"),(23,2,"A AUTO  SPACE STOP  ESC EXIT")]:common_text(row,col,t)
+    if chord_mode:
+        common=bytearray(1024)
+        for row,col,t in [(0,7,"PICO CHORD TUTOR V0.1"),(3,2,"CHORD 0/0"),
+          (4,2,"HELD: 0/3"),(18,2,"STATUS: "),(20,2,"1 MAJOR  2 MINOR  3 PROGRESSION"),
+          (21,2,"D SET DEMO  L CHORD DEMO"),(22,2,"N/B CHORD  W ALL  T RETRY"),
+          (23,2,"A AUTO  SPACE STOP  ESC EXIT")]:common_text(row,col,t)
     L("common");E(*common)
     code=a.finish();assert BASE+len(code)<=REPLY,hex(BASE+len(code))
     bottom=SCREEN+18*40

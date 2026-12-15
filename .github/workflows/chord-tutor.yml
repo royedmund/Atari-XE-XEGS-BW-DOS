@@ -1,0 +1,32 @@
+name: Atari chord tutor
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'PICO/tools/build_chord_tutor.py'
+      - 'PICO/tools/build_song_tutor.py'
+      - 'PICO/tests/test_chord_tutor.py'
+      - 'PICO/tests/test_song_tutor.py'
+      - 'PICO/tools/asm6502.py'
+      - '.github/workflows/chord-tutor.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install py65
+      - run: python PICO/tests/test_chord_tutor.py
+      - run: python PICO/tests/test_song_tutor.py
+      - run: python PICO/tests/test_piano_tutor.py
+      - run: python PICO/tools/build_chord_tutor.py build/ATARI/CHORDTUT.XEX --demos build/MIDI/CHORDTUT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Chord-Tutor-V01
+          path: build/
+          if-no-files-found: error

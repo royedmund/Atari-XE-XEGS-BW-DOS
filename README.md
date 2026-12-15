@@ -146,6 +146,10 @@ The Windows two-pane File Manager adds SD MIDI (`0:/MIDI/`) for direct .MID uplo
 
 [SONGTUT.XEX](PICO/docs/song-tutor.md) — beginner public-domain melodies in a single octave (C3–A3), whole-song and phrase demonstrations, 320-pixel high-resolution 37-key keyboard, finger guidance and wait-for-note practice. Uses existing AXIOM transport, with separate demo MIDI files. V0.3 adds an A AUTO toggle (on by default) and a CIO-based DOS text-screen reset on ESC; hardware retest pending. **Real-hardware milestone, 15 December 2026:** SONGTUT V0.2 running on the Atari XEGS, showing the full labelled 37-key keyboard and completion of Ode to Joy, phrase 2 of 4 (step 7/7).
 
+## Pico Chord Tutor V0.1
+
+[CHORDTUT.XEX](PICO/docs/chord-tutor.md) — shares SONGTUT's high-resolution 37-key keyboard, automatic advancement, demonstration playback and clean DOS exit. Six white-key triads within C3–B3, three practice sets including C–G–Am–F, exact three-note hold/release scoring and right-hand fingering. No firmware changes. Hardware testing pending.
+
 ## Pico Piano Tutor V0.2
 
 [PIANOTUT.XEX](PICO/docs/piano-tutor.md) — six beginner root-position chords, five-line treble staff, keyboard/finger positions, live channel-1 note matching with wrong-note names and octaves, record/replay/stop and new MIDI save using the existing AXIOM service. No firmware changes. Original chord demo MIDI is optional. Candidate pending real-hardware commissioning.
