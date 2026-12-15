@@ -83,8 +83,8 @@ def build():
     load(BUF+7);I(0xc9,2);R(0xf0,'busy')
     cmd('D');check();load(BUF+4);R(0xd0,'direrror')
     load(BUF+5);I(0xc9,65);R(0xb0,'fatal');store('count')
-    load(BUF+7);R(0xf0,'no_more');txt(19,12,'64+');jmp('dir_count')
-    L('no_more');load('count');jsr('hex');store(SCREEN+19*40+13);E(0x8a);store(SCREEN+19*40+12)
+    load(BUF+7);R(0xf0,'no_more');txt(19,14,'+')
+    L('no_more');load('count');jsr('decimal');store(SCREEN+19*40+13);E(0x8a);store(SCREEN+19*40+12)
     L('dir_count');load('count');R(0xf0,'empty')
     setb('fetch',0)
     L('fetch_loop');load('fetch');E(0xaa,0xe8);I(0xa9,ord('D'));jsr('sio');check()
@@ -172,7 +172,7 @@ def build():
     L('blankchar');I(0xa9,0)
     L('writechar');L('list_write');A(0x99,SCREEN);E(0xc8);I(0xc0,20);R(0xd0,'copychar')
     A(0xee,'row');load('row');I(0xc9,16);R(0x90,'list_row')
-    load('selected');E(0x18);I(0x69,1);jsr('hex');store(SCREEN+15*40+9);E(0x8a);store(SCREEN+15*40+8)
+    load('selected');E(0x18);I(0x69,1);jsr('decimal');store(SCREEN+15*40+9);E(0x8a);store(SCREEN+15*40+8)
     E(0x60)
     # Note-on peaks are interval samples from actual USB MIDI transmission.
     L('visual')
@@ -204,6 +204,7 @@ def build():
     E(0x38);I(0xe9,32);E(0x60)
     L('char_blank');I(0xa9,0);E(0x60)
     L('char_unknown');I(0xa9,ord('?')-32);E(0x60)
+    L('decimal');I(0xa2,16);L('dec_loop');I(0xc9,10);R(0x90,'dec_done');E(0x38);I(0xe9,10);E(0xe8);jmp('dec_loop');L('dec_done');E(0x18);I(0x69,16);E(0x60)
     L('hex');store('tmp');E(0x4a,0x4a,0x4a,0x4a,0xaa);A(0xbd,'hexdata');E(0xaa);load('tmp');I(0x29,15);E(0xa8);A(0xb9,'hexdata');E(0x60)
     # A command, X AUX1. Validate complete response and protocol magic.
     L('sio');store(0x302);A(0x8e,0x30a);store('command')
