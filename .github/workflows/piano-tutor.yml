@@ -1,0 +1,30 @@
+name: Atari piano tutor
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'PICO/tools/build_piano_tutor.py'
+      - 'PICO/tests/test_piano_tutor.py'
+      - 'PICO/tools/asm6502.py'
+      - 'PICO/tools/check_midi.py'
+      - '.github/workflows/piano-tutor.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install py65
+      - run: python PICO/tests/test_piano_tutor.py
+      - run: python PICO/tools/build_piano_tutor.py build/ATARI/PIANOTUT.XEX --demo build/MIDI/PTDEMO.MID
+      - run: python PICO/tools/check_midi.py build/MIDI/PTDEMO.MID
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Piano-Tutor-V01
+          path: build/
+          if-no-files-found: error

@@ -69,7 +69,7 @@ def lesson_screens():
                 put(16,col+1,str((1,3,5)[notes.index(n)]))
             if j in (0,1,3,4,5,7,8):put(14,col+2,"#")
         put(14,35,"|");put(15,35,"|")
-        put(17,2,"HELD TARGETS: "+ " ".join(labels))
+        put(17,2,"HELD: "+ "   ".join(n+" -" for n in labels))
         put(18,2,"STATUS: WAITING FOR MIDI")
         put(19,2,"TAKE: EMPTY")
         put(20,2,"N NEXT B PREV T RESET NOTES")
@@ -106,8 +106,13 @@ def build():
     for j in range(4):A(0xbd,0xe000+j*256);A(0x9d,FONT+j*256)
     E(0xe8);R(0xd0,"copyfont")
     # Custom symbols are only loaded into RAM, not the ROM font.
-    for j,g in enumerate(glyphs):
-        for k,v in enumerate(g):setb(FONT+8*(64+j)+k,v)
+    fontpatch=b"".join(glyphs)
+    for page in range(0,len(fontpatch),256):
+        length=min(256,len(fontpatch)-page)
+        I(0xa2,0);L(f"glyphcopy{page}")
+        A(0xbd,"glyph_data",page);A(0x9d,FONT+512+page);E(0xe8)
+        if length<256:I(0xe0,length)
+        R(0xd0,f"glyphcopy{page}")
     for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,FONT>>8),
                 (0x2c5,0x9e),(0x2c6,0x94),(0x2c8,0x94),(0x22f,0x22)]:setb(p,v)
     setb(CH,255);setb("lesson",0);setb("active",0);setb("state",0);setb("lost",0);setb("resync",0);jsr("clear_held")
@@ -169,11 +174,11 @@ def build():
     L("note_off");I(0xa9,0)
     L("store_note");E(0x48);A(0xbd,REPLY+22);I(0xc9,128);R(0xb0,"invalid_note")
     E(0xaa,0x68);A(0x9d,HELD);jmp("event_next")
-    L("invalid_note");E(0x68);setb("lost",1);jsr("clear_held")
+    L("invalid_note");E(0x68);setb("lost",1);jsr("clear_held");jmp("feedback")
     L("event_next");A(0xee,"event");jmp("event_loop")
     L("drain");jsr("snapshot");jsr("clear_held");load(REPLY+7);R(0xd0,"feedback");setb("resync",0);jmp("feedback")
     L("connecting");setb("active",0);jsr("snapshot");jsr("clear_held")
-    msg("msg_connect");jsr("frame");jmp("main")
+    jsr("blank_marks");msg("msg_connect");jsr("frame");jmp("main")
     L("feedback");jsr("take_display")
     load("lost");R(0xd0,"feedback_lost")
     load("resync");R(0xd0,"feedback_lost")
@@ -186,15 +191,18 @@ def build():
         load("lesson");E(0xaa);A(0xbd,f"notes{j}");E(0xaa);A(0xbd,HELD)
         R(0xf0,f"missing{j}");A(0xee,"matched");I(0xa9,screen_code("+")|128);jmp(f"mark{j}")
         L(f"missing{j}");I(0xa9,screen_code("-"))
-        L(f"mark{j}");A(0x8d,SCREEN+17*40+27+j*3)
+        L(f"mark{j}");A(0x8d,SCREEN+17*40+11+j*7)
     load("count");A(0xcd,"matched");R(0xd0,"feedback_wrong")
     load("matched");I(0xc9,3);R(0xf0,"feedback_correct")
     msg("msg_wait");jmp("end_poll")
     L("feedback_correct");msg("msg_correct");jmp("end_poll")
     L("feedback_wrong");msg("msg_wrong");jmp("end_poll")
-    L("feedback_lost");msg("msg_lost");jmp("end_poll")
-    L("feedback_play");msg("msg_play")
+    L("feedback_lost");jsr("blank_marks");msg("msg_lost");jmp("end_poll")
+    L("feedback_play");jsr("blank_marks");msg("msg_play")
     L("end_poll");jsr("frame");jmp("main")
+    L("blank_marks")
+    for j in range(3):setb(SCREEN+17*40+11+j*7,screen_code("-"))
+    E(0x60)
     L("draw")
     for j in range(len(LESSONS)):
         load("lesson");I(0xc9,j);R(0xd0,f"notlesson{j}")
@@ -215,7 +223,8 @@ def build():
     for name,t in [("msg_connect","CONNECTING MIDI"),("msg_wait","PLAY THE TARGET NOTES"),
                    ("msg_correct","CORRECT! ALL THREE NOTES"),("msg_wrong","EXTRA / WRONG NOTES"),
                    ("msg_lost","RELEASE KEYS, T TO RESET"),("msg_play","PLAYING YOUR RECORDING")]:
-        L(name);text(18,10,t.ljust(29));E(0x60)
+        L(name);I(0xa2,0);L(name+"_copy");A(0xbd,name+"_text");A(0x9d,SCREEN+18*40+10);E(0xe8);I(0xe0,29);R(0xd0,name+"_copy");E(0x60)
+        L(name+"_text");E(*(screen_code(c) for c in t.ljust(29)))
     L("fatal");query(2);text(18,2,"MIDI/SIO ERROR - ESC EXIT           ")
     L("fatal_wait");load(CH);I(0xc9,28);R(0xd0,"fatal_wait");jmp("restore")
     L("exit");query(2)
@@ -250,11 +259,28 @@ def build():
         L(name);E(0)
     L("saved");E(*bytes(len(regs)))
     L("counters");E(*bytes(8))
+    L("glyph_data");E(*fontpatch)
     for j,s in enumerate(screens):L(f"screen{j}");E(*s)
     code=a.finish();assert BASE+len(code)<=REPLY,hex(BASE+len(code))
     dl=bytes([0x70]*3+[0x42,SCREEN&255,SCREEN>>8]+[2]*23+[0x41,DL&255,DL>>8])
     return b"\xff\xff"+seg(BASE,code)+seg(REPLY,bytes(120))+seg(SCREEN,bytes(1024))+seg(DL,dl)+seg(HELD,bytes(128))+seg(0x2e0,bytes([BASE&255,BASE>>8])),a.labels
 
+def demo_midi():
+    """Original six chord examples, two beats held and one beat rest, 60 BPM."""
+    import struct
+    def vlq(n):
+        a=[n&127];n>>=7
+        while n:a.insert(0,(n&127)|128);n>>=7
+        return bytes(a)
+    track=bytearray(b"\x00\xff\x51\x03\x0f\x42\x40\x00\xc0\x00")
+    for i,(_,notes,_) in enumerate(LESSONS):
+        for j,n in enumerate(notes):track+=vlq(96 if i and j==0 else 0)+bytes((0x90,n,80))
+        for j,n in enumerate(notes):track+=vlq(192 if j==0 else 0)+bytes((0x80,n,0))
+    track+=vlq(96)+b"\xff\x2f\x00"
+    return b"MThd"+struct.pack(">IHHH",6,0,1,96)+b"MTrk"+struct.pack(">I",len(track))+track
+
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("output",type=Path,nargs="?",default=Path("PIANOTUT.XEX"))
+    p.add_argument("--demo",type=Path,help="optional original chord demonstration SMF")
     a=p.parse_args();data,_=build();a.output.parent.mkdir(parents=True,exist_ok=True);a.output.write_bytes(data);print(a.output,len(data),"bytes")
+    if a.demo:a.demo.parent.mkdir(parents=True,exist_ok=True);a.demo.write_bytes(demo_midi());print(a.demo,"six chord examples")

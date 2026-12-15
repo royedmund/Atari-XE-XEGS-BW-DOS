@@ -13,6 +13,7 @@ PY=ROOT/"PICO/tools"
 AT=ROOT/"PICO/atari"
 GENERATORS={
     "JUKEBOX.XEX":PY/"build_jukebox.py",
+    "PIANOTUT.XEX":PY/"build_piano_tutor.py",
     "MIDIMON.XEX":PY/"build_midimon.py",
     "PIANO.XEX":PY/"build_piano.py",
     "AXIOM.XEX":PY/"build_axiom.py",
