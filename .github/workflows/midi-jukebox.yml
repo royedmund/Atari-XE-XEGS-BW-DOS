@@ -1,0 +1,23 @@
+name: Atari MIDI jukebox
+on:
+  push:
+    branches: [midi-jukebox-v010]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install py65
+      - run: python PICO/tests/test_jukebox.py
+      - run: python PICO/tools/build_jukebox.py build/ATARI/JUKEBOX.XEX
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JUKEBOX-XEX
+          path: build/ATARI/JUKEBOX.XEX
+          if-no-files-found: error
