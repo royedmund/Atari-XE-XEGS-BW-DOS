@@ -19,7 +19,7 @@ static bool next(Track *t){
     if(!vlq(t,&d)||d>UINT32_MAX-t->tick||t->p==t->end)return false;
     t->tick+=d;return true;
 }
-static int run(const uint8_t *data,size_t size,smf_wait_fn wait,smf_send_fn send,smf_sysex_fn sysex,void *ctx){
+int smf_run_ex(const uint8_t *data,size_t size,smf_wait_fn wait,smf_send_fn send,smf_sysex_fn sysex,void *ctx){
     Track tr[TRACK_MAX]={0};
     if(!data||size<14||memcmp(data,"MThd",4))return 1;
     uint32_t h=be32(data+4);
@@ -36,17 +36,28 @@ static int run(const uint8_t *data,size_t size,smf_wait_fn wait,smf_send_fn send
     }
     if(p!=end)return 1;
     uint32_t last=0,tempo=500000;uint64_t rem=0,total=0;
+    Track *t=NULL;
     for(;;){
-        int k=-1;
-        for(unsigned i=0;i<n;i++)if(tr[i].live&&(k<0||tr[i].tick<tr[k].tick))k=(int)i;
-        if(k<0)return 0;
-        Track *t=&tr[k];
-        uint64_t num=(uint64_t)(t->tick-last)*tempo+rem;
-        uint64_t us=num/div;rem=num%div;last=t->tick;
-        if(us>MAX_US-total)return 1;
-        total+=us;
+        /* A zero delta keeps the previous winner first, including ties
+         * with higher-numbered tracks. Only rescan after advance or EOT. */
+        if(!t || t->tick!=last){
+            t=NULL;
+            for(unsigned i=0;i<n;i++){
+                if(tr[i].live && (!t || tr[i].tick<t->tick))t=&tr[i];
+            }
+            if(!t)return 0;
+        }
+        uint64_t us=0;
+        if(t->tick!=last){
+            uint64_t num=(uint64_t)(t->tick-last)*tempo+rem;
+            us=num/div;
+            rem=num%div;
+            last=t->tick;
+            if(us>MAX_US-total)return 1;
+            total+=us;
+        }
+        /* Even simultaneous events must allow cancellation. */
         if(wait&&!wait(us,ctx))return 2;
-        if(t->p==t->end)return 1;
         uint8_t s=*t->p;
         if(s&128u){t->p++;if(s<0xf0)t->running=s;else t->running=0;}
         else {s=t->running;if(!s)return 1;}
@@ -54,7 +65,7 @@ static int run(const uint8_t *data,size_t size,smf_wait_fn wait,smf_send_fn send
             if(t->p==t->end)return 1;
             uint8_t kind=*t->p++;uint32_t len;
             if(!vlq(t,&len)||len>(size_t)(t->end-t->p))return 1;
-            if(kind==0x2f){if(len||t->p!=t->end||t->sysex_open)return 1;t->live=false;continue;}
+            if(kind==0x2f){if(len||t->p!=t->end||t->sysex_open)return 1;t->live=false;t=NULL;continue;}
             if(kind==0x51){
                 if(len!=3)return 1;
                 tempo=((uint32_t)t->p[0]<<16)|((uint32_t)t->p[1]<<8)|t->p[2];
@@ -87,9 +98,6 @@ static int run(const uint8_t *data,size_t size,smf_wait_fn wait,smf_send_fn send
     }
 }
 
-int smf_run_ex(const uint8_t *data,size_t size,smf_wait_fn wait,smf_send_fn send,smf_sysex_fn sysex,void *ctx){
-    return run(data,size,wait,send,sysex,ctx);
-}
 int smf_run(const uint8_t *data,size_t size,smf_wait_fn wait,smf_send_fn send,void *ctx){
-    return run(data,size,wait,send,NULL,ctx);
+    return smf_run_ex(data,size,wait,send,NULL,ctx);
 }

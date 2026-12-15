@@ -24,7 +24,37 @@ static bool fail_packet(uint8_t cin,uint8_t a,uint8_t b,uint8_t c,void *ctx){
 static bool fail_sysex(const uint8_t *p,size_t n,void *ctx){
     return smf_sysex_packets(p,n,fail_packet,ctx);
 }
+static unsigned waits,notes;
+static bool check_delay(uint64_t us,void *ctx){
+    static const uint64_t expected[]={166666,0,0,0,166667,166667,0};
+    assert(waits<sizeof expected/sizeof expected[0]);
+    assert(us==expected[waits++]);
+    return !ctx || waits!=2;
+}
+static bool check_order(uint8_t s,uint8_t a,uint8_t b,void *ctx){
+    (void)ctx;
+    assert(s==0x90 && a==60+notes && b==90);
+    notes++;
+    return true;
+}
+static void test_simultaneous(void){
+    /* Track zero wins ties and ends before track one at tick one.
+     * PPQN 3 forces fractional microseconds across the chord. */
+    static const uint8_t song[]={
+        'M','T','h','d',0,0,0,6,0,1,0,2,0,3,
+        'M','T','r','k',0,0,0,11,
+        1,0x90,60,90,0,61,90,0,0xff,0x2f,0,
+        'M','T','r','k',0,0,0,14,
+        1,0x90,62,90,1,63,90,1,64,90,0,0xff,0x2f,0
+    };
+    assert(smf_run(song,sizeof song,check_delay,check_order,NULL)==0);
+    assert(waits==7 && notes==5);
+    waits=notes=0;
+    assert(smf_run(song,sizeof song,check_delay,check_order,&waits)==2);
+    assert(waits==2 && notes==1);
+}
 int main(void){
+    test_simultaneous();
     static const uint8_t song[]={
         'M','T','h','d',0,0,0,6,0,0,0,1,0,96,
         'M','T','r','k',0,0,0,12,
