@@ -1,4 +1,4 @@
-# Pico Piano Tutor V0.1
+# Pico Piano Tutor V0.2
 
 Native 64K XL/XE/XEGS program for the existing PicoSIO V0.5.9 AXIOM service (no firmware change). Use OPTION cold boot, D2:>TOOLS, stop other MIDI applications first. A fresh AXIOM session discards any previous volatile take. Save that take before leaving the previous application.
 
@@ -14,7 +14,7 @@ Six root-position natural-note triads, C4=60: C major, D minor, E minor, F major
 | S | Save stopped ready take to a new TAKE####.MID in SD /MIDI; no overwrite |
 | ESC | Release AXIOM lease, discard volatile take and restore display |
 
-The Pico schedules timestamped MIDI, forwards live input and handles note cleanup. The Atari consumes six RX events per batch using R/4, polls AXS! v2, posts Y/6, Y/2, Y/1 and uses Z/2 for explicit Save New. Note-off and note-on velocity zero release notes; CC120/123 clear held state. A chord is correct only when exactly the three expected notes are held; extra notes are reported. Dropped/malformed counter changes disable feedback until release/reset. No scoring during replay. Playback is of the recorded performance; an optional original PTDEMO.MID can be played separately with JUKEBOX or MIDIPICO, avoiding replacement of a RAM take. No automatic advance, accompaniment, inversions, left-hand mode, sharps/flats or persistent progress in V0.1. The demo uses six original elementary triads, not existing commercial songs.
+The Pico schedules timestamped MIDI, forwards live input and handles note cleanup. The Atari consumes six RX events per batch using R/4, polls AXS! v2, posts Y/6, Y/2, Y/1 and uses Z/2 for explicit Save New. Note-off and note-on velocity zero release notes; CC120/123 clear held state. A chord is correct only when exactly the three expected notes are held; V0.2 names wrong held notes explicitly (e.g. WRONG: F#4 C5), using scientific pitch notation with MIDI 60 = C4. Up to four wrong held notes are listed in ascending pitch order; + indicates more. If no wrong notes are held and the chord is incomplete, LAST WRONG shows the most recent wrong note-on until the next correct note-on, lesson change, tracker reset or transport reset. This preserves feedback for a short wrong tap. Correct chords take priority after releasing extras. Sharps are used for black-key names; pitch labels cover all 128 MIDI notes, C-1 through G9. Target note marks and exact-pitch matching are unchanged. Dropped/malformed counter changes disable feedback until release/reset. No scoring during replay. Playback is of the recorded performance; an optional original PTDEMO.MID can be played separately with JUKEBOX or MIDIPICO, avoiding replacement of a RAM take. No automatic advance, accompaniment, inversions, left-hand mode, sharp/flat chord lessons or persistent progress in V0.2. The demo uses six original elementary triads, not existing commercial songs.
 
 Build from the repository root:
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PIANOTUT V0.1: native chord tutor for the existing AXIOM MIDI service."""
+"""PIANOTUT V0.2: native chord tutor for the existing AXIOM MIDI service."""
 from pathlib import Path
 import argparse
 from asm6502 import ASM,seg
@@ -16,6 +16,10 @@ LESSONS=(
     ("A MINOR",(69,72,76),("A4","C5","E5")),
 )
 WHITE=(60,62,64,65,67,69,71,72,74,76)
+PITCH_NAMES=('C','C#','D','D#','E','F','F#','G','G#','A','A#','B')
+def note_name(n):
+    assert 0<=n<128
+    return PITCH_NAMES[n%12]+str(n//12-1)
 def screen_code(c):
     assert 32<=ord(c)<=95,c
     return ord(c)-32
@@ -30,7 +34,7 @@ def lesson_screens():
         def put(row,col,t,inv=False):
             assert col+len(t)<=40
             for j,c in enumerate(t):s[row*40+col+j]=(64 if c=='|' else screen_code(c))|(128 if inv else 0)
-        put(0,6,"PICO PIANO TUTOR V0.1")
+        put(0,6,"PICO PIANO TUTOR V0.2")
         put(2,3,name,True);put(2,23,"RH 1-3-5")
         put(3,4,"TREBLE STAFF")
         put(8,0,"G4")
@@ -130,7 +134,7 @@ def build():
     I(0xa9,0);jmp("choose")
     L("prev");load("lesson");R(0xd0,"prevdec");I(0xa9,len(LESSONS))
     L("prevdec");E(0x38);I(0xe9,1)
-    L("choose");A(0x8d,"lesson");jsr("draw");jmp("poll")
+    L("choose");A(0x8d,"lesson");setb("last_wrong",255);jsr("draw");jmp("poll")
     L("reset");setb("lost",0);jsr("clear_held");setb("resync",1);jmp("poll")
     L("record");load("active");R(0xf0,"poll");load("state");I(0xc9,1);R(0xf0,"poll");I(0xc9,3);R(0xf0,"poll")
     seq(6);I(0xc9,1);R(0xd0,"fatal");jsr("clear_held");jmp("poll")
@@ -173,7 +177,11 @@ def build():
     L("note_on");A(0xbd,REPLY+23);R(0xf0,"note_off");I(0xa9,1);jmp("store_note")
     L("note_off");I(0xa9,0)
     L("store_note");E(0x48);A(0xbd,REPLY+22);I(0xc9,128);R(0xb0,"invalid_note")
-    E(0xaa,0x68);A(0x9d,HELD);jmp("event_next")
+    E(0xaa,0x68);A(0x9d,HELD);R(0xf0,"event_next")
+    # Remember a wrong note-on even if its note-off arrives in this batch.
+    jsr("is_target");R(0xf0,"remember_wrong")
+    setb("last_wrong",255);jmp("event_next")
+    L("remember_wrong");A(0x8e,"last_wrong");jmp("event_next")
     L("invalid_note");E(0x68);setb("lost",1);jsr("clear_held");jmp("feedback")
     L("event_next");A(0xee,"event");jmp("event_loop")
     L("drain");jsr("snapshot");jsr("clear_held");load(REPLY+7);R(0xd0,"feedback");setb("resync",0);jmp("feedback")
@@ -194,9 +202,29 @@ def build():
         L(f"mark{j}");A(0x8d,SCREEN+17*40+11+j*7)
     load("count");A(0xcd,"matched");R(0xd0,"feedback_wrong")
     load("matched");I(0xc9,3);R(0xf0,"feedback_correct")
+    load("last_wrong");I(0xc9,255);R(0xd0,"feedback_last")
     msg("msg_wait");jmp("end_poll")
     L("feedback_correct");msg("msg_correct");jmp("end_poll")
-    L("feedback_wrong");msg("msg_wrong");jmp("end_poll")
+    L("feedback_wrong");msg("msg_wrong");setb("shown",0);I(0xa2,0)
+    # List up to four wrong held pitches, lowest first, and mark overflow.
+    L("wrong_scan");A(0xbd,HELD);R(0xf0,"wrong_next")
+    jsr("is_target");R(0xd0,"wrong_next")
+    load("shown");I(0xc9,20);R(0xf0,"wrong_more")
+    A(0xac,"shown")
+    for j in range(4):
+        A(0xbd,f"pitch{j}");A(0x99,SCREEN+18*40+17+j)
+    load("shown");E(0x18);I(0x69,5);A(0x8d,"shown")
+    L("wrong_next");E(0xe8);I(0xe0,128);R(0xd0,"wrong_scan");jmp("end_poll")
+    L("wrong_more");setb(SCREEN+18*40+37,screen_code("+"));jmp("end_poll")
+    L("feedback_last");msg("msg_last");A(0xae,"last_wrong")
+    for j in range(4):
+        A(0xbd,f"pitch{j}");A(0x8d,SCREEN+18*40+22+j)
+    jmp("end_poll")
+    # X is MIDI pitch; preserve X, clobber Y; A=1 for target, 0 otherwise.
+    L("is_target");E(0x8a);A(0xac,"lesson")
+    for j in range(3):A(0xd9,f"notes{j}");R(0xf0,"is_yes")
+    I(0xa9,0);E(0x60)
+    L("is_yes");I(0xa9,1);E(0x60)
     L("feedback_lost");jsr("blank_marks");msg("msg_lost");jmp("end_poll")
     L("feedback_play");jsr("blank_marks");msg("msg_play")
     L("end_poll");jsr("frame");jmp("main")
@@ -212,7 +240,7 @@ def build():
         E(0xe8);R(0xd0,f"copy{j}");E(0x60)
         L(f"notlesson{j}")
     E(0x60)
-    L("clear_held");I(0xa2,0);I(0xa9,0);L("clearloop");A(0x9d,HELD);E(0xe8);I(0xe0,128);R(0xd0,"clearloop");E(0x60)
+    L("clear_held");setb("last_wrong",255);I(0xa2,0);I(0xa9,0);L("clearloop");A(0x9d,HELD);E(0xe8);I(0xe0,128);R(0xd0,"clearloop");E(0x60)
     L("snapshot")
     for j in range(8):load(REPLY+8+j);A(0x8d,"counters",j)
     E(0x60)
@@ -221,7 +249,7 @@ def build():
         A(0xbd,f"take{j}");A(0x8d,SCREEN+19*40+8+j)
     E(0x60)
     for name,t in [("msg_connect","CONNECTING MIDI"),("msg_wait","PLAY THE TARGET NOTES"),
-                   ("msg_correct","CORRECT! ALL THREE NOTES"),("msg_wrong","EXTRA / WRONG NOTES"),
+                   ("msg_correct","CORRECT! ALL THREE NOTES"),("msg_wrong","WRONG: "),("msg_last","LAST WRONG: "),
                    ("msg_lost","RELEASE KEYS, T TO RESET"),("msg_play","PLAYING YOUR RECORDING")]:
         L(name);I(0xa2,0);L(name+"_copy");A(0xbd,name+"_text");A(0x9d,SCREEN+18*40+10);E(0xe8);I(0xe0,29);R(0xd0,name+"_copy");E(0x60)
         L(name+"_text");E(*(screen_code(c) for c in t.ljust(29)))
@@ -252,10 +280,12 @@ def build():
     L("bad");I(0xa9,0);E(0x60)
     for j in range(3):
         L(f"notes{j}");E(*(notes[j] for _,notes,_ in LESSONS))
+    for j in range(4):
+        L(f"pitch{j}");E(*(screen_code(note_name(n).ljust(4)[j]) for n in range(128)))
     states=("EMPTY","RECORD","READY","PLAYING","FULL","ERROR")
     for j in range(8):
         L(f"take{j}");E(*(screen_code(s.ljust(8)[j]) for s in states))
-    for name in ("lesson","active","state","lost","resync","event","count","matched"):
+    for name in ("lesson","active","state","lost","resync","event","count","matched","last_wrong","shown"):
         L(name);E(0)
     L("saved");E(*bytes(len(regs)))
     L("counters");E(*bytes(8))

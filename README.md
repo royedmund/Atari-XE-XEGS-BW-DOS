@@ -142,9 +142,9 @@ This deliberately enables experimental D4 writes and raw serial terminal for the
 
 The Windows two-pane File Manager adds SD MIDI (`0:/MIDI/`) for direct .MID upload/download and listing, with existing CRC, overwrite and storage safeguards. No PICOHD rebuild. V0.5.10 required for the new remote listing/download; legacy TRANSFER and D1–D4/D8 behaviour unchanged. [Serial documentation](PICO/docs/pc-serial.md#v0510--file-manager-v046--sd-midi-exchange). Physical commissioning pending.
 
-## Pico Piano Tutor V0.1
+## Pico Piano Tutor V0.2
 
-[PIANOTUT.XEX](PICO/docs/piano-tutor.md) — six beginner root-position chords, five-line treble staff, keyboard/finger positions, live channel-1 note matching, record/replay/stop and new MIDI save using the existing AXIOM service. No firmware changes. Original chord demo MIDI is optional. Candidate pending real-hardware commissioning.
+[PIANOTUT.XEX](PICO/docs/piano-tutor.md) — six beginner root-position chords, five-line treble staff, keyboard/finger positions, live channel-1 note matching with wrong-note names and octaves, record/replay/stop and new MIDI save using the existing AXIOM service. No firmware changes. Original chord demo MIDI is optional. Candidate pending real-hardware commissioning.
 
 ## Consolidated PICOHD image v002
 

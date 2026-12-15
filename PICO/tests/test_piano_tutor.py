@@ -3,7 +3,7 @@ import sys,struct
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tools"))
 from py65.devices.mpu6502 import MPU
-from build_piano_tutor import build,lesson_screens,demo_midi,LESSONS,SCREEN,CH,RTC,HELD,FONT
+from build_piano_tutor import build,lesson_screens,demo_midi,note_name,LESSONS,SCREEN,CH,RTC,HELD,FONT
 from check_midi import check
 class Machine:
     def __init__(self):
@@ -59,6 +59,7 @@ def test():
     screens,glyphs=lesson_screens()
     assert len(screens)==6 and len(glyphs)<=64
     assert check(demo_midi())[0]==0
+    assert [note_name(n) for n in (0,1,12,60,61,66,72,127)]==["C-1","C#-1","C0","C4","C#4","F#4","C5","G9"]
     c=Machine();c.run("main")
     assert c.m[0x2f4]==FONT>>8 and c.get("active")==1
     assert "C MAJOR" in c.line(2)
@@ -68,14 +69,29 @@ def test():
     c.notes((9,0x90,67,100))
     assert "CORRECT!" in c.line(18) and c.get("matched")==3
     c.notes((9,0x90,61,100))
-    assert "EXTRA / WRONG" in c.line(18)
+    assert "WRONG: C#4" in c.line(18)
     c.notes((9,0x90,61,0))
     assert "CORRECT!" in c.line(18)
     c.notes((8,0x80,64,0))
     assert c.get("matched")==2 and "CORRECT!" not in c.line(18)
     c.notes((11,0xb0,123,0))
     assert sum(c.m[HELD:HELD+128])==0
-    c.key(35);assert c.get("lesson")==1 and "D MINOR" in c.line(2)
+    c.notes((9,0x90,72,100),(9,0x90,66,100),(9,0x90,61,100))
+    assert "WRONG: C#4  F#4  C5" in c.line(18),c.line(18)
+    c.notes((9,0x90,0,100),(9,0x90,1,100))
+    assert "WRONG: C-1  C#-1 C#4  F#4" in c.line(18) and c.line(18)[37]=="+",c.line(18)
+    c.notes((11,0xb0,123,0))
+    c.notes((9,0x90,127,100),(9,0x90,127,0))
+    assert "LAST WRONG: G9" in c.line(18),c.line(18)
+    c.tick();assert "LAST WRONG: G9" in c.line(18)
+    c.notes((9,0x90,60,100));assert "PLAY THE TARGET" in c.line(18)
+    c.notes((11,0xb0,123,0))
+    c.notes((9,0x90,66,100),(8,0x80,66,0))
+    assert "LAST WRONG: F#4" in c.line(18)
+    c.key(45);assert "PLAY THE TARGET" in c.line(18)
+    c.notes((9,0x90,72,100),(8,0x80,72,0))
+    assert "LAST WRONG: C5" in c.line(18)
+    c.key(35);assert c.get("lesson")==1 and "D MINOR" in c.line(2) and "LAST WRONG" not in c.line(18)
     c.notes((9,0x90,62,100),(9,0x90,65,100),(9,0x90,69,100))
     assert "CORRECT!" in c.line(18)
     c.dropped=1;c.tick();assert "T TO RESET" in c.line(18)
@@ -85,5 +101,5 @@ def test():
     c.key(10);assert c.state==3 and "PLAYING YOUR" in c.line(18)
     c.key(33);c.key(62);assert (0x5a,0,2) in c.ops and "TAKE0001.MID" in c.line(23)
     c.m[CH]=28;c.run("restore",True);assert c.ops[-1]==(0x52,2,0)
-    print("PASS six lessons, font, exact triads, note releases, wrong notes, loss/reset, record/replay, save-new and exit cleanup")
+    print("PASS six lessons, font, exact triads, note releases, wrong note names, fast taps, multiple pitches, octave extremes, loss/reset, record/replay, save-new and exit cleanup")
 if __name__=="__main__":test()
