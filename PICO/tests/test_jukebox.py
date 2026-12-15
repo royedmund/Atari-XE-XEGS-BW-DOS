@@ -1,0 +1,128 @@
+"""JUKEBOX instruction-level tests using py65, mocked SIO and VBI clock."""
+import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
+from py65.devices.mpu6502 import MPU
+from build_jukebox import build, SCREEN, CH, RTC
+
+class Machine:
+    def __init__(self,n=20):
+        self.cpu=MPU()
+        self.m=self.cpu.memory
+        data,self.labels=build()
+        p=2
+        while p<len(data):
+            lo=int.from_bytes(data[p:p+2],'little')
+            hi=int.from_bytes(data[p+2:p+4],'little')
+            p+=4
+            self.m[lo:hi+1]=data[p:p+hi-lo+1]
+            p+=hi-lo+1
+        self.cpu.pc=self.labels['start']
+        self.m[0xd20a]=157
+        self.m[0x22f]=0x22
+        self.m[0x2f4]=0xe0
+        self.files=[f'SONG{i+1:04d}.MID' for i in range(n)]
+        self.state=0
+        self.usb=1
+        self.slot=0
+        self.ops=[]
+        self.vel=0
+    def get(self,name): return self.m[self.labels[name]]
+    def step(self):
+        self.m[RTC]=(self.m[RTC]+1)&255
+        if self.cpu.pc==0xe459:
+            self.sio()
+            self.cpu.sp=(self.cpu.sp+1)&255
+            lo=self.m[0x100+self.cpu.sp]
+            self.cpu.sp=(self.cpu.sp+1)&255
+            hi=self.m[0x100+self.cpu.sp]
+            self.cpu.pc=((hi<<8|lo)+1)&65535
+        else:self.cpu.step()
+    def run(self,label,advance=False):
+        if advance:self.step()
+        target=self.labels[label]
+        for _ in range(500000):
+            if self.cpu.pc==target:return
+            self.step()
+        raise AssertionError(f'timed out: {label}, pc={self.cpu.pc:04x}')
+    def tick(self):self.run('main',True)
+    def key(self,k):
+        self.m[CH]=k
+        self.tick()
+    def sio(self):
+        m=self.m
+        c=chr(m[0x302]);aux=m[0x30a]
+        n=m[0x308]|m[0x309]<<8
+        assert m[0x300:0x302]==[0x6d,1] and m[0x30b]==0
+        self.ops.append((c,aux))
+        r=bytearray(n);m[0x303]=1
+        if c=='D':
+            assert n==40
+            r[:4]=b'DIR!'
+            r[5]=len(self.files);r[6]=aux
+            if aux:
+                s=self.files[aux-1].encode()
+                r[8:8+len(s)]=s
+        elif c=='V':
+            assert n==56
+            r[:4]=b'TRK!'
+            r[4:8]=bytes([self.state,0,self.slot,self.usb])
+            r[9]=self.vel
+            self.vel=0
+        else:
+            assert n==8
+            r[:4]=b'PLAY'
+            if c=='N':
+                assert 1<=aux<=len(self.files) and self.usb!=2
+                self.slot=aux;self.state=1
+            elif c=='P':
+                assert self.state==2 and self.usb in (1,3)
+                self.state=3;self.usb=2
+            elif c=='X':
+                if self.state==3:self.state=5;self.usb=3
+            else:raise AssertionError(c)
+            r[4:8]=bytes([self.state,0,self.slot,self.usb])
+            if c=='N':self.state=2
+        p=m[0x304]|m[0x305]<<8
+        m[p:p+n]=r
+    def complete(self):
+        self.state=4;self.usb=3
+
+def test():
+    c=Machine()
+    c.run('main')
+    assert c.get('count')==20 and c.get('selected')==0
+    assert c.m[SCREEN+4*40+19]&128
+    c.key(10);c.tick()
+    assert c.state==3 and c.slot==1
+    c.vel=127;c.tick()
+    assert c.get('levels')==8
+    assert c.m[SCREEN+5*40+1]==194
+    c.complete();c.tick();c.tick();c.tick()
+    assert c.state==3 and c.slot==2
+    c.key(35);c.tick()
+    assert c.slot==3 and c.state==3
+    c.key(21);c.tick()
+    assert c.slot==2 and c.state==3
+    c.key(33)
+    assert c.state==5 and c.get('intent')==0
+    c.key(40)
+    order=c.m[c.labels['order']:c.labels['order']+20]
+    assert sorted(order)==list(range(20)) and order[0]==1
+    c.key(40)
+    assert c.get('pos')==1
+    for _ in range(15):c.key(35)
+    assert c.get('selected')==16 and c.m[SCREEN+4*40+19]&128
+    c.key(21)
+    assert c.get('selected')==15 and c.m[SCREEN+19*40+19]&128
+    d=Machine(1);d.run('main');d.key(10);d.tick()
+    d.complete();d.tick();assert d.get('intent')==0
+    d.key(0);d.key(10);d.tick();d.complete();d.tick();d.tick();d.tick()
+    assert d.state==3 and d.slot==1
+    d.m[CH]=28;d.run('restore',True)
+    assert d.state==5
+    e=Machine(0);e.run('wait_exit')
+    assert not any(x[0]=='N' for x in e.ops)
+    print('PASS: browser, playback, auto advance, next/previous, stop, shuffle, page highlight, loop, empty, exit')
+
+if __name__=='__main__':test()

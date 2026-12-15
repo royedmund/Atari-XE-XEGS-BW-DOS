@@ -41,6 +41,8 @@
 
 [MIDIMON](PICO/docs/midimon-bw.md) · [PIANO](PICO/docs/piano-bw.md) · [AXIOM](PICO/docs/axiom-bw.md) · [AXREC](PICO/docs/axiom-record.md) · [AXIOM Studio](PICO/docs/axiom-studio.md)
 
+- **JUKEBOX.XEX V0.1:** ANTIC 4 colour jukebox with 16-channel MIDI velocity visualiser, scrolling highlighted file list, Play/Stop/Next/Previous, shuffled playback and playlist repeat. Uses the existing FAT `/MIDI` library (up to 64 entries, 64 KiB per file); no firmware update required. Mocked 6502 tests and XEX CI build passed; physical Atari validation pending. [Controls, build and commissioning](PICO/docs/midi-jukebox.md) · [Download build artifact](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/runs/49433721325).
+
 ### Windows development and file management
 
 - UART1/MAX3232 RS-232 PC link, protocol 2, 115200 baud, 8N1; routine development without removing the SD card.
@@ -113,6 +115,7 @@ Windows restrictions are separate from normal Atari DOS writes. D4 transactions 
 | Capability | Status |
 | --- | --- |
 | PICOHD boot and direct MIDI playback | Hardware demonstrated |
+| MIDI Jukebox V0.1 | Instruction-level tests and XEX build passed; real-hardware testing pending |
 | Basic MIDI reception and live piano | Hardware demonstrated |
 | Windows serial exchange and D4 PCSYNC installation/cold boot | Hardware demonstrated, experimental |
 | Staging timeout/ABORT and controlled armed-journal rollback | Hardware demonstrated |
