@@ -18,6 +18,20 @@ class Test(unittest.TestCase):
         split=bytes([0,0xf0,2,0x7e,0x7f,96,0xf7,3,9,1,0xf7])+eot
         self.assertIn("0 forwarded, 2 skipped",check(smf(split))[1])
         self.assertEqual(check(smf(gm[:-1]+eot))[0],3)
+    def test_axiom(self):
+        gm=bytes([0,0xf0,5,0x7e,0x7f,9,1,0xf7])
+        unknown=bytes([48,0xf0,5,0,0x21,0x55,1,0xf7])
+        voice=bytes([0,0x90,60,90])
+        eot=b"\0\xff\x2f\0"
+        data=smf(voice+gm+unknown+eot)
+        self.assertIn("0 forwarded, 2 skipped",check(data,axiom=True)[1])
+        self.assertEqual(check(data,axiom=True)[0],0)
+        self.assertIn("at least one",check(smf(gm+eot),axiom=True)[1])
+        self.assertEqual(check(smf(voice*4096+eot),axiom=True)[0],0)
+        self.assertIn("4096",check(smf(voice*4097+eot),axiom=True)[1])
+        long=smf(voice+bytes([0x88,0x9a,0,0xff,0x2f,0]))
+        self.assertEqual(check(long)[0],0)
+        self.assertIn("10-minute",check(long,axiom=True)[1])
     def test_reasons(self):
         for data,reason in [
             (smf(fmt=2),"format 2"),(smf(div=0x8001),"SMPTE"),

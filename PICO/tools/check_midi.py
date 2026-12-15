@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only diagnosis matching the Pico V0.5.8 SD SMF player's validation rules."""
+"""Read-only diagnosis matching the Pico V0.5.9 shared SMF validation rules."""
 import argparse
 from pathlib import Path
 
@@ -15,7 +15,7 @@ def allowed(p):
         return sum(p[4:-1])%128==0 and n-9<=16384-((p[5]<<7)|p[6])
     return False
 
-def check(data,legacy=False):
+def check(data,legacy=False,axiom=False):
     """Return (Pico error code, reason); zero means supported by the parser."""
     if not 0<len(data)<=MAX_SIZE:return 2,"Empty or larger than 64 KiB"
     def u(p,n):return int.from_bytes(data[p:p+n],"big")
@@ -55,12 +55,15 @@ def check(data,legacy=False):
             if not length or length>len(data)-p:raise Bad(f"Invalid length of track {i+1}")
             t=Track(i,p,p+length);t.next();tracks.append(t);p+=length
         if p!=len(data):raise Bad("Trailing bytes after declared tracks")
-        last=0;tempo=500000;rem=0;total=0;forward=0;skip=0
+        last=0;tempo=500000;rem=0;total=0;forward=0;skip=0;events=0
         while True:
             t=min((t for t in tracks if t.live),key=lambda t:t.tick,default=None)
-            if t is None:return 0,f"Supported SMF format {fmt}, {n} track(s), {total/1000000:.1f} s"+(f"; SysEx: {forward} forwarded, {skip} skipped event(s)" if forward or skip else "")
+            if t is None:
+                if axiom and not events:return 3,"AXIOM requires at least one channel event"
+                return 0,f"Supported SMF format {fmt}, {n} track(s), {total/1000000:.1f} s"+(f"; SysEx: {forward} forwarded, {skip} skipped event(s)" if forward or skip else "")
             us,rem=divmod((t.tick-last)*tempo+rem,div);last=t.tick;total+=us
             if total>MAX_US:t.fail("Song exceeds 20-minute duration limit")
+            if axiom and total>600000000:t.fail("AXIOM take exceeds 10-minute duration limit")
             if t.p>=t.end:t.fail("Missing event")
             status=data[t.p]
             if status&128:
@@ -88,7 +91,7 @@ def check(data,legacy=False):
                     if status==0xf0 and t.sysex_open:t.fail("Nested SysEx start")
                     complete=bool(payload) and payload[-1]==0xf7
                     if any(b&128 for b in (payload[:-1] if complete else payload)):t.fail("Invalid SysEx data byte")
-                    if status==0xf0 and complete and allowed(payload):forward+=1
+                    if status==0xf0 and complete and not axiom and allowed(payload):forward+=1
                     else:skip+=1
                     t.sysex_open=not complete
                 else:skip+=1
@@ -97,6 +100,8 @@ def check(data,legacy=False):
                 count=1 if (status&0xe0)==0xc0 else 2
                 for _ in range(count):
                     if t.byte()&128:t.fail("Invalid channel data byte")
+                events+=1
+                if axiom and events>4096:t.fail("AXIOM take exceeds 4096 channel events")
             else:t.fail(f"Unsupported MIDI status 0x{status:02X}")
             t.next()
     except Bad as e:return 3,str(e)
@@ -104,7 +109,9 @@ def check(data,legacy=False):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("path",type=Path,help="MIDI file or folder")
-    p.add_argument("--legacy",action="store_true",help="Check against V0.5.7 instead")
+    modes=p.add_mutually_exclusive_group()
+    modes.add_argument("--legacy",action="store_true",help="Check against V0.5.7 instead")
+    modes.add_argument("--axiom",action="store_true",help="Check V0.5.9 AXIOM Studio channel-only import limits")
     a=p.parse_args()
     files=sorted((f for f in a.path.iterdir() if f.is_file() and f.suffix.lower()==".mid"),key=lambda f:f.name.lower()) if a.path.is_dir() else [a.path]
     if not files:p.error("No .MID files found")
@@ -112,7 +119,7 @@ def main():
     for f in files:
         try:
             if f.stat().st_size>MAX_SIZE:code,reason=2,"Larger than 64 KiB"
-            else:code,reason=check(f.read_bytes(),a.legacy)
+            else:code,reason=check(f.read_bytes(),a.legacy,a.axiom)
         except OSError as e:code,reason=1,str(e)
         failed+=bool(code)
         print(f"{f.name}: {'OK' if not code else 'ERROR %02d'%code} - {reason}")
