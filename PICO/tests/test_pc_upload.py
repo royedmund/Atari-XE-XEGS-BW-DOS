@@ -29,6 +29,29 @@ def package(v=(0,4,9)):
     return b"ATUP2350"+bytes(v)+b"\x01"+struct.pack("<I",len(body))+hashlib.sha256(body).digest()+body
 
 class TestUpload(unittest.TestCase):
+    def test_ping_frame_recovery(self):
+        port=Port()
+        with patch.object(port,"readline",side_effect=[b"ERR FRAME\n",b"PICO-PC 2\n"]),patch.object(pc.time,"sleep") as sleep:
+            self.assertEqual(pc.exchange(port,"PING",b"PICO-PC 2"),b"PICO-PC 2")
+            self.assertEqual(port.commands,["PING","PING"])
+            sleep.assert_called_once_with(0.05)
+    def test_ping_frame_retry_bounded(self):
+        port=Port()
+        with patch.object(port,"readline",return_value=b"ERR FRAME\n"),patch.object(pc.time,"sleep"):
+            with self.assertRaisesRegex(RuntimeError,"PING: ERR FRAME"):
+                pc.exchange(port,"PING",b"PICO-PC 2")
+            self.assertEqual(port.commands,["PING"]*3)
+    def test_no_retry_for_other_errors_or_commands(self):
+        for command,expected,reply in (
+            ("PING",b"PICO-PC 2",b""),("PING",b"PICO-PC 2",b"ERR BUSY\n"),
+            ("PUT TRANSFER TEST.XEX 0 00000000",b"OK",b"ERR FRAME\n"),
+            ("DATA 0 00",b"OK",b"ERR FRAME\n"),("END",b"OK",b"ERR FRAME\n"),
+            ("HDINSTALL",b"OK",b"ERR FRAME\n")):
+            port=Port()
+            with patch.object(port,"readline",return_value=reply),patch.object(pc.time,"sleep") as sleep:
+                with self.assertRaises(RuntimeError):pc.exchange(port,command,expected)
+                self.assertEqual(port.commands,[command])
+                sleep.assert_not_called()
     def test_boundaries(self):
         with tempfile.TemporaryDirectory() as tmp:
             p=pathlib.Path(tmp)/"TEST.XEX"

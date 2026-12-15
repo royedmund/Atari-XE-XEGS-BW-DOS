@@ -5,14 +5,24 @@ import pathlib
 import re
 import struct
 import sys
+import time
 import zlib
 
 MAX_BYTES = 8388480
 BLOCK = 128
 
 def exchange(port, command, expected=b"OK"):
-    port.write(command.encode("ascii") + b"\n")
-    reply = port.readline().strip()
+    # PING is side-effect-free, and ERR FRAME explicitly rejects a frame.
+    # Windows COM open can be followed by a rejected first frame. Retry only
+    # this exact handshake response, on the same connection. Never retry
+    # PUT/DATA/END/HDINSTALL or ambiguous timeouts automatically.
+    attempts = 3 if command == "PING" and expected == b"PICO-PC 2" else 1
+    for attempt in range(attempts):
+        port.write(command.encode("ascii") + b"\n")
+        reply = port.readline().strip()
+        if reply != b"ERR FRAME" or attempt + 1 == attempts:
+            break
+        time.sleep(0.05)
     if expected is not None and reply != expected:
         raise RuntimeError(f"{command.split()[0]}: {reply.decode('ascii', 'replace') or 'timeout'}")
     return reply
