@@ -144,7 +144,7 @@ The Windows two-pane File Manager adds SD MIDI (`0:/MIDI/`) for direct .MID uplo
 
 ## Pico Song Tutor V0.2
 
-[SONGTUT.XEX](PICO/docs/song-tutor.md) — beginner public-domain melodies in a single octave (C3–A3), whole-song and phrase demonstrations, 320-pixel high-resolution 37-key keyboard, finger guidance and wait-for-note practice. Uses existing AXIOM transport, with separate demo MIDI files. Candidate pending hardware testing.
+[SONGTUT.XEX](PICO/docs/song-tutor.md) — beginner public-domain melodies in a single octave (C3–A3), whole-song and phrase demonstrations, 320-pixel high-resolution 37-key keyboard, finger guidance and wait-for-note practice. Uses existing AXIOM transport, with separate demo MIDI files. **Real-hardware milestone, 15 December 2026:** SONGTUT V0.2 running on the Atari XEGS, showing the full labelled 37-key keyboard and completion of Ode to Joy, phrase 2 of 4 (step 7/7).
 
 ## Pico Piano Tutor V0.2
 
