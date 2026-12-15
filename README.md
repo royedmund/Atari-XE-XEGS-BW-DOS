@@ -142,9 +142,9 @@ This deliberately enables experimental D4 writes and raw serial terminal for the
 
 The Windows two-pane File Manager adds SD MIDI (`0:/MIDI/`) for direct .MID upload/download and listing, with existing CRC, overwrite and storage safeguards. No PICOHD rebuild. V0.5.10 required for the new remote listing/download; legacy TRANSFER and D1–D4/D8 behaviour unchanged. [Serial documentation](PICO/docs/pc-serial.md#v0510--file-manager-v046--sd-midi-exchange). Physical commissioning pending.
 
-## Pico Song Tutor V0.1
+## Pico Song Tutor V0.2
 
-[SONGTUT.XEX](PICO/docs/song-tutor.md) — beginner public-domain melodies in a single octave (C3–A3), whole-song and phrase demonstrations, pitch/finger/beat guidance and wait-for-note practice. Uses existing AXIOM transport, with separate demo MIDI files. Candidate pending hardware testing.
+[SONGTUT.XEX](PICO/docs/song-tutor.md) — beginner public-domain melodies in a single octave (C3–A3), whole-song and phrase demonstrations, 320-pixel high-resolution 37-key keyboard, finger guidance and wait-for-note practice. Uses existing AXIOM transport, with separate demo MIDI files. Candidate pending hardware testing.
 
 ## Pico Piano Tutor V0.2
 

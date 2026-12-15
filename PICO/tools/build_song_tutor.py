@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""SONGTUT V0.1: one-octave beginner melody lessons, existing AXIOM ABI."""
+"""SONGTUT V0.2: one-octave beginner melody lessons, existing AXIOM ABI."""
 import argparse,struct
 from pathlib import Path
 from asm6502 import ASM,seg
 from build_piano_tutor import note_name,screen_code
 BASE=0x4000; REPLY=0x7000; SEQ=0x7040; FILE=0x7050
-SCREEN=0x8000; DL=0x8400; FONT=0x8800; HELD=0x8c00
+SCREEN=0x8000; DL=0x8400; HELD=0x8c00; BITMAP=0x9000
+WIDTH=320; HEIGHT=96; STRIDE=40
+KEY_FIRST=36; KEY_LAST=72 # C2 through C5: exactly 37 keys
 CH=0x2fc; RTC=0x14
 PITCH=dict(C=48,D=50,E=52,F=53,G=55,A=57)
 FINGERS=dict(C=1,D=2,E=3,F=4,G=5,A=5)
@@ -55,43 +57,84 @@ def demo_files():
         for pi,p in enumerate(phrases,1):out[demo_name(si,pi)]=midi((p,))
     return out
 
-def phrase_rows():
-    """Bass staff (G2 B2 D3 F3 A3), pitch-only heads; durations separately."""
-    glyphs=[];rows=[]
-    for si,pi,notes,beats,chords in PHRASES:
-        assert 0<len(notes)<=8 and len(notes)==len(beats)
-        rr=[bytearray(40) for _ in range(6)]
-        def put(row,col,t,inv=False):
-            assert col+len(t)<=40,(row,col,t)
-            for i,c in enumerate(t):rr[row][col+i]=screen_code(c)|(128 if inv else 0)
-        put(0,2,SONGS[si][1],True)
-        put(1,2,f"PHRASE {pi+1}/{len(SONGS[si][2])}")
-        put(2,2,"CHORDS: "+chords)
-        put(3,0,"NOTE");put(4,0,"BEAT");put(5,0,"FING")
-        for i,(n,b) in enumerate(zip(notes,beats)):
-            put(3,6+4*i,n+"3")
-            put(4,6+4*i,str(b))
-            put(5,6+4*i,str(FINGERS[n]))
-        pix=[[0]*128 for _ in range(56)]
-        for y in (8,16,24,32,40):pix[y]=[1]*128
-        for i,n in enumerate(notes):
-            y=28-"CDEFGA".index(n)*4
-            x=16*i+4
-            for dy,row in enumerate(("01111100","11000110","10000001","01100011","00111110")):
-                for dx,v in enumerate(row):pix[y+dy-2][x+dx]=int(v)
-        staff=bytearray(112)
-        for row in range(7):
-            for col in range(16):
-                bits=bytes(sum(pix[row*8+y][col*8+x]<<(7-x) for x in range(8)) for y in range(8))
-                if not any(bits):continue
-                if bits not in glyphs:glyphs.append(bits)
-                assert len(glyphs)<=64
-                staff[row*16+col]=64+glyphs.index(bits)
-        rows.append((b"".join(rr),bytes(staff)))
-    return rows,glyphs
+# One octave of seven white-key positions and five black-key positions.
+WHITE_KEYS=tuple(n for n in range(KEY_FIRST,KEY_LAST+1) if n%12 in (0,2,4,5,7,9,11))
+BLACK_KEYS=tuple(n for n in range(KEY_FIRST,KEY_LAST+1) if n not in WHITE_KEYS)
+KEY_X={n:6+14*i for i,n in enumerate(WHITE_KEYS)}
+BLACK_X={n:KEY_X[n+1]-4 for n in BLACK_KEYS}
+SMALL={
+ "A":("010","101","111","101","101"),"B":("110","101","110","101","110"),
+ "C":("111","100","100","100","111"),"D":("110","101","101","101","110"),
+ "E":("111","100","110","100","111"),"F":("111","100","110","100","100"),
+ "G":("111","100","101","101","111"),"2":("110","001","010","100","111"),
+ "3":("110","001","010","001","110"),"4":("101","101","111","001","001"),
+ "5":("111","100","110","001","110"),
+}
+def keyboard_bitmap(target=None):
+    """320x96, MSB first. All 37 keys, white-key names and high-contrast cue.
+    Draw only actual visible white-key faces; black keys always occlude them.
+    """
+    p=bytearray(WIDTH*HEIGHT)
+    def rect(x,y,w,h,v):
+        assert 0<=x<=WIDTH-w and 0<=y<=HEIGHT-h
+        for j in range(y,y+h):p[j*WIDTH+x:j*WIDTH+x+w]=bytes([v])*w
+    def small(x,y,label):
+        for i,c in enumerate(label):
+            for j,line in enumerate(SMALL[c]):
+                for k,b in enumerate(line):
+                    if b=="1":p[(y+j)*WIDTH+x+4*i+k]=1
+    for n,x in KEY_X.items():
+        rect(x+1,4,13,72,1)
+        # bevel at lower edge, black divider, strong light face
+        rect(x+2,74,11,1,0)
+        small(x+4,78,note_name(n))
+        if n==target:
+            # dark outlined face, bright inset border and diagonal hatch.
+            rect(x+2,5,11,68,0)
+            rect(x+3,6,9,66,1)
+            for y in range(8,71):
+                for xx in range(x+4,x+11):
+                    p[y*WIDTH+xx]=int((xx+y)%6<2)
+            # Solid upward arrow below label, in the same physical key column.
+            for j in range(5):
+                rect(x+7-j,85+j,2*j+1,1,1)
+            rect(x+5,90,5,5,1)
+    for n,x in BLACK_X.items():
+        rect(x,4,8,44,0)
+        rect(x+1,5,6,42,1)
+        rect(x+2,5,4,40,0)
+        rect(x+1,47,6,1,0)
+    return bytes(sum(p[y*WIDTH+x+i]<<(7-i) for i in range(8))
+                 for y in range(HEIGHT) for x in range(0,WIDTH,8))
+def keyboard_patches():
+    """XOR masks for each teaching key, at most three bytes per scanline."""
+    normal=keyboard_bitmap();out=[]
+    for n in PITCH.values():
+        target=keyboard_bitmap(n)
+        diff=bytes(a^b for a,b in zip(normal,target))
+        cols=[i for i in range(STRIDE) if any(diff[y*STRIDE+i] for y in range(HEIGHT))]
+        assert cols and len(cols)<=3
+        start=cols[0];assert cols[-1]-start<3 and start+2<STRIDE
+        for c in range(start,start+3):
+            out.append((c,bytes(diff[y*STRIDE+c] for y in range(HEIGHT))))
+    return out
+def demo_timeline():
+    """Same beat units/tempo as MIDI. End times in ms, per demo."""
+    groups=[s[2] for s in SONGS]+[((notes,beats,chords),) for _,_,notes,beats,chords in PHRASES]
+    starts=[];ends=[];notes=[];times=[]
+    for group in groups:
+        starts.append(len(notes));ticks=0
+        for ns,bs,_ in group:
+            for n,b in zip(ns,bs):
+                notes.append(PITCH[n]);ticks+=96*b
+                times.append(ticks*666667//96000)
+        ends.append(len(notes))
+    assert len(notes)<256 and max(times)<65536
+    return starts,ends,notes,times
 
 def build():
-    rows,glyphs=phrase_rows()
+    patches=keyboard_patches()
+    demo_starts,demo_ends,demo_notes,demo_times=demo_timeline()
     a=ASM(BASE);L=a.label;E=a.e;A=a.a;I=a.i
     branch=0
     def R(op,target):
@@ -113,22 +156,14 @@ def build():
         I(0xa9,index);I(0xa2,op);jsr("filequery")
     def success(label="fatal"):
         I(0xc9,1);R(0xd0,label)
-    regs=[0x22f,0x230,0x231,0x2f3,0x2f4,0x2c5,0x2c6,0x2c8]
+    regs=[0x22f,0x230,0x231,0x2f3,0x2f4,0x2c5,0x2c6,0x2c8,0x26f]
     L("start");E(0xd8)
     for i,p in enumerate(regs):load(p);A(0x8d,"saved",i)
     setb(0x22f,0);jsr("frame")
-    I(0xa2,0);L("fontcopy")
-    for j in range(4):A(0xbd,0xe000+j*256);A(0x9d,FONT+j*256)
-    E(0xe8);R(0xd0,"fontcopy")
-    patch=b"".join(glyphs)
-    for page in range(0,len(patch),256):
-        length=min(256,len(patch)-page)
-        I(0xa2,0);L(f"glyphcopy{page}")
-        A(0xbd,"glyph_data",page);A(0x9d,FONT+512+page);E(0xe8)
-        if length<256:I(0xe0,length)
-        R(0xd0,f"glyphcopy{page}")
-    for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,FONT>>8),
-                (0x2c5,0x9e),(0x2c6,0x94),(0x2c8,0x94),(0x22f,0x22)]:setb(p,v)
+    # ANTIC 2 text above/below ANTIC F 320x96 bitmap. Normal GTIA mode.
+    for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,0xe0),
+                (0x2c5,0x0e),(0x2c6,0x02),(0x2c8,0x02),(0x26f,0),(0x22f,0x22)]:setb(p,v)
+    setb("visible",255)
     for name in ("song","phrase","step","whole","active","state","lost","resync","demo","owned","notice"):
         setb(name,0)
     jsr("clear_held");setb(CH,255);jsr("draw")
@@ -166,7 +201,7 @@ def build():
     jsr("clear_held");setb("resync",1);setb("notice",0)
     A(0xae,"song");A(0xbd,"song_letters");A(0x8d,"wanted",3)
     load("listen_no");E(0x18);I(0x69,48);A(0x8d,"wanted",5)
-    jsr("show_filename");jsr("msg_scan")
+    jsr("show_demo_header");I(0xa9,255);jsr("render_target");jsr("msg_scan")
     file(0,0);success();load(FILE+4);R(0xd0,"file_error")
     load(FILE+5);I(0xc9,65);R(0xb0,"file_error");store("files")
     load(FILE+7);store("truncated");setb("fileindex",1)
@@ -188,7 +223,7 @@ def build():
     L("truncated_error");jsr("msg_truncated");jmp("notice_error")
     L("file_error");jsr("msg_fileerror");jmp("notice_error")
     L("external_take");jsr("msg_external")
-    L("notice_error");setb("notice",2);jsr("frame");jmp("main")
+    L("notice_error");setb("notice",2);jsr("show_step");jsr("frame");jmp("main")
     L("cancel_scan");setb(CH,255);jmp("stop")
     L("stop");load("active");R(0xf0,"poll")
     seq(1);success();setb("demo",0);setb("notice",0)
@@ -230,9 +265,9 @@ def build():
     L("data_loss");setb("lost",1);jsr("clear_held");jsr("snapshot");jmp("feedback")
     L("drain");jsr("clear_held");jsr("snapshot");load(REPLY+7);R(0xd0,"feedback")
     setb("resync",0);jmp("feedback")
-    L("connecting");setb("active",0);setb("demo",0);setb("owned",0)
+    L("connecting");setb("active",0);setb("demo",0);setb("owned",0);I(0xa9,255);jsr("render_target")
     jsr("clear_held");jsr("snapshot");jsr("msg_connect");jmp("end_poll")
-    L("external_active");setb("owned",0);setb("resync",1);jsr("msg_external");jmp("end_poll")
+    L("external_active");setb("owned",0);setb("resync",1);I(0xa9,255);jsr("render_target");jsr("msg_external");jmp("end_poll")
     L("demo_poll");jsr("clear_held");jsr("snapshot");setb("resync",1)
     load(SEQ+5);I(0x29,128);R(0xd0,"demo_abort")
     load("demo");I(0xc9,1);R(0xf0,"demo_ready");I(0xc9,2);R(0xf0,"demo_start")
@@ -245,7 +280,7 @@ def build():
     setb("demo",3);jmp("demo_show")
     L("demo_wait");A(0xce,"wait");R(0xd0,"demo_show")
     L("demo_abort");seq(1);success();setb("demo",0);setb("notice",2);jsr("msg_fileerror");jmp("end_poll")
-    L("demo_show");jsr("msg_demo");jmp("end_poll")
+    L("demo_show");jsr("show_demo_header");jsr("demo_cue");jsr("msg_demo");jmp("end_poll")
     L("feedback");jsr("show_step")
     load("lost");R(0xd0,"feedback_lost");load("resync");R(0xd0,"feedback_lost")
     load("notice");I(0xc9,2);R(0xf0,"end_poll");I(0xc9,1);R(0xf0,"feedback_done")
@@ -265,41 +300,66 @@ def build():
     L("expected");load("phrase");E(0x0a,0x0a,0x0a,0x18);A(0x6d,"step");E(0xa8)
     A(0xb9,"pitches");store("target");E(0x60)
     L("show_step")
-    I(0xa2,0);L("unmark");A(0xbd,SCREEN+5*40+6);I(0x29,127);A(0x9d,SCREEN+5*40+6);E(0xe8);I(0xe0,32);R(0xd0,"unmark")
-    for i,n in enumerate("CDEFGA"):setb(SCREEN+16*40+6+i*4,screen_code(n))
-    A(0xac,"phrase");A(0xb9,"lengths");E(0x18);I(0x69,screen_code("0"));A(0x8d,SCREEN+17*40+10)
+    text(5,2,"NEXT:      FINGER:  ")
+    A(0xac,"phrase");A(0xb9,"lengths");E(0x18);I(0x69,screen_code("0"));A(0x8d,SCREEN+4*40+10)
     load("step");A(0xd9,"lengths");R(0xb0,"step_done")
-    E(0x18);I(0x69,screen_code("1"));A(0x8d,SCREEN+17*40+8)
+    E(0x18);I(0x69,screen_code("1"));A(0x8d,SCREEN+4*40+8)
     jsr("expected");A(0xae,"target")
-    for j in range(4):A(0xbd,f"pitch{j}");A(0x8d,SCREEN+17*40+20+j)
-    load("step");E(0x0a,0x0a,0xaa)
-    for j in range(2):A(0xbd,SCREEN+5*40+6+j);I(0x09,128);A(0x9d,SCREEN+5*40+6+j)
-    for i,n in enumerate("CDEFGA"):
-        load("target");I(0xc9,PITCH[n]);R(0xd0,f"key_not{i}")
-        setb(SCREEN+16*40+6+i*4,screen_code(n)|128)
-        L(f"key_not{i}")
-    E(0x60)
-    L("step_done");A(0xb9,"lengths");E(0x18);I(0x69,screen_code("0"));A(0x8d,SCREEN+17*40+8)
-    text(17,20,"DONE");E(0x60)
+    for j in range(4):A(0xbd,f"pitch{j}");A(0x8d,SCREEN+5*40+8+j)
+    A(0xbd,"fingers");A(0x8d,SCREEN+5*40+20)
+    load("target");jsr("render_target");E(0x60)
+    L("step_done");A(0xb9,"lengths");E(0x18);I(0x69,screen_code("0"));A(0x8d,SCREEN+4*40+8)
+    text(5,2,"DONE               ");I(0xa9,255);jsr("render_target");E(0x60)
     L("draw")
-    # Common static screen copied four pages, compact per-phrase rows/staff.
     I(0xa2,0);L("common_copy")
     for j in range(4):A(0xbd,"common",j*256);A(0x9d,SCREEN+j*256)
     E(0xe8);R(0xd0,"common_copy")
-    for i,(chars,staff) in enumerate(rows):
-        load("phrase");I(0xc9,i);R(0xd0,f"notphrase{i}")
-        I(0xa2,0);L(f"copyrows{i}")
-        for j in range(6):A(0xbd,f"rows{i}",j*40);A(0x9d,SCREEN+(2+j)*40)
-        E(0xe8);I(0xe0,40);R(0xd0,f"copyrows{i}")
-        I(0xa2,0);L(f"copystaff{i}")
-        for j in range(7):A(0xbd,f"staff{i}",j*16);A(0x9d,SCREEN+(9+j)*40+3)
-        E(0xe8);I(0xe0,16);R(0xd0,f"copystaff{i}")
-        jmp("draw_mode");L(f"notphrase{i}")
-    L("draw_mode");load("whole");R(0xf0,"draw_step")
+    for i,(_,name,_) in enumerate(SONGS):
+        load("song");I(0xc9,i);R(0xd0,f"not_song{i}")
+        text(2,2,name);jmp("draw_phrase");L(f"not_song{i}")
+    L("draw_phrase");A(0xae,"phrase");A(0xbd,"local_numbers");E(0x18);I(0x69,screen_code("0"));A(0x8d,SCREEN+3*40+9)
+    A(0xae,"song");A(0xbd,"song_lengths");E(0x18);I(0x69,screen_code("0"));A(0x8d,SCREEN+3*40+11)
+    load("whole");R(0xf0,"draw_step")
     text(3,24,"WHOLE SONG")
     L("draw_step");jsr("show_step");E(0x60)
-    L("show_filename");text(19,2,"DEMO: ")
-    I(0xa2,0);L("filename_loop");A(0xbd,"wanted");E(0x38);I(0xe9,32);A(0x9d,SCREEN+19*40+8);E(0xe8);I(0xe0,10);R(0xd0,"filename_loop");E(0x60)
+    L("show_demo_header");text(5,2,"LISTENING          ");E(0x60)
+    L("demo_cue")
+    load("demo");I(0xc9,3);R(0xd0,"demo_no_cue")
+    load("listen_no");R(0xf0,"demo_full_index")
+    load("phrase");E(0x18);I(0x69,len(SONGS));E(0xaa);jmp("demo_bounds")
+    L("demo_full_index");A(0xae,"song")
+    L("demo_bounds");A(0xbd,"demo_ends");store("cue_end");A(0xbd,"demo_starts");E(0xaa)
+    L("demo_find");A(0xec,"cue_end");R(0xb0,"demo_no_cue")
+    # Compare elapsed MS against note interval end (strictly less).
+    load(SEQ+9);A(0xdd,"demo_hi");R(0x90,"demo_found");R(0xd0,"demo_next")
+    load(SEQ+8);A(0xdd,"demo_lo");R(0x90,"demo_found")
+    L("demo_next");E(0xe8);jmp("demo_find")
+    L("demo_found");A(0xbd,"demo_notes");jsr("render_target");E(0x60)
+    L("demo_no_cue");I(0xa9,255);jsr("render_target");E(0x60)
+    # Restore previous XOR cue, apply new. No per-poll bitmap rebuild.
+    L("render_target");A(0xcd,"visible");R(0xf0,"render_done")
+    store("new_visible");load("visible");jsr("xor_key")
+    load("new_visible");store("visible");jsr("xor_key")
+    L("render_done");E(0x60)
+    L("xor_key")
+    for i,n in enumerate(PITCH.values()):
+        I(0xc9,n);R(0xd0,f"not_key{i}");I(0xa9,i*3);jmp("patch_start");L(f"not_key{i}")
+    E(0x60)
+    L("patch_start");store("patch_index");setb("patch_left",3)
+    L("patch_column");A(0xae,"patch_index")
+    A(0xbd,"patch_lo");A(0x8d,"mask_read",1)
+    A(0xbd,"patch_hi");A(0x8d,"mask_read",2)
+    A(0xbd,"patch_cols");A(0x8d,"xor_screen",1);A(0x8d,"write_screen",1)
+    setb_addr=lambda name,offset,value:(I(0xa9,value),A(0x8d,name,offset))
+    setb_addr("xor_screen",2,BITMAP>>8);setb_addr("write_screen",2,BITMAP>>8)
+    I(0xa2,0);L("patch_row")
+    L("mask_read");A(0xbd,0)
+    L("xor_screen");A(0x4d,BITMAP)
+    L("write_screen");A(0x8d,BITMAP)
+    E(0x18);A(0xad,"xor_screen",1);I(0x69,STRIDE);A(0x8d,"xor_screen",1);A(0x8d,"write_screen",1)
+    R(0x90,"patch_no_carry");A(0xee,"xor_screen",2);A(0xee,"write_screen",2)
+    L("patch_no_carry");E(0xe8);I(0xe0,HEIGHT);R(0xd0,"patch_row")
+    A(0xee,"patch_index");A(0xce,"patch_left");R(0xd0,"patch_column");E(0x60)
     L("clear_held");setb("last_wrong",255);setb("held_count",0);setb("good",0)
     I(0xa2,0);I(0xa9,0);L("clearloop");A(0x9d,HELD);E(0xe8);I(0xe0,128);R(0xd0,"clearloop");E(0x60)
     L("snapshot")
@@ -318,7 +378,7 @@ def build():
     L("fatal");query(2);text(18,2,"MIDI/SIO ERROR - ESC EXIT           ")
     L("fatal_wait");load(CH);I(0xc9,28);R(0xd0,"fatal_wait");jmp("restore")
     L("exit");query(2)
-    L("restore");setb(0x22f,0);jsr("frame")
+    L("restore");setb(0x22f,0);jsr("frame");I(0xa9,255);jsr("render_target")
     for i,p in enumerate(regs[1:],1):load("saved",i);A(0x8d,p)
     load("saved");A(0x8d,0x22f);setb(CH,255);jsr("frame");E(0x60)
     L("frame");load(RTC);L("frame_wait");A(0xcd,RTC);R(0xf0,"frame_wait");E(0x60)
@@ -345,31 +405,35 @@ def build():
     L("local_numbers");E(*(pi+1 for _,pi,*_ in PHRASES))
     L("last_flags");E(*(int(pi+1==len(SONGS[si][2])) for si,pi,*_ in PHRASES))
     L("lengths");E(*(len(n) for _,_,n,_,_ in PHRASES))
+    L("song_lengths");E(*(len(s[2]) for s in SONGS))
+    L("fingers");E(*(screen_code(str(next((FINGERS[c] for c,p in PITCH.items() if p==n),0))) for n in range(128)))
+    L("demo_starts");E(*demo_starts);L("demo_ends");E(*demo_ends);L("demo_notes");E(*demo_notes)
+    L("demo_lo");E(*(n&255 for n in demo_times));L("demo_hi");E(*(n>>8 for n in demo_times))
     L("pitches");E(*(p for _,_,n,_,_ in PHRASES for p in ([PITCH[c] for c in n]+[0]*(8-len(n)))))
     for j in range(4):
         L(f"pitch{j}");E(*(screen_code(note_name(n).ljust(4)[j]) for n in range(128)))
-    for name in ("song","phrase","step","whole","active","state","lost","resync","demo","owned","notice","wait","listen_no","files","truncated","fileindex","event","held_count","good","last_wrong","target"):
+    for name in ("song","phrase","step","whole","active","state","lost","resync","demo","owned","notice","wait","listen_no","files","truncated","fileindex","event","held_count","good","last_wrong","target","visible","new_visible","patch_index","patch_left","cue_end"):
         L(name);E(0)
     L("saved");E(*bytes(len(regs)));L("counters");E(*bytes(8))
     L("wanted");E(*b"TUTM00.MID")
-    L("glyph_data");E(*patch)
+    for i,(_,mask) in enumerate(patches):L(f"mask{i}");E(*mask)
+    L("patch_lo");E(*(a.labels[f"mask{i}"]&255 for i in range(len(patches))))
+    L("patch_hi");E(*(a.labels[f"mask{i}"]>>8 for i in range(len(patches))))
+    L("patch_cols");E(*(c for c,_ in patches))
     common=bytearray(1024)
     def common_text(row,col,t):
         assert col+len(t)<=40
         for j,c in enumerate(t):common[row*40+col+j]=screen_code(c)
-    for row,col,t in [(0,7,"PICO SONG TUTOR V0.1"),(8,0,"BASS STAFF - PITCH GUIDE"),
-        (10,23,"RIGHT HAND"),(11,23,"1 THUMB  2 INDEX"),(12,23,"3 MIDDLE"),(13,23,"4 RING  5 LITTLE"),
-        (15,2,"C3=48  A3=57  SHIFT FOR A"),
-        (16,0,"KEY:  C   D   E   F   G   A"),
-        (17,2,"STEP: 0/0   NEXT: "),(18,2,"STATUS: "),
-        (20,2,"1 MARY  2 ODE  3 TWINKLE"),(21,2,"D FULL DEMO  L PHRASE DEMO"),
+    for row,col,t in [(0,7,"PICO SONG TUTOR V0.2"),(3,2,"PHRASE 0/0"),
+        (4,2,"STEP: 0/0"),(5,2,"NEXT:      FINGER:  "),(18,2,"STATUS: "),
+        (20,2,"1 MARY  2 ODE  3 TWINKLE"),(21,2,"D SONG DEMO  L PHRASE DEMO"),
         (22,2,"N/B PHRASE  W WHOLE  T RETRY"),(23,2,"SPACE STOP  ESC EXIT")]:common_text(row,col,t)
     L("common");E(*common)
-    for i,(chars,staff) in enumerate(rows):
-        L(f"rows{i}");E(*chars);L(f"staff{i}");E(*staff)
     code=a.finish();assert BASE+len(code)<=REPLY,hex(BASE+len(code))
-    dl=bytes([0x70]*3+[0x42,SCREEN&255,SCREEN>>8]+[2]*23+[0x41,DL&255,DL>>8])
-    return b"\xff\xff"+seg(BASE,code)+seg(REPLY,bytes(120))+seg(SCREEN,bytes(1024))+seg(DL,dl)+seg(HELD,bytes(128))+seg(0x2e0,bytes([BASE&255,BASE>>8])),a.labels
+    bottom=SCREEN+18*40
+    dl=bytes([0x70]*3+[0x42,SCREEN&255,SCREEN>>8]+[2]*5+[0x4f,BITMAP&255,BITMAP>>8]+[0x0f]*(HEIGHT-1)+[0x42,bottom&255,bottom>>8]+[2]*5+[0x41,DL&255,DL>>8])
+    assert BITMAP%4096+HEIGHT*STRIDE<=4096 and DL%1024+len(dl)<=1024
+    return b"\xff\xff"+seg(BASE,code)+seg(REPLY,bytes(120))+seg(SCREEN,bytes(1024))+seg(DL,dl)+seg(HELD,bytes(128))+seg(BITMAP,keyboard_bitmap())+seg(0x2e0,bytes([BASE&255,BASE>>8])),a.labels
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
