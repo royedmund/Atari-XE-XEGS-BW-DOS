@@ -1,6 +1,6 @@
 """Instruction-level test of the generated XEX, not an Atari hardware emulator."""
 import struct,random
-from build_kaleido import build,BASE,DL,SCREEN,TX,TY
+from build_kaleido import build,BASE,DL,SCREEN
 class CPU:
     def __init__(self):
         x,self.labels=build();self.m=bytearray(65536);p=2

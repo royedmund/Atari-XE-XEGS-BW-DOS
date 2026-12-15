@@ -8,7 +8,7 @@ The copy screen shows a 16-cell proportional progress bar and exact accepted byt
 
 ## Install
 
-Download the latest IMPORT2-XEX build artifact from the [transfer workflow](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/import2.yml). The checked-in binaries and SHA256SUMS are the historical V0.3 set; use the workflow artifact or local build for V0.4. The artifact includes IMPORT2.XEX and byte-identical IMPNEW.XEX for self-update. Using the existing utility, import IMPNEW.XEX into D2:>TOOLS>, then run IMPNEW to import the new IMPORT2.XEX from /TRANSFER into that same directory, confirming Y. Keep a backup and verify the destination directory. Do not overwrite a running utility directly.
+Download the latest IMPORT2-XEX build artifact from the [transfer workflow](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/import2.yml). The [V0.4.8 archive](../../releases/0.4.8/) retains IMPORT2 V0.3, EXPORT2 V0.2 and their checksums. For a historical self-update, copy the archived IMPORT2.XEX as IMPNEW.XEX. Use the workflow artifact or local build for V0.4. The artifact includes IMPORT2.XEX and byte-identical IMPNEW.XEX for self-update. Using the existing utility, import IMPNEW.XEX into D2:>TOOLS>, then run IMPNEW to import the new IMPORT2.XEX from /TRANSFER into that same directory, confirming Y. Keep a backup and verify the destination directory. Do not overwrite a running utility directly.
 
 Build from repository root:
 

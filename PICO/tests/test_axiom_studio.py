@@ -1,7 +1,7 @@
 """Mocked 6502 SIO and file-browser tests; no physical SD/USB."""
 import struct
 import test_axiom as base
-from build_axiom_studio import build,CH,SEQ,FILE
+from build_axiom_studio import build,CH
 base.base.build=build
 class CPU(base.CPU):
     def __init__(self,old=False):

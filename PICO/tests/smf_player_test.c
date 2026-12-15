@@ -24,7 +24,36 @@ static bool fail_packet(uint8_t cin,uint8_t a,uint8_t b,uint8_t c,void *ctx){
 static bool fail_sysex(const uint8_t *p,size_t n,void *ctx){
     return smf_sysex_packets(p,n,fail_packet,ctx);
 }
+static unsigned polls,notes;
+static bool check_wait(uint64_t us,void *ctx){
+    static const uint64_t delays[]={166666,0,0,0,166667,166667};
+    assert(polls<sizeof delays/sizeof delays[0]&&us==delays[polls]);
+    polls++;
+    return !ctx || polls!=2;
+}
+static bool check_note(uint8_t status,uint8_t key,uint8_t velocity,void *ctx){
+    (void)ctx;
+    static const uint8_t keys[]={60,64,67,72};
+    assert(status==0x90&&velocity==90&&notes<sizeof keys&&key==keys[notes]);
+    notes++;
+    return true;
+}
+static void test_chord_order(void){
+    static const uint8_t chord[]={
+        'M','T','h','d',0,0,0,6,0,1,0,2,0,3,
+        'M','T','r','k',0,0,0,11,
+        1,0x90,60,90,0,64,90,0,0xff,0x2f,0,
+        'M','T','r','k',0,0,0,11,
+        1,0x90,67,90,1,72,90,1,0xff,0x2f,0
+    };
+    assert(smf_run(chord,sizeof chord,check_wait,check_note,NULL)==0);
+    assert(polls==6&&notes==4);
+    polls=notes=0;
+    assert(smf_run(chord,sizeof chord,check_wait,check_note,&polls)==2);
+    assert(polls==2&&notes==1);
+}
 int main(void){
+    test_chord_order();
     static const uint8_t song[]={
         'M','T','h','d',0,0,0,6,0,0,0,1,0,96,
         'M','T','r','k',0,0,0,12,

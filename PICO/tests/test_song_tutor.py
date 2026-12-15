@@ -3,7 +3,7 @@ import sys,struct
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tools"))
 from py65.devices.mpu6502 import MPU
-from build_song_tutor import build,keyboard_bitmap,keyboard_patches,WHITE_KEYS,BLACK_KEYS,KEY_X,BLACK_X,demo_timeline,demo_files,SONGS,PHRASES,PITCH,STARTS,SCREEN,CH,RTC,HELD,BITMAP,WIDTH,HEIGHT,STRIDE,DL
+from build_song_tutor import build,keyboard_bitmap,keyboard_patches,WHITE_KEYS,BLACK_KEYS,KEY_X,demo_timeline,demo_files,PHRASES,PITCH,STARTS,SCREEN,CH,RTC,BITMAP,HEIGHT,STRIDE,DL
 from check_midi import check
 class Machine:
     def __init__(self):

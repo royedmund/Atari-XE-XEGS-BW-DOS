@@ -1,6 +1,6 @@
 """Run the shared 6502 tutor against the existing mocked SIO/CIO harness."""
 import test_song_tutor as harness
-from build_chord_tutor import build,demo_files,CHORDS,GROUPS,CHORD_PHRASES,CHORD_STARTS
+from build_chord_tutor import build,demo_files,CHORDS,CHORD_STARTS
 from build_song_tutor import keyboard_bitmap,BITMAP,HEIGHT,STRIDE,CH
 from check_midi import check
 def picture(notes=()):

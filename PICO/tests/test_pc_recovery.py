@@ -2,7 +2,6 @@
 import pathlib,sys,unittest
 from unittest.mock import patch
 from contextlib import contextmanager
-from types import SimpleNamespace
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/"tools"))
 import pc_recovery_test as r
 class Tests(unittest.TestCase):
