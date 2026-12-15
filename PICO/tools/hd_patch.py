@@ -1,10 +1,12 @@
-"""D4 pending transaction format; immutable old/new sector images."""
+"""Drive-bound pending transactions; immutable old/new sector images."""
 import struct,zlib
 MAGIC=b"PHDJ051\0";LIMIT=512;HDR=148;REC=524
-def encode(total,boot,delta):
+MAGICS={2:b'PHDJ0572',3:b'PHDJ0573',4:MAGIC}
+def encode(total,boot,delta,*,drive=4):
+    if drive not in MAGICS:raise ValueError('Protected or unsupported drive')
     if len(boot)!=128 or not 1<=len(delta)<=LIMIT or 1 not in delta or delta[1][0]!=boot:
         raise ValueError("Patch requires 1..512 changed sectors including boot metadata")
-    h=struct.pack("<8sII",MAGIC,total,len(delta))+boot
+    h=struct.pack("<8sII",MAGICS[drive],total,len(delta))+boot
     output=bytearray(h+struct.pack("<I",zlib.crc32(h)))
     for n,(old,new) in sorted(delta.items()):
         size=128 if n==1 else 256

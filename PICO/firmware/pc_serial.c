@@ -34,7 +34,7 @@ static char line[300], dest[32];
 static unsigned used;
 static uint32_t size, offset, want_crc, crc;
 static uint64_t deadline;
-static unsigned hd_unit;
+static unsigned hd_unit,hd_patch_unit;
 static bool hd_patch_upload,hd_hold;
 static FIL stage_check;
 static uint8_t stage_check_bytes[512];
@@ -221,7 +221,18 @@ static void command(bool allowed){
     if(!strcmp(op,"PING")&&!a){say("PICO-PC 2\n");return;}
     if(!strcmp(op,"INFO")&&!a){say("FW " STR(ATARI_FW_MAJOR) "." STR(ATARI_FW_MINOR) "." STR(ATARI_FW_PATCH) "\n");return;}
     if(!strcmp(op,"HDCAPS")&&!a){
-        say((sio_disk_patch_fault()||sync_session.state==PCS_ERROR)?"HD RECOVERY\n":hd_hold?"HD REBOOT\n":sio_disk_patch_available()?"HD D4 STAGED\n":"HD READONLY\n");return;
+        if(sio_disk_patch_fault()||sync_session.state==PCS_ERROR){say("HD RECOVERY\n");return;}
+        if(hd_hold){say("HD REBOOT\n");return;}
+        char caps[32]="HD";
+        for(unsigned unit=2;unit<=4;unit++){
+            if(sio_disk_patch_drive_available(unit)) {
+                const char *const tags[]={" D2"," D3"," D4"};
+                strcat(caps,tags[unit-2]);
+            }
+        }
+        if(strlen(caps)==2)say("HD READONLY\n");
+        else{strcat(caps," STAGED\n");say(caps);}
+        return;
     }
     if(!strcmp(op,"HDLOCKCAP")&&!a){say("HD LOCK HANDOFF\n");return;}
     if(!strcmp(op,"SYNCSTATUS")&&!a){say(sync_status());return;}
@@ -264,7 +275,7 @@ static void command(bool allowed){
         hd_unit=unit;touch();
         snprintf(out,sizeof out,"GEOM %lu %u\n",(unsigned long)sectors,(unsigned)ss);say(out);return;
     }
-    bool patch_handoff=hd_unit==4&&!strcmp(op,"PUT")&&a&&!strcmp(a,"HDPATCH");
+    bool patch_handoff=hd_unit>=2&&hd_unit<=4&&!strcmp(op,"PUT")&&a&&!strcmp(a,"HDPATCH");
     if(hd_unit&&!patch_handoff){
         if(!strcmp(op,"HDEND")&&!a){hd_unit=0;say("OK\n");return;}
         if(!strcmp(op,"HDREAD")){
@@ -333,7 +344,7 @@ static void command(bool allowed){
         hd_patch_upload=!strcmp(a,"HDPATCH");
         if(hd_patch_upload){
             if(!patch_handoff||strcmp(op,"PUT")||strcmp(safe,"HDWRITE.PND")||len<672u||len>148u+512u*524u||
-               (len-148u)%524u||!sio_disk_patch_prepare()){say("ERR WRITELOCK\n");return;}
+               (len-148u)%524u||!sio_disk_patch_prepare(hd_unit)){say("ERR WRITELOCK\n");return;}
             dir="0:/TEMP/";
         }else if(!strcmp(a,"TRANSFER"))dir="0:/TRANSFER/";
         else if(!strcmp(a,"MIDI")){
@@ -359,7 +370,7 @@ static void command(bool allowed){
         if(f_stat(backup,&info)!=FR_NO_FILE){say("ERR RECOVERY\n");return;}
         if(f_open(&file,temp,FA_WRITE|FA_CREATE_NEW)!=FR_OK){say("ERR STAGE\n");return;}
         if(updating)fw_invalidate_package();
-        if(patch_handoff)hd_unit=0; /* active below retains exclusive ownership */
+        if(patch_handoff){hd_patch_unit=hd_unit;hd_unit=0;} /* active below retains exclusive ownership */
         size=len;offset=0;want_crc=hash;crc=UINT32_MAX;active=true;touch();
         say("OK\n");return;
     }
@@ -389,7 +400,7 @@ static void command(bool allowed){
         if(hd_patch_upload){
             const char *reason=NULL;
             if(!verify_stage())reason="STAGE_CRC";
-            else if(!sio_disk_patch_validate(temp))reason=sio_disk_patch_detail();
+            else if(!sio_disk_patch_validate(temp,hd_patch_unit))reason=sio_disk_patch_detail();
             if(reason){
                 if(f_unlink(temp)!=FR_OK)failed=true;
                 char msg[64];snprintf(msg,sizeof msg,"ERR PATCH %s\n",reason);say(msg);return;

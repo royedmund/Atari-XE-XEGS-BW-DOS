@@ -10,6 +10,14 @@ class Tests(unittest.TestCase):
         self.assertEqual(struct.unpack_from("<I",p,144)[0],zlib.crc32(p[:144]))
         self.assertEqual(struct.unpack_from("<HHII",p,HDR+REC),(123,256,zlib.crc32(a),zlib.crc32(b)))
         self.assertEqual(p[HDR+REC+268:],b)
+    def test_drive_tags(self):
+        old=bytes(128);new=bytearray(old);new[38]=1
+        for drive,tag in ((2,b'PHDJ0572'),(3,b'PHDJ0573'),(4,b'PHDJ051\0')):
+            p=encode(64,old,{1:(old,new)},drive=drive)
+            self.assertEqual(p[:8],tag)
+            self.assertEqual(struct.unpack_from('<I',p,144)[0],zlib.crc32(p[:144]))
+        for drive in (0,1,5,8):
+            with self.assertRaises(ValueError):encode(64,old,{1:(old,new)},drive=drive)
     def test_guards(self):
         old=bytes(128);new=bytearray(old);new[0]=1
         with self.assertRaises(ValueError):encode(65535,old,{1:(old,new)})
