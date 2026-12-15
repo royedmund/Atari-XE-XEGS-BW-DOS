@@ -25,5 +25,22 @@ int main(void){
     assert(!memcmp(q.events,loaded.events,2*sizeof(axseq_event)));
     assert(!axsmf_decode(&loaded,data,len-1)&&loaded.state==AX_EMPTY);
     assert(!axsmf_encode(&q,data,20));
-    puts("PASS MMC loop toggle, repeated timing, loop disable, SMF round trip, malformed/capacity rejection");
+    /* Import unknown manufacturer SysEx between notes. Its delta time
+     * and trailing silence survive flattening; no SysEx is recorded. */
+    static const uint8_t mixed[]={
+        'M','T','h','d',0,0,0,6,0,0,0,1,0,96,
+        'M','T','r','k',0,0,0,20,
+        0,0x90,60,90,48,0xf0,5,0x43,0x73,0x11,0x50,0xf7,
+        48,0x80,60,0,48,0xff,0x2f,0
+    };
+    assert(axsmf_decode(&loaded,mixed,sizeof mixed));
+    assert(loaded.count==2&&loaded.duration==750&&loaded.events[0].ms==0&&loaded.events[1].ms==500);
+    assert(loaded.events[0].p[1]==0x90&&loaded.events[1].p[1]==0x80);
+    n=notes;assert(axseq_command(&loaded,&a,send,2,2000));
+    assert(axseq_tick(&loaded,&a,send,2000)&&notes==n+1);
+    assert(axseq_tick(&loaded,&a,send,2499)&&notes==n+1);
+    assert(axseq_tick(&loaded,&a,send,2500)&&notes==n+2);
+    assert(axseq_tick(&loaded,&a,send,2750)&&loaded.state==AX_READY);
+    assert(!axsmf_decode(&loaded,mixed,sizeof mixed-1)&&loaded.state==AX_EMPTY);
+    puts("PASS MMC, SMF round trip, unknown SysEx import/replay timing, malformed/capacity rejection");
 }

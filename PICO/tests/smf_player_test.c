@@ -43,7 +43,10 @@ int main(void){
         0,0x90,60,90,96,0x80,60,0,0,0xff,0x2f,0
     };
     count=0;elapsed=0;
-    assert(smf_run(gm,sizeof gm,NULL,NULL,NULL)==1); /* strict AXIOM path */
+    assert(smf_run(gm,sizeof gm,NULL,NULL,NULL)==0); /* channel-only path */
+    assert(smf_run(gm,sizeof gm,wait,send,NULL)==0);
+    assert(count==2&&elapsed==500000);
+    count=0;elapsed=0;
     assert(smf_run_ex(gm,sizeof gm,NULL,NULL,NULL,NULL)==0);
     assert(smf_run_ex(gm,sizeof gm,wait,send,sysex,NULL)==0);
     assert(sysex_count==2&&count==2&&elapsed==500000&&packet_count==2);
@@ -68,11 +71,30 @@ int main(void){
         0,0xf0,2,0x7e,0x7f,96,0xf7,3,9,1,0xf7,0,0xff,0x2f,0
     };
     elapsed=0;sysex_count=0;
+    assert(smf_run(split,sizeof split,NULL,NULL,NULL)==0);
     assert(smf_run_ex(split,sizeof split,wait,NULL,sysex,NULL)==0);
     assert(elapsed==500000&&sysex_count==0);
     uint8_t malformed[sizeof gm];memcpy(malformed,gm,sizeof gm);
     malformed[29]=0x90; /* replaces EOX with invalid status */
     assert(smf_run_ex(malformed,sizeof malformed,NULL,NULL,NULL,NULL)==1);
-    puts("PASS SMF timing, strict import, GM/GS policy, Yamaha skip, packet endings, split skip, invalid data and USB failure");
+    assert(smf_run(malformed,sizeof malformed,NULL,NULL,NULL)==1);
+    /* Format 1 with unknown manufacturer, standalone F7 escape, and
+     * notes in a separate track. Unknown contents do not alter timing. */
+    static const uint8_t multi[]={
+        'M','T','h','d',0,0,0,6,0,1,0,2,0,96,
+        'M','T','r','k',0,0,0,19,
+        0,0xf0,5,0,0x21,0x55,0x01,0xf7,
+        48,0xf7,4,0xf2,1,2,0xf8,
+        48,0xff,0x2f,0,
+        'M','T','r','k',0,0,0,12,
+        0,0x90,60,90,96,0x80,60,0,0,0xff,0x2f,0
+    };
+    count=0;elapsed=0;
+    assert(smf_run(multi,sizeof multi,wait,send,NULL)==0);
+    assert(count==2&&elapsed==500000);
+    count=0;elapsed=0;sysex_count=0;packet_count=0;
+    assert(smf_run_ex(multi,sizeof multi,wait,send,sysex,NULL)==0);
+    assert(count==2&&elapsed==500000&&sysex_count==1&&packet_count==0);
+    puts("PASS shared SMF timing, tolerant import, GM/GS policy, unknown SysEx, F7 escape, packet endings, split skip, invalid data and USB failure");
     return 0;
 }

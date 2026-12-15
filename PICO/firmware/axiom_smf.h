@@ -4,7 +4,8 @@
 #include "smf_player.h"
 /* SMF format 0, PPQN 1000, tempo 1,000,000 us/quarter => 1ms/tick.
  * Open format 0/1 via existing tempo-aware merger; flatten to channel events.
- * Caller provides scratch take, and only publishes it on complete success. */
+ * SysEx is validated and skipped with timing preserved; the editable take
+ * contains channel events only. Caller publishes scratch on complete success. */
 #define AXSMF_MAX 65536u
 static inline bool axsmf_put(uint8_t *d,size_t cap,size_t *n,const void *p,size_t len){
     if(*n>cap||len>cap-*n)return false;

@@ -10,10 +10,11 @@
  */
 typedef bool (*smf_wait_fn)(uint64_t us, void *ctx);
 typedef bool (*smf_send_fn)(uint8_t status,uint8_t a,uint8_t b,void *ctx);
-/* SD playback accepts validated complete F0 events. A callback receives
- * bytes AFTER F0, including terminal F7. Segmented SysEx and standalone
- * F7 escape events are checked/skipped; the original strict API is kept
- * for the AXIOM editable sequence importer. */
+/* Both entry points validate SysEx structurally, irrespective of manufacturer.
+ * The channel-only entry point skips all SysEx without losing event timing.
+ * Extended playback offers complete F0 messages to the output callback;
+ * payload excludes F0 and includes terminal F7. Split events and standalone
+ * F7 escapes are skipped. Callback failure remains an output error. */
 typedef bool (*smf_sysex_fn)(const uint8_t *payload,size_t len,void *ctx);
 int smf_run_ex(const uint8_t *data,size_t size,smf_wait_fn wait,smf_send_fn send,smf_sysex_fn sysex,void *ctx);
 int smf_run(const uint8_t *data,size_t size,smf_wait_fn wait,smf_send_fn send,void *ctx);

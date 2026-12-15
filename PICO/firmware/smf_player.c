@@ -19,7 +19,7 @@ static bool next(Track *t){
     if(!vlq(t,&d)||d>UINT32_MAX-t->tick||t->p==t->end)return false;
     t->tick+=d;return true;
 }
-static int run(const uint8_t *data,size_t size,smf_wait_fn wait,smf_send_fn send,smf_sysex_fn sysex,bool extended,void *ctx){
+static int run(const uint8_t *data,size_t size,smf_wait_fn wait,smf_send_fn send,smf_sysex_fn sysex,void *ctx){
     Track tr[TRACK_MAX]={0};
     if(!data||size<14||memcmp(data,"MThd",4))return 1;
     uint32_t h=be32(data+4);
@@ -62,7 +62,6 @@ static int run(const uint8_t *data,size_t size,smf_wait_fn wait,smf_send_fn send
             }
             t->p+=len;
         }else if(s==0xf0||s==0xf7){
-            if(!extended)return 1;
             uint32_t len;
             if(!vlq(t,&len)||len>(size_t)(t->end-t->p))return 1;
             if(s==0xf0||t->sysex_open){
@@ -89,8 +88,8 @@ static int run(const uint8_t *data,size_t size,smf_wait_fn wait,smf_send_fn send
 }
 
 int smf_run_ex(const uint8_t *data,size_t size,smf_wait_fn wait,smf_send_fn send,smf_sysex_fn sysex,void *ctx){
-    return run(data,size,wait,send,sysex,true,ctx);
+    return run(data,size,wait,send,sysex,ctx);
 }
 int smf_run(const uint8_t *data,size_t size,smf_wait_fn wait,smf_send_fn send,void *ctx){
-    return run(data,size,wait,send,NULL,false,ctx);
+    return run(data,size,wait,send,NULL,ctx);
 }
