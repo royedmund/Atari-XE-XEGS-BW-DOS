@@ -24,12 +24,12 @@ def lesson_screens():
     G4 is the second line from the bottom; C4 has a ledger line.
     Use otherwise unused lowercase glyph positions in this uppercase UI.
     """
-    glyphs=[];screens=[]
+    glyphs=[bytes([0x80]*8)];screens=[] # vertical piano-key boundary
     for name,notes,labels in LESSONS:
         s=bytearray(1024)
         def put(row,col,t,inv=False):
             assert col+len(t)<=40
-            for j,c in enumerate(t):s[row*40+col+j]=screen_code(c)|(128 if inv else 0)
+            for j,c in enumerate(t):s[row*40+col+j]=(64 if c=='|' else screen_code(c))|(128 if inv else 0)
         put(0,6,"PICO PIANO TUTOR V0.1")
         put(2,3,name,True);put(2,23,"RH 1-3-5")
         put(3,4,"TREBLE STAFF")
