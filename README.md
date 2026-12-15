@@ -4,7 +4,7 @@
 
 **Current hardware-tested baseline:** Pico firmware **V0.5.6** · PicoSIO File Manager **V0.4.4** · PCSYNC **V1.0** · PCTERM **V0.1** — 14 December 2026.
 
-**V0.5.7 / File Manager V0.4.5 candidate:** staged serial writes to D2 DEV, D3 MUSIC and D4 WORK. D1/D8 stay read-only; new firmware and client required for D2/D3; hardware validation pending.
+**V0.5.8 MIDI candidate:** GM/GS SysEx output, unrelated manufacturer messages skipped by default; unchanged 64 KiB file limit and D1 protection. **V0.5.7 / File Manager V0.4.5:** staged serial writes to D2 DEV, D3 MUSIC and D4 WORK. D1/D8 stay read-only; new firmware and client required for D2/D3; hardware validation pending.
 
 > Main now contains the experimental integration. Hardware-tested features and source-only candidates are distinguished below. Experimental write and terminal capabilities remain opt-in build options; this is not a production-certified release.
 
@@ -43,7 +43,7 @@
 
 [MIDIMON](PICO/docs/midimon-bw.md) · [PIANO](PICO/docs/piano-bw.md) · [AXIOM](PICO/docs/axiom-bw.md) · [AXREC](PICO/docs/axiom-record.md) · [AXIOM Studio](PICO/docs/axiom-studio.md)
 
-- **JUKEBOX.XEX V0.3 candidate:** ANTIC 2 native 40-column ROM font, blue background and border, GTIA player/missile four-colour 16-channel MIDI velocity visualiser, scrolling highlighted file list, Play/Stop/Next/Previous, shuffled playback and playlist repeat. Uses the existing FAT `/MIDI` library (up to 64 entries, 64 KiB per file); no firmware update required. V0.1/V0.2 confirmed on physical Atari; V0.3 coloured meters await real-hardware validation. Error 03 is SMF validation; see the read-only MIDI checker. [Controls, build and commissioning](PICO/docs/midi-jukebox.md) · [Latest build workflow](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/midi-jukebox.yml).
+- **JUKEBOX.XEX V0.4 candidate:** ANTIC 2 native 40-column ROM font, blue background and border, GTIA player/missile four-colour 16-channel MIDI velocity visualiser, scrolling highlighted file list, Play/Stop/Next/Previous, shuffled playback and playlist repeat. Uses the existing FAT `/MIDI` library (up to 64 entries, 64 KiB per file); no firmware update required. V0.1/V0.2 confirmed on physical Atari; V0.3 coloured meters and V0.4 optional skip/error labels await real-hardware validation. [V0.5.8 GM/GS SysEx playback](PICO/docs/smf-058.md) retains the 64 KiB limit; see the read-only MIDI checker. [Controls, build and commissioning](PICO/docs/midi-jukebox.md) · [Latest build workflow](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/midi-jukebox.yml).
 
 ### Windows development and file management
 

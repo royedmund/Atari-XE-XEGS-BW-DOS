@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""JUKEBOX V0.3: ANTIC 2 text and GTIA player/missile MIDI meters for the Pico SD MIDI player."""
+"""JUKEBOX V0.4: ANTIC 2 text and GTIA player/missile MIDI meters for the Pico SD MIDI player."""
 import argparse
 from pathlib import Path
 from asm6502 import ASM, seg
@@ -69,13 +69,13 @@ def build():
     I(0xa2,0);I(0xa9,0);L('clear')
     for p in range(0,1024,256):A(0x9d,SCREEN+p)
     E(0xe8);R(0xd0,'clear')
-    for row,col,s in [(0,1,'PICO MIDI JUKEBOX V0.3'),(1,1,'16 CHANNELS      SD /MIDI'),
+    for row,col,s in [(0,1,'PICO MIDI JUKEBOX V0.4'),(1,1,'16 CHANNELS      SD /MIDI'),
         (3,1,'MIDI ACTIVITY'),(3,19,'TRACK LIST'),(13,1,'123456789ABCDEFG'),
         (15,1,'TRACK:'),(16,1,'STATE:'),(17,1,'RANDOM: OFF'),(18,1,'LOOP:   OFF'),
-        (19,1,'LIBRARY:'),(21,1,'P PLAY   SPACE STOP   N NEXT'),
-        (22,1,'B PREV   R RANDOM     L LOOP'),(23,1,'ESC EXIT     > SELECTED TRACK')]:txt(row,col,s)
+        (19,1,'LIBRARY:'),(20,1,'SKIP:   OFF'),(21,1,'P PLAY   SPACE STOP   N NEXT'),
+        (22,1,'B PREV   R RANDOM     L LOOP'),(23,1,'ESC EXIT     > SELECTED TRACK'),(23,32,'S SKIP')]:txt(row,col,s)
     setb(CH,255);setb('intent',0);setb('pending',0);setb('random',0);setb('loopflag',0)
-    setb('selected',0);setb('pos',0)
+    setb('selected',0);setb('pos',0);setb('skipflag',0);setb('bad_run',0)
     cmd('V');check()
     # Do not take over a player that is already active.
     load(BUF+4);I(0xc9,3);R(0xf0,'busy')
@@ -100,15 +100,15 @@ def build():
     L('main');load(CH);I(0xc9,255);R(0xf0,'poll')
     E(0x48);setb(CH,255);E(0x68)
     for key,target in [(28,'exit'),(10,'playkey'),(33,'stopkey'),(35,'nextkey'),
-                       (21,'prevkey'),(40,'randomkey'),(0,'loopkey')]:
+                       (21,'prevkey'),(40,'randomkey'),(0,'loopkey'),(62,'skipkey')]:
         I(0xc9,key);R(0xf0,target)
     jmp('poll')
-    L('playkey');load('intent');R(0xd0,'poll');request();jmp('poll')
+    L('playkey');load('intent');R(0xd0,'poll');setb('bad_run',0);request();jmp('poll')
     L('stopkey');setb('intent',0);setb('pending',0);cmd('X');check();jmp('poll')
     L('nextkey');jsr('next_manual');jmp('change')
     L('prevkey');load('pos');R(0xd0,'dec_pos');load('count');store('pos')
     L('dec_pos');A(0xce,'pos');jsr('choose');jmp('change')
-    L('change');jsr('list');load('intent');R(0xf0,'poll');request();jmp('poll')
+    L('change');setb('bad_run',0);jsr('list');load('intent');R(0xf0,'poll');request();jmp('poll')
     L('randomkey');load('random');I(0x49,1);store('random');R(0xf0,'sequential')
     jsr('shuffle');txt(17,9,'ON ');jmp('poll')
     L('sequential');I(0xa2,0);L('seqfill');E(0x8a);A(0x9d,'order');E(0xe8);A(0xec,'count');R(0x90,'seqfill')
@@ -116,6 +116,9 @@ def build():
     L('loopkey');load('loopflag');I(0x49,1);store('loopflag');R(0xf0,'loopoff')
     txt(18,9,'ON ');jmp('poll')
     L('loopoff');txt(18,9,'OFF');jmp('poll')
+    L('skipkey');load('skipflag');I(0x49,1);store('skipflag');R(0xf0,'skipoff')
+    txt(20,9,'ON ');jmp('poll')
+    L('skipoff');txt(20,9,'OFF');jmp('poll')
     L('poll');cmd('V');check()
     load(BUF+4);I(0xc9,7);R(0xb0,'fatal')
     jsr('visual');jsr('status')
@@ -125,7 +128,7 @@ def build():
     load(BUF+4);I(0xc9,6);R(0xf0,'songerr')
     I(0xc9,4);R(0xd0,'idle')
     load(BUF+7);I(0xc9,3);R(0xd0,'idle')
-    load('pos');E(0x18);I(0x69,1);A(0xcd,'count');R(0x90,'auto_next')
+    L('advance_if_possible');load('pos');E(0x18);I(0x69,1);A(0xcd,'count');R(0x90,'auto_next')
     load('loopflag');R(0xd0,'auto_next')
     setb('intent',0);setb('pending',0);jmp('idle')
     L('auto_next');jsr('next_manual');jsr('list');setb('pending',1);jmp('idle')
@@ -138,8 +141,12 @@ def build():
     load(BUF+7);I(0xc9,1);R(0xf0,'start_song');I(0xc9,3);R(0xd0,'idle')
     L('start_song');cmd('P');check();load(BUF+4);I(0xc9,3);R(0xf0,'started')
     I(0xc9,4);R(0xf0,'started');jmp('songerr')
-    L('started');setb('pending',0);jmp('idle')
-    L('songerr');setb('intent',0);setb('pending',0);txt(16,7,'ERROR   ')
+    L('started');setb('pending',0);setb('bad_run',0);jmp('idle')
+    L('songerr');jsr('status');load('skipflag');R(0xf0,'stop_error')
+    load(BUF+5);I(0xc9,1);R(0x90,'stop_error');I(0xc9,4);R(0xb0,'stop_error')
+    A(0xee,'bad_run');load('bad_run');A(0xcd,'count');R(0xb0,'stop_error')
+    jmp('advance_if_possible')
+    L('stop_error');setb('intent',0);setb('pending',0)
     L('idle');jsr('frame');jmp('main')
     L('next_manual');A(0xee,'pos');load('pos');A(0xcd,'count');R(0x90,'choose');setb('pos',0)
     L('choose');A(0xae,'pos');A(0xbd,'order');store('selected');E(0x60)
@@ -194,8 +201,15 @@ def build():
             load('pm_bits')
             for y in range(8):store(PM_PLAYERS+player*256+PM_BOTTOM-h*8+y)
     E(0x60)
-    L('status');load(BUF+4);E(0x0a,0x0a,0x0a,0xaa)
+    L('status');load(BUF+4);I(0xc9,6);R(0xd0,'normal_state')
+    load(BUF+5);I(0xc9,5);R(0xb0,'unknown_error');jmp('error_index')
+    L('unknown_error');I(0xa9,0)
+    L('error_index');E(0x0a,0x0a,0x0a,0xaa)
+    for i in range(8):A(0xbd,'errors',i);store(SCREEN+16*40+7+i)
+    jmp('status_hex')
+    L('normal_state');E(0x0a,0x0a,0x0a,0xaa)
     for i in range(8):A(0xbd,'states',i);store(SCREEN+16*40+7+i)
+    L('status_hex')
     load(BUF+5);jsr('hex');store(SCREEN+16*40+17);E(0x8a);store(SCREEN+16*40+16)
     E(0x60)
     L('fatal');txt(16,7,'SIO ERR ');cmd('X');jmp('wait_exit')
@@ -228,10 +242,12 @@ def build():
         for i,c in enumerate(magic):load(BUF+i);I(0xc9,c);R(0xd0,'bad')
         I(0xa9,1);E(0x60)
     L('bad');I(0xa9,0);E(0x60)
-    for name in ['intent','pending','random','loopflag','selected','pos','count','fetch','i','page','row','hilite','row_valid','tmp','command','pm_bits']:
+    for name in ['intent','pending','random','loopflag','selected','pos','count','fetch','i','page','row','hilite','row_valid','tmp','command','pm_bits','skipflag','bad_run']:
         L(name);E(0)
     for name,n in [('saved',len(regs)),('levels',16),('order',64)]:L(name);E(*([0]*n))
     L('hexdata');E(*(ord(c)-32 for c in '0123456789ABCDEF'))
+    L('errors')
+    for error in ['ERROR','FILE ERR','SIZE ERR','SMF ERR','USB ERR']:E(*(ord(c)-32 for c in error.ljust(8)))
     L('states')
     for state in ['IDLE','LOADING','LOADED','PLAYING','DONE','STOPPED','ERROR']:E(*(ord(c)-32 for c in state.ljust(8)))
     for name,values in [('cachelo',[(CACHE+i*32)&255 for i in range(64)]),

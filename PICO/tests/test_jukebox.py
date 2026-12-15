@@ -34,6 +34,8 @@ class Machine:
         self.ops=[]
         self.vel=0
         self.peaks={}
+        self.err=0
+        self.bad_slots={}
     def get(self,name): return self.m[self.labels[name]]
     def step(self):
         self.m[RTC]=(self.m[RTC]+1)&255
@@ -73,7 +75,7 @@ class Machine:
         elif c=='V':
             assert n==56
             r[:4]=b'TRK!'
-            r[4:8]=bytes([self.state,0,self.slot,self.usb])
+            r[4:8]=bytes([self.state,self.err,self.slot,self.usb])
             r[9]=self.vel
             for ch,v in self.peaks.items():r[9+3*ch]=v
             self.peaks.clear()
@@ -83,15 +85,16 @@ class Machine:
             r[:4]=b'PLAY'
             if c=='N':
                 assert 1<=aux<=len(self.files) and self.usb!=2
-                self.slot=aux;self.state=1
+                self.slot=aux;self.state=1;self.err=0
             elif c=='P':
                 assert self.state==2 and self.usb in (1,3)
                 self.state=3;self.usb=2
             elif c=='X':
                 if self.state==3:self.state=5;self.usb=3
             else:raise AssertionError(c)
-            r[4:8]=bytes([self.state,0,self.slot,self.usb])
-            if c=='N':self.state=2
+            r[4:8]=bytes([self.state,self.err,self.slot,self.usb])
+            if c=='N':
+                self.err=self.bad_slots.get(aux,0);self.state=6 if self.err else 2
         p=m[0x304]|m[0x305]<<8
         m[p:p+n]=r
     def complete(self):
@@ -107,7 +110,7 @@ def test():
     assert c.m[0x22f]==0x3a and c.m[0xd01d]==2 and c.m[0xd407]==PMBASE>>8
     assert c.m[0x26f]==1 and c.m[0x2c0:0x2c4]==list(PM_COLORS)
     assert c.m[0xd000:0xd004]==[52,68,84,100] and c.m[0xd008:0xd00c]==[1]*4
-    title='PICO MIDI JUKEBOX V0.3'
+    title='PICO MIDI JUKEBOX V0.4'
     assert c.m[SCREEN+1:SCREEN+1+len(title)]==[ord(x)-32 for x in title]
     assert c.m[SCREEN+4*40+19]&128
     c.key(10);c.tick()
@@ -160,6 +163,20 @@ def test():
         if f.cpu.pc==1:break
         f.step()
     assert f.cpu.pc==1 and not f.ops and f.m[0x22f]==0x3a
+    # Failed files stop by default, or skip only file/size/SMF errors.
+    g=Machine(3);g.bad_slots={1:3};g.run('main');g.key(10);g.tick()
+    assert g.get('intent')==0 and g.slot==1
+    assert g.m[SCREEN+16*40+7:SCREEN+16*40+15]==[ord(x)-32 for x in 'SMF ERR ']
+    g.key(62);g.key(10)
+    for _ in range(4):g.tick()
+    assert g.state==3 and g.slot==2
+    h=Machine(3);h.bad_slots={1:2,2:1,3:3};h.run('main');h.key(62);h.key(0);h.key(10)
+    for _ in range(12):h.tick()
+    assert h.get('intent')==0 and [aux for op,aux in h.ops if op=='N']==[1,2,3]
+    u=Machine(2);u.bad_slots={1:4};u.run('main');u.key(62);u.key(10);u.tick()
+    assert u.get('intent')==0 and u.slot==1
+    assert u.m[SCREEN+16*40+7:SCREEN+16*40+15]==[ord(x)-32 for x in 'USB ERR ']
+    print('PASS: optional bounded skip, error descriptions, USB errors stop')
     print('PASS: native text display, blue palette, four PMG colors, meter masks and decay, browser, playback, auto advance, next/previous, stop, shuffle, page highlight, loop, empty, exit')
 
 if __name__=='__main__':test()
