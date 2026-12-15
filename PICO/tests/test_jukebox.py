@@ -6,7 +6,7 @@ from py65.devices.mpu6502 import MPU
 from build_jukebox import build, SCREEN, DL, CH, RTC, ROM_FONT, BLUE, TEXT_LUMA, PMBASE, PM_PLAYERS, PM_COLORS, PM_TOP, PM_BOTTOM, PM_SWATCH
 
 class Machine:
-    def __init__(self,n=20):
+    def __init__(self,n=20,pal=True):
         self.cpu=MPU()
         self.m=self.cpu.memory
         data,self.labels=build()
@@ -18,6 +18,7 @@ class Machine:
             self.m[lo:hi+1]=data[p:p+hi-lo+1]
             p+=hi-lo+1
         self.cpu.pc=self.labels['start']
+        self.m[0x62]=int(pal)
         self.m[0xd20a]=157
         self.m[0x22f]=0x22
         self.m[0x2f4]=0xe4
@@ -37,8 +38,12 @@ class Machine:
         self.err=0
         self.bad_slots={}
     def get(self,name): return self.m[self.labels[name]]
+    def clock(self):return (self.m[RTC-1]<<8)|self.m[RTC]
+    def advance(self,n):
+        v=(self.clock()+n)&65535
+        self.m[RTC-1]=v>>8;self.m[RTC]=v&255
     def step(self):
-        self.m[RTC]=(self.m[RTC]+1)&255
+        if self.cpu.pc==self.labels['frame_wait']:self.advance(1)
         if self.cpu.pc==0xe459:
             self.sio()
             self.cpu.sp=(self.cpu.sp+1)&255
@@ -97,6 +102,11 @@ class Machine:
                 self.err=self.bad_slots.get(aux,0);self.state=6 if self.err else 2
         p=m[0x304]|m[0x305]<<8
         m[p:p+n]=r
+    def finish_wait(self):
+        assert self.get('pending')==3
+        deadline=(self.get('deadline_hi')<<8)|self.get('deadline_lo')
+        self.advance((deadline-self.clock())&65535)
+        self.tick()
     def complete(self):
         self.state=4;self.usb=3
 
@@ -115,7 +125,7 @@ def test():
         start=PM_PLAYERS+player*256
         assert c.m[start+PM_SWATCH:start+PM_SWATCH+4]==[255]*4
     assert c.m[0xd000:0xd004]==[52,68,84,100] and c.m[0xd008:0xd00c]==[1]*4
-    title='PICO MIDI JUKEBOX V0.5'
+    title='PICO MIDI JUKEBOX V0.6'
     assert c.m[SCREEN+1:SCREEN+1+len(title)]==[ord(x)-32 for x in title]
     assert c.m[SCREEN+4*40+19]&128
     c.key(10);c.tick()
@@ -174,20 +184,41 @@ def test():
         if f.cpu.pc==1:break
         f.step()
     assert f.cpu.pc==1 and not f.ops and f.m[0x22f]==0x3a
-    # Failed files stop by default, or skip only file/size/SMF errors.
-    g=Machine(3);g.bad_slots={1:3};g.run('main');g.key(10);g.tick()
-    assert g.get('intent')==0 and g.slot==1
-    assert g.m[SCREEN+16*40+7:SCREEN+16*40+15]==[ord(x)-32 for x in 'SMF ERR ']
-    g.key(62);g.key(10)
-    for _ in range(4):g.tick()
-    assert g.state==3 and g.slot==2
-    h=Machine(3);h.bad_slots={1:2,2:1,3:3};h.run('main');h.key(62);h.key(0);h.key(10)
-    for _ in range(12):h.tick()
+    # Five-second skip delay, both standards, including 16-bit wrap.
+    for pal,ticks in [(True,250),(False,300)]:
+        g=Machine(3,pal);g.bad_slots={1:3};g.run('main')
+        assert g.get('skipflag')==1
+        g.advance(65520-g.clock());g.key(10);before=g.clock();g.tick()
+        deadline=(g.get('deadline_hi')<<8)|g.get('deadline_lo')
+        assert (deadline-before)&65535==ticks
+        assert g.get('intent')==1 and g.get('pending')==3 and g.slot==1
+        assert g.m[SCREEN+16*40+7:SCREEN+16*40+15]==[ord(x)-32 for x in 'SMF ERR ']
+        assert g.m[SCREEN+15*40+11:SCREEN+15*40+18]==[ord(x)-32 for x in 'WAIT 5S']
+        g.advance((deadline-g.clock()-1)&65535);g.tick()
+        assert g.get('pending')==3 and g.slot==1
+        g.tick()
+        assert g.get('pending')==1 and g.get('selected')==1
+        assert g.m[SCREEN+15*40+11:SCREEN+15*40+18]==[0]*7
+        g.tick();g.tick();assert g.state==3 and g.slot==2
+    h=Machine(3);h.bad_slots={1:2,2:1,3:3};h.run('main');h.key(0);h.key(10);h.tick()
+    for i in range(3):
+        assert h.slot==i+1
+        h.finish_wait()
+        if i<2:h.tick();h.tick()
     assert h.get('intent')==0 and [aux for op,aux in h.ops if op=='N']==[1,2,3]
-    u=Machine(2);u.bad_slots={1:4};u.run('main');u.key(62);u.key(10);u.tick()
+    for key in [33,62]:
+        k=Machine(2);k.bad_slots={1:3};k.run('main');k.key(10);k.tick()
+        k.key(key);k.advance(400);k.tick()
+        assert k.get('intent')==0 and k.slot==1
+        assert k.m[SCREEN+15*40+11:SCREEN+15*40+18]==[0]*7
+    k=Machine(2);k.bad_slots={1:3};k.run('main');k.key(10);k.tick();k.key(35);k.tick()
+    assert k.state==3 and k.slot==2
+    k=Machine(2);k.bad_slots={1:3};k.run('main');k.key(10);k.tick()
+    k.m[CH]=28;k.run('restore',True)
+    u=Machine(2);u.bad_slots={1:4};u.run('main');u.key(10);u.tick()
     assert u.get('intent')==0 and u.slot==1
     assert u.m[SCREEN+16*40+7:SCREEN+16*40+15]==[ord(x)-32 for x in 'USB ERR ']
-    print('PASS: optional bounded skip, error descriptions, USB errors stop')
+    print('PASS: PAL/NTSC five-second delayed skip, RTC wrap, cancel, bounded pass, error descriptions, USB errors stop')
     print('PASS: native text display, blue palette, four PMG colors, meter masks and decay, browser, playback, auto advance, next/previous, stop, shuffle, page highlight, loop, empty, exit')
 
 if __name__=='__main__':test()

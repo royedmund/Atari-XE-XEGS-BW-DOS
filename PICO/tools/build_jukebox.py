@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""JUKEBOX V0.5: ANTIC 2 text and GTIA player/missile MIDI meters for the Pico SD MIDI player."""
+"""JUKEBOX V0.6: ANTIC 2 text and GTIA player/missile MIDI meters for the Pico SD MIDI player."""
 import argparse
 from pathlib import Path
 from asm6502 import ASM, seg
@@ -20,7 +20,8 @@ PM_SWATCH=32+14*8 # four persistent 4-column colour samples, below labels
 CACHE=0x9000
 BUF=0x7000
 CH=0x02fc
-RTC=0x14
+RTC=0x14 # low byte of OS RTCLOK (vertical blank counter)
+PALNTS=0x62 # 0 NTSC, 1 PAL
 
 def build():
     a=ASM(BASE); L=a.label; E=a.e; A=a.a; I=a.i
@@ -43,7 +44,7 @@ def build():
     def check():
         I(0xc9,1); R(0xd0,'fatal')
     def request():
-        setb('intent',1);setb('pending',1);cmd('X');check()
+        jsr('clear_wait');setb('intent',1);setb('pending',1);cmd('X');check()
     regs=[0x22f,0x230,0x231,0x2f3,0x2f4,0x2c4,0x2c5,0x2c6,0x2c7,0x2c8,0x26f,0x2c0,0x2c1,0x2c2,0x2c3]
     L('start');E(0xd8)
     for i,p in enumerate(regs):load(p);store('saved',i)
@@ -71,13 +72,13 @@ def build():
     I(0xa2,0);I(0xa9,0);L('clear')
     for p in range(0,1024,256):A(0x9d,SCREEN+p)
     E(0xe8);R(0xd0,'clear')
-    for row,col,s in [(0,1,'PICO MIDI JUKEBOX V0.5'),(1,1,'16 CHANNELS      SD /MIDI'),
+    for row,col,s in [(0,1,'PICO MIDI JUKEBOX V0.6'),(1,1,'16 CHANNELS      SD /MIDI'),
         (3,1,'MIDI ACTIVITY'),(3,19,'TRACK LIST'),(13,1,'123456789ABCDEFG'),
         (15,1,'TRACK:'),(16,1,'STATE:'),(17,1,'RANDOM: OFF'),(18,1,'LOOP:   OFF'),
-        (19,1,'LIBRARY:'),(20,1,'SKIP:   OFF'),(21,1,'P PLAY   SPACE STOP   N NEXT'),
+        (19,1,'LIBRARY:'),(20,1,'SKIP:   ON '),(21,1,'P PLAY   SPACE STOP   N NEXT'),
         (22,1,'B PREV   R RANDOM     L LOOP'),(23,1,'ESC EXIT     > SELECTED TRACK'),(23,32,'S SKIP')]:txt(row,col,s)
     setb(CH,255);setb('intent',0);setb('pending',0);setb('random',0);setb('loopflag',0)
-    setb('selected',0);setb('pos',0);setb('skipflag',0);setb('bad_run',0)
+    setb('selected',0);setb('pos',0);setb('skipflag',1);setb('bad_run',0)
     cmd('V');check()
     # Do not take over a player that is already active.
     load(BUF+4);I(0xc9,3);R(0xf0,'busy')
@@ -106,11 +107,11 @@ def build():
         I(0xc9,key);R(0xf0,target)
     jmp('poll')
     L('playkey');load('intent');R(0xd0,'poll');setb('bad_run',0);request();jmp('poll')
-    L('stopkey');setb('intent',0);setb('pending',0);cmd('X');check();jmp('poll')
+    L('stopkey');jsr('clear_wait');setb('intent',0);setb('pending',0);cmd('X');check();jmp('poll')
     L('nextkey');jsr('next_manual');jmp('change')
     L('prevkey');load('pos');R(0xd0,'dec_pos');load('count');store('pos')
     L('dec_pos');A(0xce,'pos');jsr('choose');jmp('change')
-    L('change');setb('bad_run',0);jsr('list');load('intent');R(0xf0,'poll');request();jmp('poll')
+    L('change');jsr('clear_wait');setb('bad_run',0);jsr('list');load('intent');R(0xf0,'poll');request();jmp('poll')
     L('randomkey');load('random');I(0x49,1);store('random');R(0xf0,'sequential')
     jsr('shuffle');txt(17,9,'ON ');jmp('poll')
     L('sequential');I(0xa2,0);L('seqfill');E(0x8a);A(0x9d,'order');E(0xe8);A(0xec,'count');R(0x90,'seqfill')
@@ -127,6 +128,7 @@ def build():
     load('intent');R(0xf0,'idle')
     load('pending');I(0xc9,1);R(0xf0,'need_select')
     I(0xc9,2);R(0xf0,'need_start')
+    I(0xc9,3);R(0xf0,'error_wait')
     load(BUF+4);I(0xc9,6);R(0xf0,'songerr')
     I(0xc9,4);R(0xd0,'idle')
     load(BUF+7);I(0xc9,3);R(0xd0,'idle')
@@ -146,10 +148,28 @@ def build():
     L('started');setb('pending',0);setb('bad_run',0);jmp('idle')
     L('songerr');jsr('status');load('skipflag');R(0xf0,'stop_error')
     load(BUF+5);I(0xc9,1);R(0x90,'stop_error');I(0xc9,4);R(0xb0,'stop_error')
-    A(0xee,'bad_run');load('bad_run');A(0xcd,'count');R(0xb0,'stop_error')
+    A(0xee,'bad_run')
+    # Keep the failing file highlighted and the error visible for five
+    # seconds, based on the OS VBI clock, not number of SIO polls.
+    # PAL 250 ticks, NTSC 300 ticks; deadline is modulo 65536.
+    load(PALNTS);R(0xf0,'ntsc_delay')
+    setb('delay_lo',250);setb('delay_hi',0);jmp('set_deadline')
+    L('ntsc_delay');setb('delay_lo',44);setb('delay_hi',1)
+    L('set_deadline');jsr('clock16');E(0x18);A(0x6d,'delay_lo');store('deadline_lo')
+    E(0x8a);A(0x6d,'delay_hi');store('deadline_hi')
+    setb('pending',3);txt(15,11,'WAIT 5S');jmp('idle')
+    L('error_wait');load('skipflag');R(0xf0,'stop_error')
+    load(BUF+4);I(0xc9,6);R(0xd0,'stop_error')
+    load(BUF+5);I(0xc9,1);R(0x90,'stop_error');I(0xc9,4);R(0xb0,'stop_error')
+    jsr('clock16');E(0x38);A(0xed,'deadline_lo');E(0x8a);A(0xed,'deadline_hi')
+    I(0x29,0x80);R(0xd0,'idle')
+    jsr('clear_wait');load('bad_run');A(0xcd,'count');R(0xb0,'stop_error')
     jmp('advance_if_possible')
-    L('stop_error');setb('intent',0);setb('pending',0)
+    L('stop_error');jsr('clear_wait');setb('intent',0);setb('pending',0)
     L('idle');jsr('frame');jmp('main')
+    L('clear_wait');txt(15,11,'       ');E(0x60)
+    # Coherent low/middle RTCLOK snapshot: X high, A low.
+    L('clock16');A(0xae,RTC-1);load(RTC);A(0xec,RTC-1);R(0xd0,'clock16');E(0x60)
     L('next_manual');A(0xee,'pos');load('pos');A(0xcd,'count');R(0x90,'choose');setb('pos',0)
     L('choose');A(0xae,'pos');A(0xbd,'order');store('selected');E(0x60)
     # Shuffle future tracks once, preserving the currently selected item first.
@@ -255,7 +275,7 @@ def build():
         for i,c in enumerate(magic):load(BUF+i);I(0xc9,c);R(0xd0,'bad')
         I(0xa9,1);E(0x60)
     L('bad');I(0xa9,0);E(0x60)
-    for name in ['intent','pending','random','loopflag','selected','pos','count','fetch','i','page','row','hilite','row_valid','tmp','command','pm_bits','skipflag','bad_run']:
+    for name in ['intent','pending','random','loopflag','selected','pos','count','fetch','i','page','row','hilite','row_valid','tmp','command','pm_bits','skipflag','bad_run','delay_lo','delay_hi','deadline_lo','deadline_hi']:
         L(name);E(0)
     for name,n in [('saved',len(regs)),('levels',16),('order',64)]:L(name);E(*([0]*n))
     L('hexdata');E(*(ord(c)-32 for c in '0123456789ABCDEF'))

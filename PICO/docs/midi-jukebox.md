@@ -1,4 +1,4 @@
-# PICO MIDI Jukebox V0.5
+# PICO MIDI Jukebox V0.6
 
 Native Atari XL/XE/XEGS application for the existing V0.5.6 Pico 2
 SD player and USB-MIDI host. No changes to the firmware, PICOHD images,
@@ -38,7 +38,7 @@ truncated to 20 display characters. Controls remain at the bottom.
 | B | Previous (wrap manually); play it if playback was active |
 | R | Toggle random playlist order |
 | L | Toggle repeat entire playlist |
-| S | Toggle skip incompatible files (default OFF) |
+| S | Toggle skip incompatible files (default ON) |
 | ESC | Stop and restore Atari display |
 
 Random mode keeps the selected track first, shuffles the remaining
@@ -58,7 +58,7 @@ MUSIC partition inside PICOHD.IMG. Use the Windows PicoSIO File
 Manager MIDI area to populate it. Existing firmware limits the
 snapshot to 64 playable entries, scans at most 1024 entries, and
 has a 64 KiB per-file SMF limit. Only supported SMF files play;
-a failed load/play stops automatic advance by default. V0.4 displays FILE ERR, SIZE ERR, SMF ERR or USB ERR with the numeric code. With S enabled, file/size/SMF errors advance within the playlist, respecting loop and shuffle. One full consecutive failed pass stops even in loop mode; USB and SIO errors always stop.
+V0.6 enables skip by default. FILE ERR, SIZE ERR or SMF ERR and the numeric code remain visible on the highlighted failing track for five seconds (WAIT 5S) before advancing within the playlist, respecting loop and shuffle. S disables skipping; Space cancels, N/B advance manually and Escape exits during the wait. USB ERR and SIO ERR still stop immediately. One full consecutive failed pass stops even in loop mode; USB and SIO errors always stop.
 Next/Previous and Play permit manual recovery. Error 03 means the
 firmware's SMF validator rejected the file (format 2, SMPTE timing,
 more than 32 tracks, malformed events/chunks or duration over
@@ -125,3 +125,5 @@ physical colour, alignment, timing and display restoration remain pending.
 V0.4 keeps the V0.3 display and adds labelled errors and optional bounded skipping. Physical commissioning pending. It is protocol-compatible with V0.5.7; SysEx playback requires V0.5.8.
 
 V0.5 colour diagnostic candidate (15 December 2026): operator reports V0.5.8 playback and other features excellent, but bars remain white. Root cause not yet verified on physical hardware. Reassert PCOLR0–3 and COLPM0–3 plus GPRIOR/PRIOR after each status poll, reset attract timer and colour masks while active, and restore prior colours/priority on exit. Four permanent colour samples below the channel labels use the same player DMA as the meters, without MIDI activity. Confirm V0.5 title and verify installed XEX byte-for-byte; report sample and moving-bar colours separately. This is not a GTIA raster emulator test; the instruction tests cover memory/register writes and samples, not actual composite output. No firmware changes.
+
+V0.6 adds a nonblocking error delay using the OS RTCLOK VBI counter (250 PAL or 300 NTSC ticks), including counter wrap; the V0.5 palette diagnostic remains unchanged. Automated instruction tests mock the VBI clock and SIO, so wall-clock timing and colours still require target testing.
