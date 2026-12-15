@@ -220,6 +220,7 @@ static void command(bool allowed){
     if(!op)return;
     if(!strcmp(op,"PING")&&!a){say("PICO-PC 2\n");return;}
     if(!strcmp(op,"INFO")&&!a){say("FW " STR(ATARI_FW_MAJOR) "." STR(ATARI_FW_MINOR) "." STR(ATARI_FW_PATCH) "\n");return;}
+    if(!strcmp(op,"SDCAPS")&&!a){say("SD TRANSFER MIDI\n");return;}
     if(!strcmp(op,"HDCAPS")&&!a){
         if(sio_disk_patch_fault()||sync_session.state==PCS_ERROR){say("HD RECOVERY\n");return;}
         if(hd_hold){say("HD REBOOT\n");return;}
@@ -293,18 +294,26 @@ static void command(bool allowed){
     if(!strcmp(op,"LIST")){
         uint32_t index,len;char name[13],out[64];
         if(active){say("ERR BUSY\n");return;}
-        if(!a||b||!number(a,10,&index)){say("ERR ARG\n");return;}
-        unsigned st=transfer_entry(index,name,&len);
+        bool midi=a&&!strcmp(a,"MIDI");
+        const char *idx=midi?b:a;
+        if(!idx||(midi?c!=NULL:b!=NULL)||!number(idx,10,&index)){say("ERR ARG\n");return;}
+        unsigned st=transfer_area_entry(index,name,&len,midi);
         if(st==1)say("EOF\n");
         else if(st)say("ERR DIR\n");
         else {snprintf(out,sizeof out,"FILE %s %lu\n",name,(unsigned long)len);say(out);}
         return;
     }
     if(!strcmp(op,"GET")){
-        char name[13],path[32]=XFER_DIR,out[40];
+        char name[13],path[32],out[40];
         if(active){say("ERR BUSY\n");return;}
-        if(!a||b||!transfer_safe_name(a,name)){say("ERR NAME\n");return;}
-        strcat(path,name);
+        bool midi=a&&!strcmp(a,"MIDI")&&b;
+        const char *src=midi?b:a;
+        if(!src||(midi?c!=NULL:b!=NULL)||!(midi?pc_midi_name(src,name):transfer_safe_name(src,name))){say("ERR NAME\n");return;}
+        strcpy(path,midi?PC_MIDI_DIR:XFER_DIR);strcat(path,name);
+        if(midi){
+            FILINFO info;
+            if(f_stat(path,&info)!=FR_OK||(info.fattrib&(AM_DIR|AM_HID|AM_SYS))){say("ERR OPEN\n");return;}
+        }
         if(f_open(&file,path,FA_READ)!=FR_OK){say("ERR OPEN\n");return;}
         if(f_size(&file)>MAX_BYTES){if(f_close(&file)!=FR_OK)failed=true;say("ERR SIZE\n");return;}
         size=(uint32_t)f_size(&file);offset=0;crc=UINT32_MAX;reading=true;active=true;touch();
@@ -350,7 +359,7 @@ static void command(bool allowed){
         else if(!strcmp(a,"MIDI")){
             const char *ext=strrchr(safe,'.');
             if(!ext||strcmp(ext,".MID")||!len||len>65536u){say("ERR MIDI\n");return;}
-            dir="0:/MIDI/";
+            dir=PC_MIDI_DIR;
         }else if(updating){
             if(strcmp(safe,"ATARISIO.UPD")||len<4144u||len>UPDATE_MAX||(len-48u)%4096u){
                 say("ERR UPDATE\n");return;
@@ -362,7 +371,7 @@ static void command(bool allowed){
         strcpy(temp,dir);strcat(temp,hd_patch_upload?"HDPART.TMP":"SERPART.TMP");
         strcpy(backup,dir);strcat(backup,hd_patch_upload?"HDPART.BAK":"SERPART.BAK");
         FRESULT st=f_stat(dest,&info);
-        if(st==FR_OK && (!replace||(info.fattrib&(AM_DIR|AM_RDO)))){
+        if(st==FR_OK && (!replace||(info.fattrib&(AM_DIR|AM_RDO))||(!strcmp(a,"MIDI")&&(info.fattrib&(AM_HID|AM_SYS))))){
             say("ERR EXISTS\n");return;
         }
         if(st!=FR_OK&&st!=FR_NO_FILE){say("ERR SD\n");return;}

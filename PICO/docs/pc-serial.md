@@ -33,3 +33,13 @@ Use same known-working updater configuration plus the opt-in switch and next unu
     python PICO/tools/package_update.py build-pc-047/atari_sio_updater.bin build-pc-047/UPDATE/ATARISIO.UPD
 
 Do not flash until build/partition/version checks pass. Retain working firmware and spare SD image. Test PING; 0, 1, 128, 129-byte and larger files; CRC mismatch; existing destination; timeout/abort; interrupted power; then import to D4, export/compare SHA256, verify boot and MIDI regression. Do not claim full SIO2PC compatibility: [historical SIO2PC notes](https://github.com/TobiasVanDyk/Atari600XL-Upgrades/blob/master/SIO2PC.txt) describe PC disk-drive emulation, not this upload service.
+
+## V0.5.10 / File Manager V0.4.6 — SD MIDI exchange
+
+The remote selector adds **SD MIDI**, fixed to FAT32 `0:/MIDI/` (not D3). Upload and download selected 8.3 .MID files directly, with existing overwrite confirmation, staging/CRC and download CRC checks. Existing firmware upload rules remain: SMF header checked by the PC uploader, maximum 64 KiB for MIDI uploads; larger existing MIDI files may be downloaded up to the general transfer limit (8,388,480 bytes). This is file exchange, not a change to playback compatibility. Existing MIDI directory must exist. No directory creation, deletion or arbitrary path access. Hidden/system entries and non-MID files are excluded from the MIDI listing; protected targets cannot be replaced. Up to 1023 eligible entries per complete listing (1024 requests including EOF), as with TRANSFER.
+
+Protocol 2 remains unchanged for legacy clients: LIST <index>, GET <name>, PUT[R] TRANSFER/MIDI, READ/CLOSE/END. New read-only capability SDCAPS returns SD TRANSFER MIDI; LIST MIDI <index> and GET MIDI <name> select the fixed MIDI namespace. The GUI probes SDCAPS before using SD MIDI, and fails clearly on earlier firmware without falling back to TRANSFER. D1/D8 protection, D2–D4 staged writes and PCSYNC are unchanged. No cold reboot is needed for ordinary SD file exchange. Stop all playback, recording and live MIDI apps and close files before transfer. Respect HD PENDING/RECOVERY; never bypass locks. No change to PICOHD v002. Retain the SD backup; test upload/download and SHA-256 roundtrip with PTDEMO.MID first, then test Jukebox directory refresh. Hardware commissioning pending.
+
+Build V0.5.10 and updated Windows executable with:
+
+    powershell -ExecutionPolicy Bypass -File PICO/tools/build_pc_suite.ps1 -Minor 5 -Patch 10 -BuildDir build-pc-0510-midi -ExperimentalHDWrite -Terminal -WindowsExe

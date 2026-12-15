@@ -138,6 +138,10 @@ powershell -ExecutionPolicy Bypass -File PICO/tools/build_pc_suite.ps1 -Minor 5 
 
 This deliberately enables experimental D4 writes and raw serial terminal for the commissioning profile, not rollback injection. Omit those optional switches for a build without those experimental capabilities. Use a verified backup and disposable SD copy for commissioning, confirm no pending/recovery journal before updating, and follow the [terminal](PICO/docs/rs232-terminal.md) and [PCSYNC](PICO/docs/pcsync-054.md) procedures. The updater requires a strictly newer firmware version for installation; do not reinstall an equal-version candidate.
 
+## SD MIDI exchange — File Manager V0.4.6 / firmware V0.5.10
+
+The Windows two-pane File Manager adds SD MIDI (`0:/MIDI/`) for direct .MID upload/download and listing, with existing CRC, overwrite and storage safeguards. No PICOHD rebuild. V0.5.10 required for the new remote listing/download; legacy TRANSFER and D1–D4/D8 behaviour unchanged. [Serial documentation](PICO/docs/pc-serial.md#v0510--file-manager-v046--sd-midi-exchange). Physical commissioning pending.
+
 ## Pico Piano Tutor V0.1
 
 [PIANOTUT.XEX](PICO/docs/piano-tutor.md) — six beginner root-position chords, five-line treble staff, keyboard/finger positions, live channel-1 note matching, record/replay/stop and new MIDI save using the existing AXIOM service. No firmware changes. Original chord demo MIDI is optional. Candidate pending real-hardware commissioning.

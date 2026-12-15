@@ -21,10 +21,26 @@ def safe_name(name):
         raise ValueError("Reserved Windows device name")
     return name
 
-def listing(port):
+def sd_area(destination):
+    """GUI destination to fixed SD namespace; None means an Atari drive."""
+    return {"SD TRANSFER":"TRANSFER","SD MIDI":"MIDI"}.get(destination)
+
+def area_prefix(area):
+    if area=="TRANSFER":return ""
+    if area=="MIDI":return "MIDI "
+    raise ValueError("Unknown SD area")
+
+def require_sd_area(port,area):
+    if area=="TRANSFER":return
+    area_prefix(area)
+    if exchange(port,"SDCAPS",None)!=b"SD TRANSFER MIDI":
+        raise RuntimeError("SD MIDI listing/download requires PicoSIO firmware 0.5.10 or later")
+
+def listing(port,area="TRANSFER"):
+    prefix=area_prefix(area)
     rows=[]
     for i in range(1024):
-        reply=request(port,f"LIST {i}")
+        reply=request(port,f"LIST {prefix}{i}")
         if reply==b"EOF":
             return rows
         m=re.fullmatch(rb"FILE ([A-Z0-9.]+) (\d+)",reply)
@@ -32,18 +48,21 @@ def listing(port):
         name=m[1].decode()
         try:safe_name(name)
         except ValueError:continue
+        if area=="MIDI" and not name.endswith(".MID"):raise RuntimeError("Unexpected non-MIDI directory entry")
         rows.append((name,int(m[2])))
     raise RuntimeError("Remote listing exceeds supported limit")
 
-def download(port, name, directory, overwrite=False, progress=None):
+def download(port, name, directory, overwrite=False, progress=None, area="TRANSFER"):
+    prefix=area_prefix(area)
     name=safe_name(name)
+    if area=="MIDI" and not name.endswith(".MID"):raise ValueError("Expected an 8.3 .MID filename")
     directory=pathlib.Path(directory)
     target=directory/name
     if target.exists() and not overwrite:raise FileExistsError(target)
     stage=None;active=False
     try:
         active=True
-        reply=request(port,f"GET {name}")
+        reply=request(port,f"GET {prefix}{name}")
         m=re.fullmatch(rb"SIZE (\d+)",reply)
         if not m or int(m[1])>MAX_BYTES:raise RuntimeError("Invalid download size")
         size=int(m[1]);crc=0;offset=0

@@ -1,17 +1,17 @@
-"""Two-pane local/remote TRANSFER manager; no raw image access."""
+"""Two-pane local/remote TRANSFER and MIDI manager; no raw image access."""
 import pathlib,queue,threading,tkinter as tk
 from tkinter import ttk,filedialog,messagebox
 import serial
 from serial.tools import list_ports
 from pc_upload import upload,exchange
-from pc_download import listing,download,safe_name
+from pc_download import listing,download,safe_name,sd_area,require_sd_area
 from pc_hd import volume,save_file
 from pc_hd_write import stage_files,verify_files,writable_drives
 from pc_backup import backup
 from pc_sync import status as sync_status,install as sync_install
 
 def main():
-    root=tk.Tk();root.title("PicoSIO File Manager 0.4.5 — D2–D4 PCSYNC");root.geometry("900x520")
+    root=tk.Tk();root.title("PicoSIO File Manager 0.4.6 — SD MIDI / PCSYNC");root.geometry("900x520")
     port=tk.StringVar(value="COM12");folder=tk.StringVar(value=str(pathlib.Path.cwd()/"TRANSFER"))
     status=tk.StringVar(value="Keep Atari idle during PC transfers.");progress=tk.DoubleVar()
     auto_sync=tk.BooleanVar(value=True)
@@ -25,13 +25,14 @@ def main():
     ttk.Entry(left,textvariable=folder,state="readonly").pack(fill="x")
     ttk.Label(right,text="Remote Pico 2").pack(anchor="w")
     drive=tk.StringVar(value="SD TRANSFER");path=tk.StringVar(value="0:/TRANSFER/")
-    drives=ttk.Combobox(right,textvariable=drive,values=["SD TRANSFER","D1","D2","D3","D4","D8"],state="readonly")
+    drives=ttk.Combobox(right,textvariable=drive,values=["SD TRANSFER","SD MIDI","D1","D2","D3","D4","D8"],state="readonly")
     drives.pack(fill="x");ttk.Label(right,textvariable=path).pack(anchor="w")
     parts=[];remote_entries={};write_cap=frozenset()
     def changed(event=None):
         if busy:return
         nonlocal write_cap
-        write_cap=frozenset();parts.clear();remote_entries.clear();fill(remote,[]);run()
+        write_cap=frozenset();parts.clear();remote_entries.clear();fill(remote,[])
+        area=sd_area(drive.get());path.set(f"0:/{area}/" if area else drive.get()+":>");run()
     drives.bind("<<ComboboxSelected>>",changed)
     def table(parent):
         frame=ttk.Frame(parent);frame.pack(fill="both",expand=True)
@@ -58,7 +59,7 @@ def main():
     def run(direction=None):
         nonlocal busy
         if busy:return
-        selected_drive=drive.get();hd=selected_drive!="SD TRANSFER"
+        selected_drive=drive.get();area=sd_area(selected_drive);hd=area is None
         if direction=="up" and hd and (int(selected_drive[1:]) not in write_cap):
             messagebox.showinfo("Read-only drive","This drive is read-only or requires write-enabled firmware. Use SD TRANSFER otherwise.");return
         names=[]
@@ -76,6 +77,7 @@ def main():
             try:
                 canonical=[safe_name(n) for n in names]
                 if len(set(canonical))!=len(canonical):raise ValueError("Duplicate destination names")
+                if area=="MIDI" and any(not n.endswith(".MID") for n in canonical):raise ValueError("SD MIDI accepts .MID files only")
             except ValueError as e:messagebox.showerror("Filename",str(e));return
         over=False
         if direction in ("up","down"):
@@ -125,15 +127,16 @@ def main():
                                 save_file(vol,entries[n],d,overwrite=over,progress=report)
                         rows=[(e.name,"DIR" if e.directory else e.size) for e in entries.values()]
                     else:
-                        rows=legacy_transfer(s,names,direction,d,over)
+                        require_sd_area(s,area)
+                        rows=sd_transfer(s,names,direction,d,over,area)
                 events.put(("done",(fw,rows,len(names),entries,selected_drive,current_parts,cap,hd_status,direction)))
             except Exception as e:events.put(("error",str(e)))
-        def legacy_transfer(s,names,direction,d,over):
+        def sd_transfer(s,names,direction,d,over,area):
                     for i,n in enumerate(names):
                         def report(done,total):events.put(("progress",100*(i+done/max(total,1))/len(names)))
-                        if direction=="up":upload(s,d/n,safe_name(n),overwrite=over,progress=report)
-                        else:download(s,n,d,overwrite=over,progress=report)
-                    return listing(s)
+                        if direction=="up":upload(s,d/n,safe_name(n),area=area,overwrite=over,progress=report)
+                        else:download(s,n,d,overwrite=over,progress=report,area=area)
+                    return listing(s,area)
         threading.Thread(target=worker,daemon=True).start()
     buttons=ttk.Frame(root,padding=8);buttons.pack(fill="x")
     refresh=ttk.Button(buttons,text="Connect / Refresh",command=run)
@@ -146,9 +149,9 @@ def main():
         drives.configure(state="readonly" if enabled else "disabled")
         auto_btn.configure(state="normal" if enabled else "disabled")
         for b in (refresh,down):b.configure(state="normal" if enabled else "disabled")
-        up.configure(state="normal" if enabled and (drive.get()=="SD TRANSFER" or (int(drive.get()[1:]) in write_cap)) else "disabled")
-        backup_btn.configure(state="normal" if enabled and drive.get()!="SD TRANSFER" else "disabled")
-        verify_btn.configure(state="normal" if enabled and drive.get()!="SD TRANSFER" else "disabled")
+        up.configure(state="normal" if enabled and (sd_area(drive.get()) is not None or (int(drive.get()[1:]) in write_cap)) else "disabled")
+        backup_btn.configure(state="normal" if enabled and sd_area(drive.get()) is None else "disabled")
+        verify_btn.configure(state="normal" if enabled and sd_area(drive.get()) is None else "disabled")
     def parent():
         if busy or not parts:return
         parts.pop();remote_entries.clear();fill(remote,[]);run()
@@ -207,7 +210,8 @@ def main():
                 progress.set(0);continue
             if k=="done":
                 fw,rows,count,entries,selected,current,write_cap,hd_status,direction=v;controls(True);remote_entries.clear();remote_entries.update(entries)
-                path.set("0:/TRANSFER/" if selected=="SD TRANSFER" else selected+":>"+">".join(current)+(">" if current else "")+(" (staged write)" if int(selected[1:]) in write_cap else " (read-only)"))
+                area=sd_area(selected)
+                path.set(f"0:/{area}/" if area else selected+":>"+">".join(current)+(">" if current else "")+(" (staged write)" if int(selected[1:]) in write_cap else " (read-only)"))
                 fill(remote,rows);progress.set(100 if count else 0)
                 suffix=f" · {hd_status}" if hd_status.startswith("HD ") else ""
                 if count and direction in ("up","down"):
