@@ -1,7 +1,13 @@
 name: Atari MIDI jukebox
 on:
   push:
-    branches: [midi-jukebox-v010]
+    branches: [main, midi-jukebox-v010]
+  pull_request:
+    paths:
+      - 'PICO/tools/build_jukebox.py'
+      - 'PICO/tools/asm6502.py'
+      - 'PICO/tests/test_jukebox.py'
+      - '.github/workflows/midi-jukebox.yml'
   workflow_dispatch:
 permissions:
   contents: read
