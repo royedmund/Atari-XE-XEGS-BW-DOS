@@ -87,10 +87,34 @@ def consolidate(raw,tools,extra=()):
     # any newer same-name entry already in TOOLS. Leave original files alone.
     selected={name:(data,"carried from D2 root") for name,data in contents(dev,[]).items() if name.endswith(".XEX") and name not in oldtools}
     selected.update({name:(data,"carried from D2 TOOLS") for name,data in oldtools.items() if name.endswith(".XEX")})
-    for folder in extra:
-        for p in sorted(Path(folder).iterdir()):
-            if p.is_file() and p.suffix.upper()==".XEX":
-                selected[safe_name(p.name)]=(p.read_bytes(),"operator supplied "+p.name)
+    skipped=[]
+    for source in extra:
+        source=Path(source)
+        # A directory is a discovery scan: report unsuitable candidates
+        # without blocking valid applications. Explicit files remain strict.
+        explicit=source.is_file()
+        candidates=[source] if explicit else sorted(source.iterdir())
+        if explicit and source.suffix.upper()!=".XEX":
+            raise ValueError(f"Expected an XEX file: {source}")
+        for p in candidates:
+            if not p.is_file() or p.suffix.upper()!=".XEX":continue
+            try:
+                name=safe_name(p.name)
+            except ValueError as e:
+                if explicit:raise ValueError(f"{p.name}: {e}") from e
+                skipped.append({"file":str(p),"reason":str(e)})
+                print(f"SKIP {p.name}: {e}",flush=True)
+                continue
+            # Rebuilt names cannot be displaced by stale local binaries.
+            if name in REBUILT:continue
+            data=p.read_bytes()
+            try:xex(data)
+            except ValueError as e:
+                if explicit:raise ValueError(f"{p.name}: {e}") from e
+                skipped.append({"file":str(p),"reason":str(e)})
+                print(f"SKIP {p.name}: {e}",flush=True)
+                continue
+            selected[name]=(data,"operator supplied "+p.name)
     # Current tracked builds always take precedence over historical copies.
     for name in REBUILT:selected[name]=((tools/name).read_bytes(),"current suite")
     missing=[name for name in MANDATORY if name not in selected]
@@ -117,6 +141,7 @@ def consolidate(raw,tools,extra=()):
                          "write_protected":i==0} for i,(label,p) in enumerate(zip(LABELS,parts))],
           "tools":{name:{"bytes":len(data),"sha256":sha(data),"source":src}
                    for name,(data,src) in sorted(selected.items())},
+          "skipped_extra_tools":skipped,
           "midi_library":"SD FAT32 /MIDI (not embedded or copied)",
           "validation":"host allocation, inventory, byte readback; physical boot pending"}
     return out,parts,info
@@ -125,7 +150,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("base",type=Path,help="local OFFLINE copy of working PICOHD.IMG")
     p.add_argument("output",type=Path,help="fresh local staging directory")
-    p.add_argument("--extra-tools",type=Path,action="append",default=[],help="tested legacy/terminal XEX directory; repeat if necessary")
+    p.add_argument("--extra-tools",type=Path,action="append",default=[],help="tested legacy/terminal XEX file or directory; repeat if necessary")
     p.add_argument("--tools",type=Path,help="already rebuilt current suite (otherwise build from source)")
     a=p.parse_args()
     if a.output.exists():p.error("Choose a new staging directory")
