@@ -306,7 +306,7 @@ def build():
     E(0x18);I(0x69,screen_code("1"));A(0x8d,SCREEN+4*40+8)
     jsr("expected");A(0xae,"target")
     for j in range(4):A(0xbd,f"pitch{j}");A(0x8d,SCREEN+5*40+8+j)
-    A(0xbd,"fingers");A(0x8d,SCREEN+5*40+20)
+    A(0xbd,"fingers");A(0x8d,SCREEN+5*40+21)
     load("target");jsr("render_target");E(0x60)
     L("step_done");A(0xb9,"lengths");E(0x18);I(0x69,screen_code("0"));A(0x8d,SCREEN+4*40+8)
     text(5,2,"DONE               ");I(0xa9,255);jsr("render_target");E(0x60)

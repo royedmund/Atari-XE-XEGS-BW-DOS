@@ -94,7 +94,7 @@ def test():
     c.key(35);assert c.get("phrase")==1 and c.get("step")==0
     c.key(0);assert c.opened[-1]=="TUTM02.MID"
     c.tick();assert c.get("demo")==3;graphic(50)
-    c.elapsed=2300;c.tick();graphic(52)
+    c.elapsed=2800;c.tick();graphic(52)
     c.elapsed=0
     c.tap(50);assert c.get("step")==0
     c.state=2;c.tick();c.tick();assert "YOUR TURN" in c.line(18);graphic(50)
