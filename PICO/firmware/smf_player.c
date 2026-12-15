@@ -2,7 +2,7 @@
 #include <string.h>
 #define TRACK_MAX 32
 #define MAX_US 1200000000ull
-typedef struct {const uint8_t *p,*end;uint32_t tick;uint8_t running;bool live;} Track;
+typedef struct {const uint8_t *p,*end;uint32_t tick;uint8_t running;bool live,sysex_open;} Track;
 static uint16_t be16(const uint8_t *p){return (uint16_t)((p[0]<<8)|p[1]);}
 static uint32_t be32(const uint8_t *p){return ((uint32_t)p[0]<<24)|((uint32_t)p[1]<<16)|((uint32_t)p[2]<<8)|p[3];}
 static bool vlq(Track *t,uint32_t *v){
@@ -19,7 +19,7 @@ static bool next(Track *t){
     if(!vlq(t,&d)||d>UINT32_MAX-t->tick||t->p==t->end)return false;
     t->tick+=d;return true;
 }
-int smf_run(const uint8_t *data,size_t size,smf_wait_fn wait,smf_send_fn send,void *ctx){
+static int run(const uint8_t *data,size_t size,smf_wait_fn wait,smf_send_fn send,smf_sysex_fn sysex,bool extended,void *ctx){
     Track tr[TRACK_MAX]={0};
     if(!data||size<14||memcmp(data,"MThd",4))return 1;
     uint32_t h=be32(data+4);
@@ -54,7 +54,7 @@ int smf_run(const uint8_t *data,size_t size,smf_wait_fn wait,smf_send_fn send,vo
             if(t->p==t->end)return 1;
             uint8_t kind=*t->p++;uint32_t len;
             if(!vlq(t,&len)||len>(size_t)(t->end-t->p))return 1;
-            if(kind==0x2f){if(len||t->p!=t->end)return 1;t->live=false;continue;}
+            if(kind==0x2f){if(len||t->p!=t->end||t->sysex_open)return 1;t->live=false;continue;}
             if(kind==0x51){
                 if(len!=3)return 1;
                 tempo=((uint32_t)t->p[0]<<16)|((uint32_t)t->p[1]<<8)|t->p[2];
@@ -62,9 +62,22 @@ int smf_run(const uint8_t *data,size_t size,smf_wait_fn wait,smf_send_fn send,vo
             }
             t->p+=len;
         }else if(s==0xf0||s==0xf7){
-            /* No SysEx transmission in this first player: reject rather than silently change music. */
-            return 1;
+            if(!extended)return 1;
+            uint32_t len;
+            if(!vlq(t,&len)||len>(size_t)(t->end-t->p))return 1;
+            if(s==0xf0||t->sysex_open){
+                if(s==0xf0&&t->sysex_open)return 1;
+                bool complete=len&&t->p[len-1]==0xf7;
+                for(uint32_t i=0;i<len-(complete?1u:0u);i++)if(t->p[i]&128u)return 1;
+                /* An F0 containing its own EOX is safe to offer to the
+                 * output policy. Never forward split messages or raw
+                 * F7 escapes; preserve their delta times. */
+                if(s==0xf0&&complete&&sysex&&!sysex(t->p,len,ctx))return 3;
+                t->sysex_open=!complete;
+            }
+            t->p+=len;
         }else if(s>=0x80&&s<0xf0){
+            if(t->sysex_open)return 1;
             unsigned count=((s&0xe0)==0xc0)?1:2;
             if((size_t)(t->end-t->p)<count)return 1;
             uint8_t a=*t->p++,b=count==2?*t->p++:0;
@@ -73,4 +86,11 @@ int smf_run(const uint8_t *data,size_t size,smf_wait_fn wait,smf_send_fn send,vo
         }else return 1;
         if(!next(t))return 1;
     }
+}
+
+int smf_run_ex(const uint8_t *data,size_t size,smf_wait_fn wait,smf_send_fn send,smf_sysex_fn sysex,void *ctx){
+    return run(data,size,wait,send,sysex,true,ctx);
+}
+int smf_run(const uint8_t *data,size_t size,smf_wait_fn wait,smf_send_fn send,void *ctx){
+    return run(data,size,wait,send,NULL,false,ctx);
 }

@@ -1,6 +1,7 @@
 /* Core 0 owns FatFs and loads the immutable song buffer; core 1 owns USB. */
 #include "sd_player.h"
 #include "smf_player.h"
+#include "smf_sysex.h"
 #ifdef ATARI_TRACKER
 #include "tracker_telemetry.h"
 static tracker_telemetry telemetry;
@@ -118,10 +119,10 @@ void mp_load(void){
     size=got;
 #ifdef ATARI_TRACKER
     uint64_t duration=0;
-    if(smf_run(song,size,duration_wait,NULL,&duration)){fail(MP_E_SMF);return;}
+    if(smf_run_ex(song,size,duration_wait,NULL,NULL,&duration)){fail(MP_E_SMF);return;}
     meta_reset(&metadata,(unsigned)duration);
 #else
-    if(smf_run(song,size,NULL,NULL,NULL)){fail(MP_E_SMF);return;}
+    if(smf_run_ex(song,size,NULL,NULL,NULL,NULL)){fail(MP_E_SMF);return;}
 #endif
     set(MP_LOADED);
 }
@@ -163,6 +164,18 @@ static bool send(uint8_t s,uint8_t a,uint8_t b,void *ctx){
 #endif
     return ok;
 }
+static bool sysex_packet(uint8_t cin,uint8_t a,uint8_t b,uint8_t c,void *ctx){
+    (void)ctx;return otg_send(cin,a,b,c,false);
+}
+static bool send_sysex(const uint8_t *p,size_t n,void *ctx){
+#ifdef ATARI_SMF_RAW_SYSEX
+    const bool raw=true;
+#else
+    const bool raw=false;
+#endif
+    if(!smf_sysex_allowed(p,n,raw)||atomic_load(&stop))return true;
+    return smf_sysex_packets(p,n,sysex_packet,ctx);
+}
 static bool panic_all(void){
     bool ok=true;
     for(unsigned ch=0;ch<16;ch++){
@@ -175,7 +188,7 @@ static bool panic_all(void){
 }
 bool mp_play(void){
     uint64_t start=time_us_64();Clock clock={start,start};
-    int rc=smf_run(song,size,wait_us,send,&clock);
+    int rc=smf_run_ex(song,size,wait_us,send,send_sysex,&clock);
 #ifdef ATARI_TRACKER
     publish_elapsed(&clock,time_us_64());
     if(rc==0)atomic_store(&metadata.elapsed,atomic_load(&metadata.duration));

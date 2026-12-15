@@ -1,4 +1,4 @@
-param([string]$FatFsPath="D:/Downloads/pico_fatfs",[string]$BuildDir="build-pc-048",[int]$Patch=8,[int]$Minor=4,[switch]$WindowsExe,[switch]$ExperimentalHDWrite,[switch]$RollbackTest,[switch]$Terminal)
+param([string]$FatFsPath="D:/Downloads/pico_fatfs",[string]$BuildDir="build-pc-048",[int]$Patch=8,[int]$Minor=4,[switch]$WindowsExe,[switch]$ExperimentalHDWrite,[switch]$RollbackTest,[switch]$Terminal,[switch]$RawSysEx)
 $ErrorActionPreference="Stop"
 Set-Location (Join-Path $PSScriptRoot "../..")
 function Run([string]$Program,[string[]]$Arguments) {
@@ -23,7 +23,7 @@ Run python @("PICO/tests/test_pc_rollback.py")
 Run python @("PICO/tests/test_pc_terminal.py")
 Run python @("PICO/atari/bwtools/pcserial/build_pcterm.py","$BuildDir/ATARI/PCTERM.XEX")
 Copy-Item "PICOUPD/utility-v0.2/PICOUPD.XEX" "$BuildDir/ATARI/"
-Run cmake @("-S","PICO/firmware","-B",$BuildDir,"-G","Ninja","-DPICO_BOARD=pico2","-DPICO_FATFS_PATH=$FatFsPath","-DATARI_BUILD_UPDATER=ON","-DATARI_UPDATE_FLASH=ON","-DATARI_UPDATE_TBYB=ON","-DATARI_DISK_WRITE=ON","-DATARI_SD_PLAYER=ON","-DATARI_TRACKER=ON","-DATARI_FOUR_DRIVES=ON","-DATARI_PICOHD=ON","-DATARI_MIDIMON=ON","-DATARI_FILE_TRANSFER=ON","-DATARI_PC_SERIAL=ON","-DATARI_HD_EXPERIMENTAL_WRITE=$([int]$ExperimentalHDWrite.IsPresent)","-DATARI_HD_ROLLBACK_TEST=$([int]$RollbackTest.IsPresent)","-DATARI_PC_TERMINAL=$([int]$Terminal.IsPresent)","-DATARI_FW_MAJOR=0","-DATARI_FW_MINOR=$Minor","-DATARI_FW_PATCH=$Patch")
+Run cmake @("-S","PICO/firmware","-B",$BuildDir,"-G","Ninja","-DPICO_BOARD=pico2","-DPICO_FATFS_PATH=$FatFsPath","-DATARI_BUILD_UPDATER=ON","-DATARI_UPDATE_FLASH=ON","-DATARI_UPDATE_TBYB=ON","-DATARI_DISK_WRITE=ON","-DATARI_SD_PLAYER=ON","-DATARI_SMF_RAW_SYSEX=$([int]$RawSysEx.IsPresent)","-DATARI_TRACKER=ON","-DATARI_FOUR_DRIVES=ON","-DATARI_PICOHD=ON","-DATARI_MIDIMON=ON","-DATARI_FILE_TRANSFER=ON","-DATARI_PC_SERIAL=ON","-DATARI_HD_EXPERIMENTAL_WRITE=$([int]$ExperimentalHDWrite.IsPresent)","-DATARI_HD_ROLLBACK_TEST=$([int]$RollbackTest.IsPresent)","-DATARI_PC_TERMINAL=$([int]$Terminal.IsPresent)","-DATARI_FW_MAJOR=0","-DATARI_FW_MINOR=$Minor","-DATARI_FW_PATCH=$Patch")
 Run cmake @("--build",$BuildDir,"--target","atari_sio_updater")
 Run python @("PICO/tools/package_update.py","$BuildDir/atari_sio_updater.bin","$BuildDir/UPDATE/ATARISIO.UPD")
 if ($WindowsExe) {
