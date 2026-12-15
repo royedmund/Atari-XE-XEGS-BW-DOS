@@ -7,10 +7,21 @@ class Test(unittest.TestCase):
     def test_valid(self):
         self.assertEqual(check(smf())[0],0)
         self.assertEqual(check(smf(bytes([0,0x90,60,90,96,0x80,60,0,0,0xff,0x2f,0])))[0],0)
+    def test_sysex(self):
+        gm=bytes([0,0xf0,5,0x7e,0x7f,9,1,0xf7])
+        yam=bytes([0,0xf0,5,0x43,0x73,0x11,0x50,0xf7])
+        eot=b"\0\xff\x2f\0"
+        data=smf(gm+yam+eot)
+        self.assertEqual(check(data)[0],0)
+        self.assertIn("1 forwarded, 1 skipped",check(data)[1])
+        self.assertEqual(check(data,True)[0],3)
+        split=bytes([0,0xf0,2,0x7e,0x7f,96,0xf7,3,9,1,0xf7])+eot
+        self.assertIn("0 forwarded, 2 skipped",check(smf(split))[1])
+        self.assertEqual(check(smf(gm[:-1]+eot))[0],3)
     def test_reasons(self):
         for data,reason in [
             (smf(fmt=2),"format 2"),(smf(div=0x8001),"SMPTE"),
-            (smf(n=33),"track count"),(smf(b"\0\xf0\x01\xf7\0\xff\x2f\0"),"SysEx"),
+            (smf(n=33),"track count"),(smf(b"\0\xf0\x02\x90\xf7\0\xff\x2f\0"),"SysEx"),
             (smf()+b"X","Trailing"),(smf()[:-1],"length"),(smf(b"\0\x01"),"running status"),
             (smf(b"\0\xff\x2f\0\0"),"end-of-track"),
             (smf(b"\xff\xff\x7f\xff\x2f\0"),"20-minute"),
