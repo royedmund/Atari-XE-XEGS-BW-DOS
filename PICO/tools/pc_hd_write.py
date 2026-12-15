@@ -1,4 +1,4 @@
-"""Stage a direct D4 file transaction for the next cold boot.
+"""Stage a direct D2-D4 file transaction for the next cold boot.
 Do not access Atari drives from the moment staging begins until cold restart.
 """
 import pathlib,tempfile,hashlib
@@ -8,11 +8,18 @@ from pc_hd import volume
 from pc_download import request,safe_name
 from pc_upload import upload,exchange
 from hd_patch import encode
+def writable_drives(cap):
+    # Accept legacy D4 firmware and the new drive-list capability.
+    words=cap.split()
+    if len(words)<3 or words[0]!=b"HD" or words[-1]!=b"STAGED":return frozenset()
+    if any(x not in (b"D2",b"D3",b"D4") for x in words[1:-1]):return frozenset()
+    return frozenset(int(x[1:]) for x in words[1:-1])
+
 def stage_files(port,drive,parts,files,overwrite=False,progress=None):
-    if drive!=4:raise PermissionError("Only D4 experimental staging supported")
-    if request(port,"HDCAPS")!=b"HD D4 STAGED":raise PermissionError("D4 experimental firmware unavailable")
+    if drive not in (2,3,4):raise PermissionError("Only D2-D4 experimental staging supported")
+    if drive not in writable_drives(request(port,"HDCAPS")):raise PermissionError(f"D{drive} experimental firmware unavailable")
     if request(port,"HDLOCKCAP")!=b"HD LOCK HANDOFF":raise PermissionError("Update to V0.5.3 before staging writes")
-    with volume(port,4,handoff=True) as original:
+    with volume(port,drive,handoff=True) as original:
         if original.ss!=256:raise ValueError("Expected PICOHD 256-byte sectors")
         v=original;combined={}
         for p in files:
@@ -27,7 +34,7 @@ def stage_files(port,drive,parts,files,overwrite=False,progress=None):
         delta={n:(original.sector(n),b) for n,b in combined.items() if original.sector(n)!=b}
         if not delta:
             exchange(port,"HDEND");return False
-        data=encode(original.sectors,original.sector(1),delta)
+        data=encode(original.sectors,original.sector(1),delta,drive=drive)
         with tempfile.TemporaryDirectory() as tmp:
             p=pathlib.Path(tmp)/"HDWRITE.PND";p.write_bytes(data)
             # PUT hands the read lock directly to the staging session.

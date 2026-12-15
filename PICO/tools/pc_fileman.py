@@ -6,12 +6,12 @@ from serial.tools import list_ports
 from pc_upload import upload,exchange
 from pc_download import listing,download,safe_name
 from pc_hd import volume,save_file
-from pc_hd_write import stage_files,verify_files
+from pc_hd_write import stage_files,verify_files,writable_drives
 from pc_backup import backup
 from pc_sync import status as sync_status,install as sync_install
 
 def main():
-    root=tk.Tk();root.title("PicoSIO File Manager 0.4.4 — PCSYNC");root.geometry("900x520")
+    root=tk.Tk();root.title("PicoSIO File Manager 0.4.5 — D2–D4 PCSYNC");root.geometry("900x520")
     port=tk.StringVar(value="COM12");folder=tk.StringVar(value=str(pathlib.Path.cwd()/"TRANSFER"))
     status=tk.StringVar(value="Keep Atari idle during PC transfers.");progress=tk.DoubleVar()
     auto_sync=tk.BooleanVar(value=True)
@@ -27,10 +27,11 @@ def main():
     drive=tk.StringVar(value="SD TRANSFER");path=tk.StringVar(value="0:/TRANSFER/")
     drives=ttk.Combobox(right,textvariable=drive,values=["SD TRANSFER","D1","D2","D3","D4","D8"],state="readonly")
     drives.pack(fill="x");ttk.Label(right,textvariable=path).pack(anchor="w")
-    parts=[];remote_entries={};write_cap=False
+    parts=[];remote_entries={};write_cap=frozenset()
     def changed(event=None):
         if busy:return
-        parts.clear();remote_entries.clear();fill(remote,[]);run()
+        nonlocal write_cap
+        write_cap=frozenset();parts.clear();remote_entries.clear();fill(remote,[]);run()
     drives.bind("<<ComboboxSelected>>",changed)
     def table(parent):
         frame=ttk.Frame(parent);frame.pack(fill="both",expand=True)
@@ -58,8 +59,8 @@ def main():
         nonlocal busy
         if busy:return
         selected_drive=drive.get();hd=selected_drive!="SD TRANSFER"
-        if direction=="up" and hd and (selected_drive!="D4" or not write_cap):
-            messagebox.showinfo("Read-only drive","Only D4 with experimental firmware may be written. Use SD TRANSFER otherwise.");return
+        if direction=="up" and hd and (int(selected_drive[1:]) not in write_cap):
+            messagebox.showinfo("Read-only drive","This drive is read-only or requires write-enabled firmware. Use SD TRANSFER otherwise.");return
         names=[]
         if direction=="backup":
             if not hd:return
@@ -82,10 +83,10 @@ def main():
             existing={other.item(i,"text").upper() for i in other.get_children()}
             collisions=existing.intersection(n.upper() for n in names)
             if collisions:
-                over=messagebox.askyesno("Replace existing files?","Replace selected existing destination files?\n"+", ".join(sorted(collisions)))
+                over=messagebox.askyesno("Replace existing files?","Replace selected existing destination files?\n"+", ".join(sorted(collisions)),default="no")
                 if not over:return
         if direction=="up" and hd:
-            if not messagebox.askyesno("Experimental D4 maintenance","Confirm a verified D4 backup exists and all Atari files are closed. If PCSYNC is running, automatic installation and Atari cold boot can be requested. Otherwise cold restart BOTH devices after staging. Continue?",default="no"):return
+            if not messagebox.askyesno(f"Experimental {selected_drive} maintenance",f"Confirm a verified {selected_drive} backup exists and all Atari files are closed. If PCSYNC is running, automatic installation and Atari cold boot can be requested. Otherwise cold restart BOTH devices after staging. Continue?",default="no"):return
         d=pathlib.Path(folder.get());com=port.get();current_parts=tuple(parts)
         auto=auto_sync.get()
         busy=True;progress.set(0);status.set("Communicating...");controls(False)
@@ -93,7 +94,8 @@ def main():
             try:
                 with serial.Serial(com,115200,timeout=5,write_timeout=5,xonxoff=False,rtscts=False,dsrdtr=False) as s:
                     exchange(s,"PING",b"PICO-PC 2");fw=exchange(s,"INFO",None).decode()
-                    cap=(exchange(s,"HDCAPS",None)==b"HD D4 STAGED" and exchange(s,"HDLOCKCAP",None)==b"HD LOCK HANDOFF")
+                    cap=writable_drives(exchange(s,"HDCAPS",None))
+                    if exchange(s,"HDLOCKCAP",None)!=b"HD LOCK HANDOFF":cap=frozenset()
                     hd_status=exchange(s,"HDSTATUS",None).decode("ascii","replace")
                     if hd_status in ("HD PENDING","HD RECOVERY"):
                         raise RuntimeError(hd_status+" — cold restart or recovery required")
@@ -104,7 +106,7 @@ def main():
                         digest=backup(s,int(selected_drive[1:]),backup_path,lambda n,t:events.put(("progress",100*n/t)))
                         events.put(("backup",digest));return
                     if hd and direction=="up":
-                        pending=stage_files(s,4,current_parts,[d/n for n in names],overwrite=over,
+                        pending=stage_files(s,int(selected_drive[1:]),current_parts,[d/n for n in names],overwrite=over,
                                             progress=lambda n,t:events.put(("progress",100*n/t)))
                         if pending:
                             if auto and sync_status(s)==b"SYNC READY":
@@ -144,7 +146,7 @@ def main():
         drives.configure(state="readonly" if enabled else "disabled")
         auto_btn.configure(state="normal" if enabled else "disabled")
         for b in (refresh,down):b.configure(state="normal" if enabled else "disabled")
-        up.configure(state="normal" if enabled and (drive.get()=="SD TRANSFER" or (drive.get()=="D4" and write_cap)) else "disabled")
+        up.configure(state="normal" if enabled and (drive.get()=="SD TRANSFER" or (int(drive.get()[1:]) in write_cap)) else "disabled")
         backup_btn.configure(state="normal" if enabled and drive.get()!="SD TRANSFER" else "disabled")
         verify_btn.configure(state="normal" if enabled and drive.get()!="SD TRANSFER" else "disabled")
     def parent():
@@ -184,7 +186,7 @@ def main():
             if k=="phase":status.set(v);continue
             busy=False;local_refresh()
             if k=="sync_done":
-                write_cap=False;controls(True);fill(remote,[]);remote_entries.clear();progress.set(100)
+                write_cap=frozenset();controls(True);fill(remote,[]);remote_entries.clear();progress.set(100)
                 status.set("Installation completed successfully — Atari cold start requested. Verify after boot.")
                 messagebox.showinfo("Installation completed successfully",f"{v} selected file(s) processed. The Pico confirmed the journal install and acknowledged the Atari cold-start request.\n\nAfter the Atari finishes booting, Refresh and use Verify installed.",parent=root)
                 progress.set(0);continue
@@ -192,9 +194,9 @@ def main():
                 controls(True);progress.set(0);status.set("No filesystem changes — no reboot required.")
                 messagebox.showinfo("No changes required","Selected files already match. No filesystem change or reboot. If PCSYNC is waiting, press SELECT on Atari to exit.",parent=root);continue
             if k=="reboot":
-                write_cap=False;controls(True);fill(remote,[]);remote_entries.clear();progress.set(100)
+                write_cap=frozenset();controls(True);fill(remote,[]);remote_entries.clear();progress.set(100)
                 status.set("Staging completed successfully — installation pending restart.")
-                messagebox.showinfo("Staging completed successfully",f"{v} file(s) staged and validated.\n\nNot yet installed on D4. Do not access Atari disks. Cold restart Pico and Atari, then Refresh and use Verify installed.",parent=root);continue
+                messagebox.showinfo("Staging completed successfully",f"{v} file(s) staged and validated.\n\nNot yet installed on the selected drive. Do not access Atari disks. Cold restart Pico and Atari, then Refresh and use Verify installed.",parent=root);continue
             if k=="verified":
                 controls(True);progress.set(100);status.set(f"Verification completed successfully — {len(v)} installed file(s) verified.")
                 messagebox.showinfo("Verification completed successfully",f"{len(v)} installed file(s) match their Windows originals byte-for-byte.",parent=root)
@@ -205,7 +207,7 @@ def main():
                 progress.set(0);continue
             if k=="done":
                 fw,rows,count,entries,selected,current,write_cap,hd_status,direction=v;controls(True);remote_entries.clear();remote_entries.update(entries)
-                path.set("0:/TRANSFER/" if selected=="SD TRANSFER" else selected+":>"+">".join(current)+(">" if current else "")+(" (D4 staged write)" if selected=="D4" and write_cap else " (read-only)"))
+                path.set("0:/TRANSFER/" if selected=="SD TRANSFER" else selected+":>"+">".join(current)+(">" if current else "")+(" (staged write)" if int(selected[1:]) in write_cap else " (read-only)"))
                 fill(remote,rows);progress.set(100 if count else 0)
                 suffix=f" · {hd_status}" if hd_status.startswith("HD ") else ""
                 if count and direction in ("up","down"):
@@ -216,7 +218,7 @@ def main():
                 else:
                     status.set(f"Ready — {fw} · {len(rows)} remote entries"+suffix)
             else:
-                write_cap=False;controls(True);status.set("Operation failed — "+v);messagebox.showerror("PicoSIO",v,parent=root);progress.set(0)
+                write_cap=frozenset();controls(True);status.set("Operation failed — "+v);messagebox.showerror("PicoSIO",v,parent=root);progress.set(0)
         root.after(100,poll)
     def close():
         if not busy:root.destroy()

@@ -2,7 +2,9 @@
 
 **An Atari XL/XE/XEGS multifunction SIO system powered by Raspberry Pi Pico 2.** The original BW-DOS 1.5 kernel, authorship and historical releases are retained. Our new integration adds storage, native USB-MIDI, Windows development tools, RS-232 telecommunications and firmware updates.
 
-**Current integrated development baseline:** Pico firmware **V0.5.6** · PicoSIO File Manager **V0.4.4** · PCSYNC **V1.0** · PCTERM **V0.1** — 14 December 2026.
+**Current hardware-tested baseline:** Pico firmware **V0.5.6** · PicoSIO File Manager **V0.4.4** · PCSYNC **V1.0** · PCTERM **V0.1** — 14 December 2026.
+
+**V0.5.7 / File Manager V0.4.5 candidate:** staged serial writes to D2 DEV, D3 MUSIC and D4 WORK. D1/D8 stay read-only; new firmware and client required for D2/D3; hardware validation pending.
 
 > Main now contains the experimental integration. Hardware-tested features and source-only candidates are distinguished below. Experimental write and terminal capabilities remain opt-in build options; this is not a production-certified release.
 
@@ -49,7 +51,7 @@
 - PicoSIO Manager: connection and firmware probe, upload to FAT TRANSFER, MIDI and UPDATE; explicit overwrite.
 - PicoSIO File Manager V0.4.4: dual-pane Windows GUI, local/remote directories, drag-and-drop, multiple selection, uploads/downloads, progress/status, explicit overwrite, drive backup and Verify installed.
 - Native BW-DOS browsing and downloads for D1–D4 and optional D8 using validated file maps and CRC-checked sector reads.
-- Experimental direct native D4 file creation and overwrite in existing directories, including directory expansion; identical-file uploads skip filesystem modification.
+- Experimental direct native D2–D4 file creation and overwrite in existing directories, including directory expansion; identical-file uploads skip filesystem modification.
 - IMPORT2.XEX V0.4 / EXPORT2.XEX V0.2: Atari-side binary exchange between FAT TRANSFER and BW-DOS, proportional import progress/byte counters, explicit Y/[N] overwrite with RETURN defaulting to No. [Latest IMPORT2 build](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/import2.yml).
 - XFERSYNC.XEX: manual new-files-only import from TRANSFER, not background synchronization or changed-file replacement.
 - PCSTAT.XEX firmware/protocol discovery; REBOOT.XEX invokes the Atari OS cold start (not Pico restart).
@@ -60,13 +62,13 @@
 | Drive | Purpose | Windows access |
 | --- | --- | --- |
 | D1 | SYSTEM | Read-only |
-| D2 | DEV | Read-only; protected writes planned |
-| D3 | MUSIC | Read-only; protected writes planned |
+| D2 | DEV | Experimental native create/overwrite (V0.5.7 candidate) |
+| D3 | MUSIC | Experimental native create/overwrite (V0.5.7 candidate) |
 | D4 | WORK | Experimental native create/overwrite |
 | D8 | Removable ATR | Read-only |
 | SD TRANSFER | FAT exchange | Upload/download, explicit overwrite |
 
-Windows restrictions are separate from normal Atari DOS writes. D4 transactions are limited to 512 changed sectors. Native mkdir, rename, delete, format and arbitrary mounted-image replacement are not implemented.
+Windows restrictions are separate from normal Atari DOS writes. D2–D4 transactions are limited to 512 changed sectors. Native mkdir, rename, delete, format and arbitrary mounted-image replacement are not implemented.
 
 ### Transaction safety, backup and recovery
 
@@ -79,7 +81,7 @@ Windows restrictions are separate from normal Atari DOS writes. D4 transactions 
 - Boot rollback of an armed journal. V0.5.5 controlled physical test restored all eight candidate sectors byte-for-byte after one synchronised metadata-sector change and Pico restart; probe absent, allocation graph valid.
 - Opt-in rollback fault-injection utility for disposable media, disabled in current terminal candidate.
 
-**Experimental:** keep full verified backups. Controlled rollback does not guarantee recovery from arbitrary SD or power failure. Without a successful PCSYNC handshake, cold power-cycle both devices after accepted native D4 staging before accessing disks. Do not downgrade or remove unresolved journals. Post-rollback normal new-file installation remains a separate validation gate.
+**Experimental:** keep full verified backups. Controlled rollback does not guarantee recovery from arbitrary SD or power failure. Without a successful PCSYNC handshake, cold power-cycle both devices after accepted native D2–D4 staging before accessing disks. Do not downgrade or remove unresolved journals. Post-rollback normal new-file installation remains a separate validation gate.
 
 [PCSYNC](PICO/docs/pcsync-054.md) · [Native write design](PICO/docs/pc-hd-051.md) · [Physical rollback record](PICO/docs/pc-rollback-055.md)
 
@@ -105,7 +107,7 @@ Windows restrictions are separate from normal Atari DOS writes. D4 transactions 
 - RP2350 A/B updates with Atari PICOUPD.XEX, package version/project marker/SHA256 checks and try-before-buy boot acceptance.
 - Serial staging of ATARISIO.UPD to FAT UPDATE, followed by explicit Atari-side installation. No routine SD removal or programming cable required.
 - Versioned firmware library, Pico SDK/CMake/Ninja build scripts, Python 6502 XEX generators, host tests, GitHub Actions firmware and Windows build artifacts.
-- Optional experimental native D4 write, rollback-injection and raw terminal build switches; default safety gates retained.
+- Optional experimental native D2–D4 write, rollback-injection and raw terminal build switches; default safety gates retained.
 - Original Atari-XE-Midi-Player repository remains frozen. All integration work belongs here.
 
 [Firmware library](PICOUPD/README.md) · [Pico integration](PICO/README.md) · [PC suite](PICO/docs/pc-suite.md)

@@ -23,20 +23,20 @@ jobs:
           python3 PICO/tests/test_pc_rollback.py
           python3 PICO/tests/test_pc_terminal.py
           cc -std=c11 -Wall -Wextra -Werror -I PICO/firmware PICO/tests/test_pc_terminal_state.c -o /tmp/test_pc_terminal_state && /tmp/test_pc_terminal_state
-          python3 PICO/atari/bwtools/pcserial/build_pcterm.py build-pc-056-terminal/ATARI/PCTERM.XEX
+          python3 PICO/atari/bwtools/pcserial/build_pcterm.py build-pc-057-multidrive/ATARI/PCTERM.XEX
           cc -std=c11 -Wall -Wextra -Werror -I PICO/firmware PICO/tests/test_pc_sync_state.c -o /tmp/test_pc_sync_state && /tmp/test_pc_sync_state
           python3 PICO/atari/bwtools/transfer/test_transfer.py
-          python3 PICO/atari/bwtools/transfer/build_transfer.py build-pc-056-terminal/ATARI
-          python3 PICO/atari/bwtools/pcserial/build_pcstat.py build-pc-056-terminal/ATARI/PCSTAT.XEX
-          cmp build-pc-056-terminal/ATARI/PCSTAT.XEX PICO/atari/bwtools/pcserial/PCSTAT.XEX
-          python3 PICO/atari/bwtools/reboot/build_reboot.py build-pc-056-terminal/ATARI/REBOOT.XEX
-          cmp build-pc-056-terminal/ATARI/REBOOT.XEX PICO/atari/bwtools/reboot/REBOOT.XEX
-          python3 PICO/atari/bwtools/pcserial/build_pcsync.py build-pc-056-terminal/ATARI/PCSYNC.XEX
-          cp PICOUPD/utility-v0.2/PICOUPD.XEX build-pc-056-terminal/ATARI/
+          python3 PICO/atari/bwtools/transfer/build_transfer.py build-pc-057-multidrive/ATARI
+          python3 PICO/atari/bwtools/pcserial/build_pcstat.py build-pc-057-multidrive/ATARI/PCSTAT.XEX
+          cmp build-pc-057-multidrive/ATARI/PCSTAT.XEX PICO/atari/bwtools/pcserial/PCSTAT.XEX
+          python3 PICO/atari/bwtools/reboot/build_reboot.py build-pc-057-multidrive/ATARI/REBOOT.XEX
+          cmp build-pc-057-multidrive/ATARI/REBOOT.XEX PICO/atari/bwtools/reboot/REBOOT.XEX
+          python3 PICO/atari/bwtools/pcserial/build_pcsync.py build-pc-057-multidrive/ATARI/PCSYNC.XEX
+          cp PICOUPD/utility-v0.2/PICOUPD.XEX build-pc-057-multidrive/ATARI/
       - uses: actions/upload-artifact@v4
         with:
           name: PicoSIO-Atari-clients
-          path: build-pc-056-terminal/ATARI/
+          path: build-pc-057-multidrive/ATARI/
       - name: Install toolchain
         run: |
           sudo apt-get update
@@ -48,17 +48,17 @@ jobs:
       - name: Compile and package candidate
         run: |
           export PICO_SDK_PATH="$RUNNER_TEMP/pico-sdk"
-          cmake -S PICO/firmware -B build-pc-056-terminal -G Ninja -DPICO_BOARD=pico2 -DPICO_FATFS_PATH="$RUNNER_TEMP/pico_fatfs" -DATARI_BUILD_UPDATER=ON -DATARI_UPDATE_FLASH=ON -DATARI_UPDATE_TBYB=ON -DATARI_DISK_WRITE=ON -DATARI_SD_PLAYER=ON -DATARI_TRACKER=ON -DATARI_FOUR_DRIVES=ON -DATARI_PICOHD=ON -DATARI_MIDIMON=ON -DATARI_FILE_TRANSFER=ON -DATARI_PC_SERIAL=ON -DATARI_FW_MAJOR=0 -DATARI_FW_MINOR=5 -DATARI_FW_PATCH=6 -DATARI_HD_EXPERIMENTAL_WRITE=ON -DATARI_HD_ROLLBACK_TEST=OFF -DATARI_PC_TERMINAL=ON
-          cmake --build build-pc-056-terminal --target atari_sio_updater
-          python3 PICO/tools/package_update.py build-pc-056-terminal/atari_sio_updater.bin build-pc-056-terminal/UPDATE/ATARISIO.UPD
-          sha256sum build-pc-056-terminal/UPDATE/ATARISIO.UPD
+          cmake -S PICO/firmware -B build-pc-057-multidrive -G Ninja -DPICO_BOARD=pico2 -DPICO_FATFS_PATH="$RUNNER_TEMP/pico_fatfs" -DATARI_BUILD_UPDATER=ON -DATARI_UPDATE_FLASH=ON -DATARI_UPDATE_TBYB=ON -DATARI_DISK_WRITE=ON -DATARI_SD_PLAYER=ON -DATARI_TRACKER=ON -DATARI_FOUR_DRIVES=ON -DATARI_PICOHD=ON -DATARI_MIDIMON=ON -DATARI_FILE_TRANSFER=ON -DATARI_PC_SERIAL=ON -DATARI_FW_MAJOR=0 -DATARI_FW_MINOR=5 -DATARI_FW_PATCH=7 -DATARI_HD_EXPERIMENTAL_WRITE=ON -DATARI_HD_ROLLBACK_TEST=OFF -DATARI_PC_TERMINAL=ON
+          cmake --build build-pc-057-multidrive --target atari_sio_updater
+          python3 PICO/tools/package_update.py build-pc-057-multidrive/atari_sio_updater.bin build-pc-057-multidrive/UPDATE/ATARISIO.UPD
+          sha256sum build-pc-057-multidrive/UPDATE/ATARISIO.UPD
       - uses: actions/upload-artifact@v4
         with:
-          name: PicoSIO-firmware-056-terminal
+          name: PicoSIO-firmware-057-multidrive
           path: |
-            build-pc-056-terminal/atari_sio_updater.uf2
-            build-pc-056-terminal/atari_sio_updater.elf
-            build-pc-056-terminal/UPDATE/ATARISIO.UPD
+            build-pc-057-multidrive/atari_sio_updater.uf2
+            build-pc-057-multidrive/atari_sio_updater.elf
+            build-pc-057-multidrive/UPDATE/ATARISIO.UPD
   windows:
     runs-on: windows-latest
     steps:

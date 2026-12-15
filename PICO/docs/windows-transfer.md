@@ -14,7 +14,7 @@ Current experimental baseline, 14 December 2026: Pico firmware V0.5.3, PicoSIO F
 | Ordinary upload or overwrite in native FAT32 /TRANSFER | No |
 | Upload or overwrite a MIDI file in FAT32 /MIDI via existing CLI | No; refresh the MIDI browser and reselect |
 | Stage ATARISIO.UPD in FAT32 /UPDATE | No for upload alone; firmware installation has its own updater and reboot procedure |
-| Upload or replace a file in a native BW-DOS partition using Windows File Manager | Yes, after a transaction is successfully staged; currently D4 only |
+| Upload or replace a file in a native BW-DOS partition using Windows File Manager | Yes, after a transaction is successfully staged; D2–D4 with V0.5.7 candidate; D4 only with earlier firmware |
 | IMPORT2/EXPORT2/XFERSYNC under BW-DOS using normal DOS file operations | No additional Windows maintenance reboot for these operations |
 
 ## Supported access and limitations
@@ -22,8 +22,8 @@ Current experimental baseline, 14 December 2026: Pico firmware V0.5.3, PicoSIO F
 | Destination | Current Windows support |
 | --- | --- |
 | D1 SYSTEM | Read-only; no system maintenance write mode yet |
-| D2 DEV | Read-only |
-| D3 MUSIC | Read-only |
+| D2 DEV | Experimental staged native writes in V0.5.7 candidate |
+| D3 MUSIC | Experimental staged native writes in V0.5.7 candidate |
 | D4 WORK | Experimental file creation/overwrite in existing directories, only with write-enabled firmware and a verified backup |
 | D8 removable | Read-only |
 | SD TRANSFER | Bidirectional legacy exchange |
@@ -72,3 +72,9 @@ powershell -ExecutionPolicy Bypass -File PICO/tools/build_pc_suite.ps1 -Minor 5 
 ```
 
 The experimental write switch is OFF by default. The GUI-only completion change does not require flashing firmware again. See [V0.5.3 technical notes](pc-hd-053.md), [REBOOT.XEX](../atari/bwtools/reboot/README.md) and [legacy CLI deployment](pc-deploy.md). The original SD TRANSFER and Atari IMPORT2/EXPORT2 facilities remain available for standalone exchange between Ataris.
+
+## V0.5.7 / File Manager V0.4.5 commissioning candidate
+
+Select D2, D3 or D4 and refresh before uploading to an existing directory. The GUI advertises only the writable units returned by HDCAPS. Confirm a verified backup of the selected partition and close all Atari files. Explicit overwrite defaults to No. Only one staged transaction may be pending across all drives. PCSYNC or the established dual cold restart is required; verify files after restart. D1 and D8 remain serial read-only. Legacy D4 journals retain PHDJ051 magic; D2 and D3 use distinct CRC-protected PHDJ0572/PHDJ0573 tags. Firmware checks the tag against the HDBEGIN unit and recovers using the persisted tag. Do not downgrade with unresolved journals. No native mkdir/delete/rename or mounted image replacement. Keep a full SD backup and test on disposable media. Physical validation of D2/D3 remains pending; earlier D4 rollback test applies only to V0.5.5.
+
+Build: `powershell -ExecutionPolicy Bypass -File PICO/tools/build_pc_suite.ps1 -Minor 5 -Patch 7 -BuildDir build-pc-057-multidrive -ExperimentalHDWrite -Terminal -WindowsExe`.
