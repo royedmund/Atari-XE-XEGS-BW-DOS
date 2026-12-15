@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""JUKEBOX V0.1: native Atari ANTIC 4 UI for the Pico SD MIDI player."""
+"""JUKEBOX V0.2: native Atari ANTIC 2 text UI for the Pico SD MIDI player."""
 import argparse
 from pathlib import Path
 from asm6502 import ASM, seg
@@ -7,36 +7,14 @@ from asm6502 import ASM, seg
 BASE=0x4000
 SCREEN=0x8000
 DL=0x8400
-FONT=0x8800
+ROM_FONT=0xe0
+BLUE=0x94
+TEXT_LUMA=0x0e
+BAR=0x80  # inverse space, solid 8x8 cell in ANTIC 2
 CACHE=0x9000
 BUF=0x7000
 CH=0x02fc
 RTC=0x14
-
-# 3x5 glyphs in a 4x8 multicolour character cell. 11 selects PF2/PF3.
-GLYPHS={
-'A':'25755','B':'65656','C':'34443','D':'65556','E':'74647',
-'F':'74644','G':'34553','H':'55755','I':'72227','J':'11152',
-'K':'55655','L':'44447','M':'77555','N':'57555','O':'25552',
-'P':'65644','Q':'25573','R':'65655','S':'34216','T':'72222',
-'U':'55557','V':'55552','W':'55577','X':'55255','Y':'55222',
-'Z':'71247','0':'75557','1':'26227','2':'61247','3':'61216',
-'4':'55711','5':'74616','6':'34652','7':'71111','8':'25252',
-'9':'25616','?':'61202','-':'00700','_':'00007','.':'00002',
-':':'02020','/':'11244','>':'42124','<':'12421','+':'02720',
-'!':'22202','(':'24442',')':'21112','&':'25253','~':'03500',
-'#':'57575','=':'07070','*':'05250','[':'64446',']':'31113',
-"'":'22000',',':'00024','@':'25743','%':'51245',
-}
-def font():
-    f=bytearray(1024)
-    for c,rows in GLYPHS.items():
-        for y,p in enumerate(rows,1):
-            v=int(p)
-            f[(ord(c)-32)*8+y]=sum(3<<(6-2*x) for x in range(3) if v&(4>>x))
-    for k,v in enumerate((0x54,0xa8,0xfc),64):
-        f[k*8:k*8+8]=bytes([v]*8)
-    return bytes(f)
 
 def build():
     a=ASM(BASE); L=a.label; E=a.e; A=a.a; I=a.i
@@ -64,13 +42,15 @@ def build():
     L('start');E(0xd8)
     for i,p in enumerate(regs):load(p);store('saved',i)
     setb(0x22f,0);jsr('frame')
-    for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,FONT>>8),
-                (0x2c4,0xc8),(0x2c5,0x36),(0x2c6,0x9e),(0x2c7,0x1e),
-                (0x2c8,0),(0x22f,0x22)]:setb(p,v)
+    for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,ROM_FONT),
+                # ANTIC 2: PF2 supplies text background hue/luma, PF1 text luma.
+                # COLBK supplies the overscan border. Keep unused PF0/PF3 unchanged.
+                (0x2c5,TEXT_LUMA),(0x2c6,BLUE),
+                (0x2c8,BLUE),(0x22f,0x22)]:setb(p,v)
     I(0xa2,0);I(0xa9,0);L('clear')
     for p in range(0,1024,256):A(0x9d,SCREEN+p)
     E(0xe8);R(0xd0,'clear')
-    for row,col,s in [(0,1,'PICO MIDI JUKEBOX V0.1'),(1,1,'16 CHANNELS      SD /MIDI'),
+    for row,col,s in [(0,1,'PICO MIDI JUKEBOX V0.2'),(1,1,'16 CHANNELS      SD /MIDI'),
         (3,1,'MIDI ACTIVITY'),(3,19,'TRACK LIST'),(13,1,'123456789ABCDEFG'),
         (15,1,'TRACK:'),(16,1,'STATE:'),(17,1,'RANDOM: OFF'),(18,1,'LOOP:   OFF'),
         (19,1,'LIBRARY:'),(21,1,'P PLAY   SPACE STOP   N NEXT'),
@@ -152,7 +132,7 @@ def build():
     load(0xd20a);L('reduce');A(0xcd,'i');R(0x90,'reduced');E(0x38);A(0xed,'i');jmp('reduce')
     L('reduced');E(0xaa,0xe8);A(0xbd,'order');E(0x48);A(0xac,'i');A(0xb9,'order');A(0x9d,'order');E(0x68);A(0x99,'order')
     A(0xce,'i');jmp('shuffle_loop');L('shuffle_end');E(0x60)
-    # Fixed 16-row page, selected filename highlighted via ANTIC 4 colour bit.
+    # Fixed 16-row page, selected filename highlighted via ANTIC 2 inverse video.
     L('list');load('selected');I(0x29,0xf0);store('page')
     setb('row',0)
     L('list_row');load('row');E(0xaa);A(0xbd,'rowlo');store('marker_write',1);store('list_write',1)
@@ -184,7 +164,7 @@ def build():
         L('level'+str(ch));store('levels',ch)
         for h in range(1,9):
             load('levels',ch);I(0xc9,h);R(0x90,f'bar_empty_{ch}_{h}')
-            I(0xa9,64 if h<=3 else 65 if h<=6 else 66+128);jmp(f'bar_store_{ch}_{h}')
+            I(0xa9,BAR);jmp(f'bar_store_{ch}_{h}')
             L(f'bar_empty_{ch}_{h}');I(0xa9,0)
             L(f'bar_store_{ch}_{h}');store(SCREEN+(13-h)*40+1+ch)
     E(0x60)
@@ -231,8 +211,8 @@ def build():
                         ('rowhi',[(SCREEN+(4+i)*40+19)>>8 for i in range(16)])]:
         L(name);E(*values)
     code=a.finish();assert BASE+len(code)<=BUF,hex(BASE+len(code))
-    dl=bytes([0x70]*3+[0x44,SCREEN&255,SCREEN>>8]+[4]*23+[0x41,DL&255,DL>>8])
-    return b'\xff\xff'+seg(BASE,code)+seg(BUF,bytes(56))+seg(SCREEN,bytes(1024))+seg(DL,dl)+seg(FONT,font())+seg(CACHE,bytes(2048))+seg(0x2e0,bytes([BASE&255,BASE>>8])),a.labels
+    dl=bytes([0x70]*3+[0x42,SCREEN&255,SCREEN>>8]+[2]*23+[0x41,DL&255,DL>>8])
+    return b'\xff\xff'+seg(BASE,code)+seg(BUF,bytes(56))+seg(SCREEN,bytes(1024))+seg(DL,dl)+seg(CACHE,bytes(2048))+seg(0x2e0,bytes([BASE&255,BASE>>8])),a.labels
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('output',type=Path,nargs='?',default=Path('JUKEBOX.XEX'));args=p.parse_args()

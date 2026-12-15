@@ -41,7 +41,7 @@
 
 [MIDIMON](PICO/docs/midimon-bw.md) · [PIANO](PICO/docs/piano-bw.md) · [AXIOM](PICO/docs/axiom-bw.md) · [AXREC](PICO/docs/axiom-record.md) · [AXIOM Studio](PICO/docs/axiom-studio.md)
 
-- **JUKEBOX.XEX V0.1:** ANTIC 4 colour jukebox with 16-channel MIDI velocity visualiser, scrolling highlighted file list, Play/Stop/Next/Previous, shuffled playback and playlist repeat. Uses the existing FAT `/MIDI` library (up to 64 entries, 64 KiB per file); no firmware update required. Mocked 6502 tests and XEX CI build passed; physical Atari validation pending. [Controls, build and commissioning](PICO/docs/midi-jukebox.md) · [Download build artifact](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/runs/49433721325).
+- **JUKEBOX.XEX V0.2:** ANTIC 2 native 40-column ROM font, blue background and border, inverse-video text jukebox with 16-channel MIDI velocity visualiser, scrolling highlighted file list, Play/Stop/Next/Previous, shuffled playback and playlist repeat. Uses the existing FAT `/MIDI` library (up to 64 entries, 64 KiB per file); no firmware update required. V0.1 reported working on physical Atari; V0.2 display commissioning pending. [Controls, build and commissioning](PICO/docs/midi-jukebox.md) · [Latest build workflow](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/midi-jukebox.yml).
 
 ### Windows development and file management
 
@@ -115,7 +115,7 @@ Windows restrictions are separate from normal Atari DOS writes. D4 transactions 
 | Capability | Status |
 | --- | --- |
 | PICOHD boot and direct MIDI playback | Hardware demonstrated |
-| MIDI Jukebox V0.1 | Instruction-level tests and XEX build passed; real-hardware testing pending |
+| MIDI Jukebox V0.1 / V0.2 | V0.1 reported working on real hardware; V0.2 native font and blue screen awaiting physical validation |
 | Basic MIDI reception and live piano | Hardware demonstrated |
 | Windows serial exchange and D4 PCSYNC installation/cold boot | Hardware demonstrated, experimental |
 | Staging timeout/ABORT and controlled armed-journal rollback | Hardware demonstrated |

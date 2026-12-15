@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from py65.devices.mpu6502 import MPU
-from build_jukebox import build, SCREEN, CH, RTC
+from build_jukebox import build, SCREEN, DL, CH, RTC, ROM_FONT, BLUE, TEXT_LUMA, BAR
 
 class Machine:
     def __init__(self,n=20):
@@ -20,7 +20,11 @@ class Machine:
         self.cpu.pc=self.labels['start']
         self.m[0xd20a]=157
         self.m[0x22f]=0x22
-        self.m[0x2f4]=0xe0
+        self.m[0x2f4]=0xe4
+        self.m[0x2f3]=0
+        self.m[0x2c5]=0x02
+        self.m[0x2c6]=0x36
+        self.m[0x2c8]=0x00
         self.files=[f'SONG{i+1:04d}.MID' for i in range(n)]
         self.state=0
         self.usb=1
@@ -92,12 +96,21 @@ def test():
     c=Machine()
     c.run('main')
     assert c.get('count')==20 and c.get('selected')==0
+    assert c.m[DL:DL+32]==[0x70]*3+[0x42,SCREEN&255,SCREEN>>8]+[2]*23+[0x41,DL&255,DL>>8]
+    assert c.m[0x2f4]==ROM_FONT and c.m[0x2f3]==2
+    assert c.m[0x2c5]==TEXT_LUMA and c.m[0x2c6]==BLUE and c.m[0x2c8]==BLUE
+    title='PICO MIDI JUKEBOX V0.2'
+    assert c.m[SCREEN+1:SCREEN+1+len(title)]==[ord(x)-32 for x in title]
     assert c.m[SCREEN+4*40+19]&128
     c.key(10);c.tick()
     assert c.state==3 and c.slot==1
     c.vel=127;c.tick()
     assert c.get('levels')==8
-    assert c.m[SCREEN+5*40+1]==194
+    assert c.m[SCREEN+5*40+1]==BAR
+    assert all(c.m[SCREEN+y*40+1]==BAR for y in range(5,13))
+    c.tick()
+    assert c.get('levels')==7 and c.m[SCREEN+5*40+1]==0
+    assert c.m[SCREEN+6*40+1]==BAR
     c.complete();c.tick();c.tick();c.tick()
     assert c.state==3 and c.slot==2
     c.key(35);c.tick()
@@ -121,8 +134,14 @@ def test():
     assert d.state==3 and d.slot==1
     d.m[CH]=28;d.run('restore',True)
     assert d.state==5
+    for _ in range(2000):
+        if d.cpu.pc==1:break
+        d.step()
+    assert d.cpu.pc==1
+    assert d.m[0x2f4]==0xe4 and d.m[0x2f3]==0
+    assert d.m[0x2c5]==0x02 and d.m[0x2c6]==0x36 and d.m[0x2c8]==0
     e=Machine(0);e.run('wait_exit')
     assert not any(x[0]=='N' for x in e.ops)
-    print('PASS: browser, playback, auto advance, next/previous, stop, shuffle, page highlight, loop, empty, exit')
+    print('PASS: native text display, blue palette, meter decay, browser, playback, auto advance, next/previous, stop, shuffle, page highlight, loop, empty, exit')
 
 if __name__=='__main__':test()

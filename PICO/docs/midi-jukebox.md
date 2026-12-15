@@ -1,4 +1,4 @@
-# PICO MIDI Jukebox V0.1
+# PICO MIDI Jukebox V0.2
 
 Native Atari XL/XE/XEGS application for the existing V0.5.6 Pico 2
 SD player and USB-MIDI host. No changes to the firmware, PICOHD images,
@@ -6,13 +6,17 @@ serial terminal, original MIDIPICO player, or AXIOM Studio.
 
 ## Screen
 
-40 columns by 24 rows, ANTIC 4 custom multicolour character set.
-The left-hand panel uses sixteen eight-cell velocity meters, one for
-each GM MIDI channel (1–9, A–G = 10–16). Green/orange/yellow bars
-rise on actual Note On activity and decay when activity subsides.
+40 columns by 24 rows, ANTIC 2 (GRAPHICS 0), using the standard
+XL/XE/XEGS ROM 8x8 character set. V0.2 replaces the V0.1 3x5 custom
+font after real-hardware feedback. Blue background and matching blue
+border ($94), bright text luminance ($0E). The left-hand panel uses
+sixteen eight-cell velocity meters, one for each GM MIDI channel
+(1–9, A–G = 10–16). Solid inverse-space bars rise on actual Note On
+activity and decay when activity subsides. The meters share the text
+colour; per-bar colours are not available in this native text mode.
 This is interval peak MIDI velocity, not PCM audio amplitude or a
 polyphonic note-held meter. The right-hand sixteen-row list uses
-a coloured highlight and > marker for the selected/current track.
+inverse video and a > marker for the selected/current track.
 The page follows selection; filenames are shown in upper case,
 truncated to 20 display characters. Controls remain at the bottom.
 
@@ -96,4 +100,5 @@ order, page highlighting, bar activity, and exit/display restore.
 Confirm no stuck notes, no unexpected disk writes, and no impact
 on previous utilities. Test more than 16 tracks for scrolling,
 an empty library, a malformed MIDI file, and disconnected USB.
-Hardware validation is still pending.
+V0.1 was reported working on real hardware on 15 December 2026.
+V0.2 display and playback validation on the physical Atari is pending.
