@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""JUKEBOX V0.2: native Atari ANTIC 2 text UI for the Pico SD MIDI player."""
+"""JUKEBOX V0.3: ANTIC 2 text and GTIA player/missile MIDI meters for the Pico SD MIDI player."""
 import argparse
 from pathlib import Path
 from asm6502 import ASM, seg
@@ -10,7 +10,12 @@ DL=0x8400
 ROM_FONT=0xe0
 BLUE=0x94
 TEXT_LUMA=0x0e
-BAR=0x80  # inverse space, solid 8x8 cell in ANTIC 2
+PMBASE=0x7800 # 2 KiB aligned; between the SIO buffer and screen
+PM_PLAYERS=PMBASE+0x400
+PM_COLORS=(0xca,0x1e,0x38,0x6c)
+PM_MASKS=(0x80,0x20,0x08,0x02) # double-width, one bit lit per 4-clock channel
+PM_TOP=32+5*8
+PM_BOTTOM=32+13*8
 CACHE=0x9000
 BUF=0x7000
 CH=0x02fc
@@ -38,19 +43,33 @@ def build():
         I(0xc9,1); R(0xd0,'fatal')
     def request():
         setb('intent',1);setb('pending',1);cmd('X');check()
-    regs=[0x22f,0x230,0x231,0x2f3,0x2f4,0x2c4,0x2c5,0x2c6,0x2c7,0x2c8]
+    regs=[0x22f,0x230,0x231,0x2f3,0x2f4,0x2c4,0x2c5,0x2c6,0x2c7,0x2c8,0x26f,0x2c0,0x2c1,0x2c2,0x2c3]
     L('start');E(0xd8)
     for i,p in enumerate(regs):load(p);store('saved',i)
-    setb(0x22f,0);jsr('frame')
+    # Own PMG only from a plain text/DOS environment. Do not clobber an
+    # already active player/missile DMA configuration (write-only registers).
+    load('saved');I(0x29,0x0c);R(0xf0,'display_ok');E(0x60)
+    L('display_ok');setb(0x22f,0);jsr('frame')
+    setb(0xd01d,0) # GRACTL off while setting up
+    setb(0xd407,PMBASE>>8);setb(0xd01c,0) # PMBASE, VDELAY
+    for player,color in enumerate(PM_COLORS):
+        setb(0xd000+player,52+16*player) # normal-width left edge + col 1
+        setb(0xd008+player,1) # double-width player
+        setb(0x2c0+player,color)
+    setb(0x26f,1) # all players in front of playfield; no overlap with text
+    I(0xa2,0);I(0xa9,0);L('pm_clear')
+    for offset in range(0x300,0x800,0x100):A(0x9d,PMBASE+offset)
+    E(0xe8);R(0xd0,'pm_clear')
     for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,ROM_FONT),
                 # ANTIC 2: PF2 supplies text background hue/luma, PF1 text luma.
                 # COLBK supplies the overscan border. Keep unused PF0/PF3 unchanged.
                 (0x2c5,TEXT_LUMA),(0x2c6,BLUE),
-                (0x2c8,BLUE),(0x22f,0x22)]:setb(p,v)
+                (0x2c8,BLUE)]:setb(p,v)
+    setb(0xd01d,2);setb(0x22f,0x3a) # single-line player DMA + normal screen
     I(0xa2,0);I(0xa9,0);L('clear')
     for p in range(0,1024,256):A(0x9d,SCREEN+p)
     E(0xe8);R(0xd0,'clear')
-    for row,col,s in [(0,1,'PICO MIDI JUKEBOX V0.2'),(1,1,'16 CHANNELS      SD /MIDI'),
+    for row,col,s in [(0,1,'PICO MIDI JUKEBOX V0.3'),(1,1,'16 CHANNELS      SD /MIDI'),
         (3,1,'MIDI ACTIVITY'),(3,19,'TRACK LIST'),(13,1,'123456789ABCDEFG'),
         (15,1,'TRACK:'),(16,1,'STATE:'),(17,1,'RANDOM: OFF'),(18,1,'LOOP:   OFF'),
         (19,1,'LIBRARY:'),(21,1,'P PLAY   SPACE STOP   N NEXT'),
@@ -162,11 +181,18 @@ def build():
         E(0x4a,0x4a,0x4a,0x4a,0x18);I(0x69,1);A(0xcd,'levels',ch);R(0xb0,'level'+str(ch))
         L('decay'+str(ch));load('levels',ch);R(0xf0,'level'+str(ch));E(0x38);I(0xe9,1)
         L('level'+str(ch));store('levels',ch)
+    # One double-width player spans four text columns. Each channel uses
+    # alternate bits, leaving a two-color-clock gap. Render eight scanlines
+    # per cell and never touch text memory (including the track list).
+    for player in range(4):
         for h in range(1,9):
-            load('levels',ch);I(0xc9,h);R(0x90,f'bar_empty_{ch}_{h}')
-            I(0xa9,BAR);jmp(f'bar_store_{ch}_{h}')
-            L(f'bar_empty_{ch}_{h}');I(0xa9,0)
-            L(f'bar_store_{ch}_{h}');store(SCREEN+(13-h)*40+1+ch)
+            setb('pm_bits',0)
+            for col,mask in enumerate(PM_MASKS):
+                load('levels',player*4+col);I(0xc9,h);R(0x90,f'pm_skip_{player}_{h}_{col}')
+                load('pm_bits');I(0x09,mask);store('pm_bits')
+                L(f'pm_skip_{player}_{h}_{col}')
+            load('pm_bits')
+            for y in range(8):store(PM_PLAYERS+player*256+PM_BOTTOM-h*8+y)
     E(0x60)
     L('status');load(BUF+4);E(0x0a,0x0a,0x0a,0xaa)
     for i in range(8):A(0xbd,'states',i);store(SCREEN+16*40+7+i)
@@ -176,6 +202,9 @@ def build():
     L('exit');cmd('X');I(0xc9,1);R(0xf0,'restore');txt(16,7,'STOP ERR');jmp('wait_exit')
     L('wait_exit');setb(CH,255);L('wait_key');jsr('frame');load(CH);I(0xc9,28);R(0xd0,'wait_key')
     L('restore');setb(0x22f,0);jsr('frame')
+    setb(0xd01d,0) # stop player latches before DOS display returns
+    for player in range(4):
+        setb(0xd000+player,0);setb(0xd008+player,0);setb(0xd00d+player,0)
     for i,p in enumerate(regs[1:],1):load('saved',i);store(p)
     load('saved');store(0x22f);setb(CH,255);jsr('frame');E(0x60)
     L('frame');load(RTC);L('frame_wait');A(0xcd,RTC);R(0xf0,'frame_wait');E(0x60)
@@ -199,7 +228,7 @@ def build():
         for i,c in enumerate(magic):load(BUF+i);I(0xc9,c);R(0xd0,'bad')
         I(0xa9,1);E(0x60)
     L('bad');I(0xa9,0);E(0x60)
-    for name in ['intent','pending','random','loopflag','selected','pos','count','fetch','i','page','row','hilite','row_valid','tmp','command']:
+    for name in ['intent','pending','random','loopflag','selected','pos','count','fetch','i','page','row','hilite','row_valid','tmp','command','pm_bits']:
         L(name);E(0)
     for name,n in [('saved',len(regs)),('levels',16),('order',64)]:L(name);E(*([0]*n))
     L('hexdata');E(*(ord(c)-32 for c in '0123456789ABCDEF'))
@@ -212,7 +241,7 @@ def build():
         L(name);E(*values)
     code=a.finish();assert BASE+len(code)<=BUF,hex(BASE+len(code))
     dl=bytes([0x70]*3+[0x42,SCREEN&255,SCREEN>>8]+[2]*23+[0x41,DL&255,DL>>8])
-    return b'\xff\xff'+seg(BASE,code)+seg(BUF,bytes(56))+seg(SCREEN,bytes(1024))+seg(DL,dl)+seg(CACHE,bytes(2048))+seg(0x2e0,bytes([BASE&255,BASE>>8])),a.labels
+    return b'\xff\xff'+seg(BASE,code) +seg(BUF,bytes(56))+seg(PMBASE,bytes(2048))+seg(SCREEN,bytes(1024))+seg(DL,dl)+seg(CACHE,bytes(2048))+seg(0x2e0,bytes([BASE&255,BASE>>8])),a.labels
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('output',type=Path,nargs='?',default=Path('JUKEBOX.XEX'));args=p.parse_args()

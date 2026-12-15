@@ -1,4 +1,4 @@
-# PICO MIDI Jukebox V0.2
+# PICO MIDI Jukebox V0.3
 
 Native Atari XL/XE/XEGS application for the existing V0.5.6 Pico 2
 SD player and USB-MIDI host. No changes to the firmware, PICOHD images,
@@ -11,9 +11,17 @@ XL/XE/XEGS ROM 8x8 character set. V0.2 replaces the V0.1 3x5 custom
 font after real-hardware feedback. Blue background and matching blue
 border ($94), bright text luminance ($0E). The left-hand panel uses
 sixteen eight-cell velocity meters, one for each GM MIDI channel
-(1–9, A–G = 10–16). Solid inverse-space bars rise on actual Note On
-activity and decay when activity subsides. The meters share the text
-colour; per-bar colours are not available in this native text mode.
+(1–9, A–G = 10–16). V0.3 adds four GTIA double-width players with independent colours
+(green, yellow, orange and purple; actual hue varies by PAL/NTSC).
+Each player carries four independent bars, alternating bits for gaps.
+Single-line player DMA at $7800–$7FFF overlays only the left meter
+area; the entire text display remains ANTIC 2 and uses the ROM font.
+Bars rise on actual Note On activity and decay when activity subsides.
+PMG is disabled and saved OS display/colour/priority shadows restored
+on exit. Launch from the ordinary DOS text screen; if player/missile
+DMA is already active the program returns without taking over the display.
+Write-only GTIA registers are reset to inactive defaults, not restored
+to an unknown prior sprite configuration.
 This is interval peak MIDI velocity, not PCM audio amplitude or a
 polyphonic note-held meter. The right-hand sixteen-row list uses
 inverse video and a > marker for the selected/current track.
@@ -50,7 +58,12 @@ Manager MIDI area to populate it. Existing firmware limits the
 snapshot to 64 playable entries, scans at most 1024 entries, and
 has a 64 KiB per-file SMF limit. Only supported SMF files play;
 a failed load/play stops automatic advance with an error code.
-Next/Previous and Play permit manual recovery. A + after the
+Next/Previous and Play permit manual recovery. Error 03 means the
+firmware's SMF validator rejected the file (format 2, SMPTE timing,
+more than 32 tracks, SysEx, malformed events/chunks or duration over
+20 minutes). Error 02 means empty or larger than 64 KiB. Use the
+read-only `python PICO/tools/check_midi.py <file-or-directory>` tool
+for a host-side diagnostic; it mirrors the current validation rules. A + after the
 library count indicates a truncated listing. No recursive scan,
 unlimited library, MIDI file editing or filesystem writes.
 
@@ -101,4 +114,8 @@ Confirm no stuck notes, no unexpected disk writes, and no impact
 on previous utilities. Test more than 16 tracks for scrolling,
 an empty library, a malformed MIDI file, and disconnected USB.
 V0.1 was reported working on real hardware on 15 December 2026.
-V0.2 display and playback validation on the physical Atari is pending.
+V0.2 confirmed on real XEGS on 15 December 2026: ROM font and blue
+screen, 43 entries, CANYON.MID playing with meters, BOHEMFX.MID
+showing error 03. Exact cause of that file's rejection remains unknown
+without the file. V0.3 coloured overlay is an instruction-tested candidate;
+physical colour, alignment, timing and display restoration remain pending.

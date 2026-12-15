@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from py65.devices.mpu6502 import MPU
-from build_jukebox import build, SCREEN, DL, CH, RTC, ROM_FONT, BLUE, TEXT_LUMA, BAR
+from build_jukebox import build, SCREEN, DL, CH, RTC, ROM_FONT, BLUE, TEXT_LUMA, PMBASE, PM_PLAYERS, PM_COLORS, PM_TOP, PM_BOTTOM
 
 class Machine:
     def __init__(self,n=20):
@@ -25,12 +25,15 @@ class Machine:
         self.m[0x2c5]=0x02
         self.m[0x2c6]=0x36
         self.m[0x2c8]=0x00
+        self.m[0x26f]=0x04
+        self.m[0x2c0:0x2c4]=[0x22,0x44,0x66,0x88]
         self.files=[f'SONG{i+1:04d}.MID' for i in range(n)]
         self.state=0
         self.usb=1
         self.slot=0
         self.ops=[]
         self.vel=0
+        self.peaks={}
     def get(self,name): return self.m[self.labels[name]]
     def step(self):
         self.m[RTC]=(self.m[RTC]+1)&255
@@ -72,6 +75,8 @@ class Machine:
             r[:4]=b'TRK!'
             r[4:8]=bytes([self.state,0,self.slot,self.usb])
             r[9]=self.vel
+            for ch,v in self.peaks.items():r[9+3*ch]=v
+            self.peaks.clear()
             self.vel=0
         else:
             assert n==8
@@ -99,18 +104,24 @@ def test():
     assert c.m[DL:DL+32]==[0x70]*3+[0x42,SCREEN&255,SCREEN>>8]+[2]*23+[0x41,DL&255,DL>>8]
     assert c.m[0x2f4]==ROM_FONT and c.m[0x2f3]==2
     assert c.m[0x2c5]==TEXT_LUMA and c.m[0x2c6]==BLUE and c.m[0x2c8]==BLUE
-    title='PICO MIDI JUKEBOX V0.2'
+    assert c.m[0x22f]==0x3a and c.m[0xd01d]==2 and c.m[0xd407]==PMBASE>>8
+    assert c.m[0x26f]==1 and c.m[0x2c0:0x2c4]==list(PM_COLORS)
+    assert c.m[0xd000:0xd004]==[52,68,84,100] and c.m[0xd008:0xd00c]==[1]*4
+    title='PICO MIDI JUKEBOX V0.3'
     assert c.m[SCREEN+1:SCREEN+1+len(title)]==[ord(x)-32 for x in title]
     assert c.m[SCREEN+4*40+19]&128
     c.key(10);c.tick()
     assert c.state==3 and c.slot==1
-    c.vel=127;c.tick()
+    c.vel=127;c.peaks={1:127,4:127,8:127,15:127};c.tick()
     assert c.get('levels')==8
-    assert c.m[SCREEN+5*40+1]==BAR
-    assert all(c.m[SCREEN+y*40+1]==BAR for y in range(5,13))
+    for player,bits in enumerate([0xa0,0x80,0x80,0x02]):
+        start=PM_PLAYERS+player*256
+        assert c.m[start+PM_TOP:start+PM_BOTTOM]==[bits]*64
+        assert not any(c.m[start:start+PM_TOP]+c.m[start+PM_BOTTOM:start+256])
+    assert all(c.m[SCREEN+y*40+1]==0 for y in range(5,13))
     c.tick()
-    assert c.get('levels')==7 and c.m[SCREEN+5*40+1]==0
-    assert c.m[SCREEN+6*40+1]==BAR
+    assert c.get('levels')==7 and c.m[PM_PLAYERS+PM_TOP:PM_PLAYERS+PM_TOP+8]==[0]*8
+    assert c.m[PM_PLAYERS+PM_TOP+8:PM_PLAYERS+PM_BOTTOM]==[0xa0]*56
     c.complete();c.tick();c.tick();c.tick()
     assert c.state==3 and c.slot==2
     c.key(35);c.tick()
@@ -140,8 +151,15 @@ def test():
     assert d.cpu.pc==1
     assert d.m[0x2f4]==0xe4 and d.m[0x2f3]==0
     assert d.m[0x2c5]==0x02 and d.m[0x2c6]==0x36 and d.m[0x2c8]==0
+    assert d.m[0xd01d]==0 and d.m[0xd000:0xd004]==[0]*4
+    assert d.m[0x26f]==4 and d.m[0x2c0:0x2c4]==[0x22,0x44,0x66,0x88]
     e=Machine(0);e.run('wait_exit')
     assert not any(x[0]=='N' for x in e.ops)
-    print('PASS: native text display, blue palette, meter decay, browser, playback, auto advance, next/previous, stop, shuffle, page highlight, loop, empty, exit')
+    f=Machine();f.m[0x22f]=0x3a
+    for _ in range(200):
+        if f.cpu.pc==1:break
+        f.step()
+    assert f.cpu.pc==1 and not f.ops and f.m[0x22f]==0x3a
+    print('PASS: native text display, blue palette, four PMG colors, meter masks and decay, browser, playback, auto advance, next/previous, stop, shuffle, page highlight, loop, empty, exit')
 
 if __name__=='__main__':test()
