@@ -18,10 +18,10 @@ Push-Location $Root
 try {
     if ($Sync) {
         $Branch = & git branch --show-current
-        if ($LASTEXITCODE -ne 0 -or $Branch -ne 'gaia-studio-v01') { throw 'Sync requires gaia-studio-v01 branch.' }
+        if ($LASTEXITCODE -ne 0 -or $Branch -cnotin @('main','gaia-studio-v01')) { throw 'Sync requires main or gaia-studio-v01.' }
         $Changes = & git status --porcelain
         if ($LASTEXITCODE -ne 0 -or $Changes) { throw 'Commit or stash local changes before synchronising; no automatic commit or overwrite.' }
-        Invoke-Checked 'git' @('pull','--ff-only','origin','gaia-studio-v01')
+        Invoke-Checked 'git' @('pull','--ff-only','origin',$Branch)
     }
     $XexOut = Join-Path $Root 'build-gaia-xex'
     $Builder = 'PICO/tools/build_gaia.py'
@@ -54,7 +54,7 @@ try {
         Write-Warning 'Experimental 0.6.7 package: no automatic flashing; only install if firmware is older and hardware rollback is available.'
     }
     if ($Sync) {
-        Invoke-Checked 'git' @('push','origin','gaia-studio-v01')
+        Invoke-Checked 'git' @('push','origin',$Branch)
     }
     Write-Host "Native Atari XEX files: $XexOut"
 } finally {

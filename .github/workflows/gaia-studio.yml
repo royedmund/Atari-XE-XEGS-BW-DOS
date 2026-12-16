@@ -2,7 +2,7 @@ name: GAIA Studio build and test
 on:
   workflow_dispatch:
   push:
-    branches: [gaia-studio-v01]
+    branches: [main, gaia-studio-v01]
     paths:
       - 'PICO/tools/midi_profiles.py'
       - 'PICO/firmware/sio_update_main.c'

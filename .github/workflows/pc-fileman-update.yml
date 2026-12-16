@@ -2,7 +2,7 @@ name: Windows PicoSIO File Manager SD UPDATE
 on:
   workflow_dispatch:
   push:
-    branches: [gaia-studio-v01]
+    branches: [main, gaia-studio-v01]
     paths:
       - 'PICO/tools/pc_fileman.py'
       - 'PICO/tools/pc_upload.py'
