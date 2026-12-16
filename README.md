@@ -8,6 +8,14 @@
 
 > Main now contains the experimental integration. Hardware-tested features and source-only candidates are distinguished below. Experimental write and terminal capabilities remain opt-in build options; this is not a production-certified release.
 
+## Pico 2 W Wi-Fi · experimental 0.7.0
+
+[Installation and commands](PICO/docs/wifi.md) · [SD configuration template](PICO/firmware/wifi/WIFI.CFG.example) · [Firmware builds](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml) · [Atari and Windows builds](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi-client.yml)
+
+Wi-Fi stays off at boot. Launch a command from `D2:>COMMS` to start a session. **WIFI** shows the IP address and **F** enables authenticated transfers with the Windows PicoSIO manager. **WIFITERM** is a 40×24 Telnet terminal. **NETTIME** requests internet time. **FTP** downloads one configured file when you press **G**. Exit closes Wi-Fi. A missed heartbeat also closes the session.
+
+Use a spare Pico 2 W and a backed-up SD copy for commissioning. The Windows client can stage a newer W firmware package when explicitly enabled. Installation requires local confirmation on the Atari. Use a trusted LAN because file data, FTP and Telnet are unencrypted.
+
 ## Windows PICOHD File Manager
 
 **[Download PICOHD File Manager 1.0 for Windows x64 (ZIP)](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/releases/download/picohd-manager-v1.0/PICOHD-File-Manager-v1.0.zip)** · [Setup and shortcuts](PICO/docs/picohd-manager.md) · [Source](PICO/tools/picohd_windows.py) · [Windows builds](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/picohd-manager.yml)
