@@ -1,0 +1,25 @@
+# PICO MIDI Studio — GAIA Edition / V0.1 development checkpoint
+
+Dedicated SH-01 instrument profile; no GM or SC-55 changes. Native 64 KiB XEGS user interface, Pico-authoritative scheduling, SD-backed projects and parameter cache. Reference: Roland SH-01 MIDI Implementation v1.01 (2010-09-01), pp. 3–8, 11–12, 20; user-supplied reference, not redistributed.
+
+## First milestone: read-only discovery
+
+GAIADIAG.XEX identifies the GAIA, fetches temporary patch common and all three tone blocks, and displays patch name, oscillator wave, cutoff, resonance and level. The experimental `ATARI_GAIA_STUDIO` switch defaults OFF and requires MIDIMON. No sound, patch writes, system writes or file writes are performed. The codec contains a limited validated temporary-tone DT1 encoder for future tests, not exposed over SIO in this milestone. No raw SysEx passthrough. Use existing LEKATO USB MIDI host adapter: DIN OUT of GAIA to adapter IN and adapter OUT to GAIA IN. The Pico's core 1 owns USB; core 0 posts an operation and polls its immutable completed reply. Do not run another MIDI app during discovery. A busy request blocks competing MIDI/private commands and PC maintenance; normal Atari disk service is unchanged. RQ1 replies are validated for model/device/address/length/checksum; mismatches ignored until timeout. No automatic retries or writes. Disconnect clears the discovered device ID. A failed transport requires replug/retry. Long full-patch dumps are not supported yet.
+
+Device $6D command $6C, AUX2=0, read 76 bytes using OS SIO: AUX1 0 status, 1 identity, 2 patch common, 3–5 tones. Reply GSH! / version 1 / state (0 idle,1 queued,2 waiting,3 done,4 error) / device ID / op / data length / reserved / payload at offset 10. Full block sizes 61 (common) and 62 (tone), identity payload empty. A successful command ACK is acceptance, not operation completion. RQ1 timeout 3 s. Only one outstanding request. Old firmware lacks this command. Source-only experimental integration; no installed version number or update package assigned until SDK build succeeds.
+
+## Host checks
+
+    cc -std=c11 -Wall -Wextra -Werror PICO/firmware/gaia_codec.c PICO/tests/gaia_codec_test.c -o gaia_codec_test
+    ./gaia_codec_test
+    cc -std=c11 -Wall -Wextra -Werror PICO/firmware/gaia_codec.c PICO/firmware/gaia_session.c PICO/tests/gaia_session_test.c -o gaia_session_test
+    ./gaia_session_test
+    python PICO/tools/build_gaia_diag.py GAIADIAG.XEX
+
+Host codec/session tests and XEX generation passed in development. RP2350 SDK build, Atari emulator and physical GAIA validation are pending. Add `-DATARI_GAIA_STUDIO=ON` to the existing approved full updater CMake commissioning profile with `ATARI_MIDIMON=ON`; retain the known working image, reserve an unused higher version, verify build and linker map before packaging. Do not flash an untested build. Install GAIADIAG.XEX in D2:>TOOLS. RETURN refreshes, ESC restores prior display. No PICOHD rebuild. First hardware gate: identity and repeated common/tone readback; observe user patches unchanged, test MIDI IN/OUT disconnect and prior disk/player applications.
+
+## Design direction
+
+GAIA is one virtual analogue part with three layered tones; do not promise separate multitimbral patches for each track. Common engine supports independent note and automation tracks, reusable patterns and 480 PPQN scheduling target. Instrument profile separates model-specific parameter IDs and bounds from generic engine. Atari renders 320-pixel ANTIC F bitmap or mixed ANTIC modes with custom fonts, partial redraw, keyboard-first controls, and no timing-critical USB work. Reuse verified SONGTUT/CHORDTUT graphics and CIO exit approach. Pico handles nonblocking scheduling, patch cache, buffered bulk transfers, and storage. Pin the existing USB and filesystem core ownership. Profile changes must be opt-in and not alter legacy playback, disk protection or firmware recovery.
+
+Next: (1) qualify read-only communications, (2) capture original state and reversible temporary tone changes with exact readback, (3) graphical oscillator/filter/amplifier/LFO editor, (4) patch librarian with verified SD backup, temporary audition and explicit confirmed restore, (5) live edit synchronisation (TX Edit Data, no feedback loops), (6) polyphonic recording, graphical piano roll, arrangement and automation. Persistent GAIA writes disabled until user-memory backup and restoration are demonstrated. Never assume manufacturer SysEx can be replayed unvalidated. Future general MIDI and SC-55 instrument profiles separate from SH-01.
