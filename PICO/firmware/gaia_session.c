@@ -21,7 +21,7 @@ void gaia_session_reply(const gaia_session *s,uint8_t out[GAIA_REPLY]){
     memset(out,0,GAIA_REPLY);memcpy(out,"GSH!",4);out[4]=1;
     unsigned st=atomic_load(&s->state);out[5]=(uint8_t)st;
     out[6]=(uint8_t)atomic_load(&s->device);out[7]=(uint8_t)s->op;
-    if(st==GS_DONE||(st==GS_ERROR&&(s->op==6||s->op==11))){
+    if(st==GS_DONE||(st==GS_ERROR&&(s->op==6||s->op==11||edit_op(s->op)))){
         out[8]=s->length;memcpy(out+10,s->data,s->length);
     }
 }
@@ -69,20 +69,35 @@ static bool send_msg(const uint8_t *msg,size_t n,gaia_send_fn send){
     for(size_t i=0;i<k;i++){uint8_t *p=pack+i*4;if(!send(p[0]&15,p[1],p[2],p[3],false))return false;}
     return true;
 }
-static void edit_fail(gaia_session *s){
+static void edit_fail(gaia_session *s,uint8_t reason,unsigned block,unsigned offset,unsigned expected,unsigned actual){
+    const uint8_t detail[]={reason,s->edit_stage,(uint8_t)block,(uint8_t)offset,(uint8_t)expected,(uint8_t)actual,s->edit_wrote};
+    memcpy(s->data,detail,sizeof detail);s->length=sizeof detail;
     s->edit_valid=false;s->undo_valid=false;s->dump_started=false;
-    memset(&s->dump,0,sizeof s->dump);s->length=0;atomic_store(&s->state,GS_ERROR);
+    memset(&s->dump,0,sizeof s->dump);atomic_store(&s->state,GS_ERROR);
 }
 static unsigned edit_position(unsigned index){
     unsigned t,o,m;gaia_edit_field(index,&t,&o,&m);return t*128+o;
 }
 static void edit_done(gaia_session *s){s->length=0;atomic_store(&s->state,GS_DONE);}
-static bool edit_read(gaia_session *s,unsigned block,gaia_send_fn send){
-    uint8_t msg[17];size_t n=gaia_read_block((uint8_t)atomic_load(&s->device),block,msg);
-    s->rx=(gaia_rx){0};return send_msg(msg,n,send);
+static bool edit_read(gaia_session *s,unsigned block,uint32_t ms,gaia_send_fn send){
+    uint8_t msg[17];size_t n;
+    if(s->edit_short){
+        unsigned remaining=(block?62:61)-s->edit_read_off;
+        s->edit_read_len=remaining>16?16:remaining;
+        n=gaia_dump_range(block*128+s->edit_read_off,s->edit_read_len,msg);
+    }else{
+        s->edit_read_off=0;s->edit_read_len=block?62:61;
+        n=gaia_read_block((uint8_t)atomic_load(&s->device),block,msg);
+    }
+    s->edit_read_at=ms;s->edit_pending=true;s->rx=(gaia_rx){0};
+    return send_msg(msg,n,send);
+}
+static bool edit_read_begin(gaia_session *s,unsigned block,uint32_t ms,gaia_send_fn send){
+    s->edit_short=false;s->edit_read_off=0;s->start=ms;
+    return edit_read(s,block,ms,send);
 }
 static void edit_begin(gaia_session *s,uint32_t ms,gaia_send_fn send){
-    if(!s->edit_valid){atomic_store(&s->state,GS_ERROR);return;}
+    if(!s->edit_valid){edit_fail(s,GE_CACHE,255,255,0,0);return;}
     if(s->op==13){
         while(s->restore_cursor<GAIA_EDIT_COUNT&&s->dump.data[edit_position(s->restore_cursor)]==s->original[s->restore_cursor])s->restore_cursor++;
         if(s->restore_cursor==GAIA_EDIT_COUNT){s->undo_valid=false;edit_done(s);return;}
@@ -92,45 +107,66 @@ static void edit_begin(gaia_session *s,uint32_t ms,gaia_send_fn send){
         s->edit_index=s->undo_index;s->edit_value=s->undo_value;
     }else{s->edit_index=(uint8_t)(s->op-GAIA_EDIT_BASE);s->edit_value=s->aux;}
     unsigned t,o,m;gaia_edit_field(s->edit_index,&t,&o,&m);
-    if(s->edit_value>m){edit_fail(s);return;}
+    if(s->edit_value>m){edit_fail(s,GE_VALUE,t,o,m,s->edit_value);return;}
     s->edit_old=s->dump.data[t*128+o];
     if(s->edit_old==s->edit_value){edit_done(s);return;}
     s->start=ms;s->edit_stage=ED_COMMON;
-    if(!edit_read(s,0,send)){edit_fail(s);return;}
+    if(!edit_read_begin(s,0,ms,send)){edit_fail(s,GE_TX,0,0,0,0);return;}
     atomic_store(&s->state,GS_WAIT);
 }
 static void edit_tick(gaia_session *s,uint32_t ms,gaia_send_fn send){
     unsigned t,o,m;gaia_edit_field(s->edit_index,&t,&o,&m);
-    if(s->edit_stage==ED_NEXT){edit_begin(s,ms,send);return;}
-    if((uint32_t)(ms-s->start)>=3000u){edit_fail(s);return;}
+    unsigned block=s->edit_stage==ED_COMMON?0:t;
+    if(s->edit_stage==ED_NEXT){if((uint32_t)(ms-s->edit_read_at)>=20u)edit_begin(s,ms,send);return;}
+    if((uint32_t)(ms-s->start)>=3000u){edit_fail(s,GE_TIMEOUT,block,s->edit_read_off,0,0);return;}
     if(s->edit_stage==ED_WRITE){
+        if((uint32_t)(ms-s->edit_read_at)<20u)return;
         uint8_t msg[14];size_t n=gaia_set_tone((uint8_t)atomic_load(&s->device),t,o,s->edit_value,msg);
-        if(!send_msg(msg,n,send)){edit_fail(s);return;}
+        if(!n){edit_fail(s,GE_VALUE,t,o,m,s->edit_value);return;}
+        s->edit_wrote=true; /* Even an interrupted send may have reached GAIA. Never retry DT1. */
+        if(!send_msg(msg,n,send)){edit_fail(s,GE_TX,t,o,0,0);return;}
         s->start=ms;s->edit_stage=ED_SETTLE;
     }else if(s->edit_stage==ED_SETTLE&&(uint32_t)(ms-s->start)>=30u){
-        s->start=ms;s->edit_stage=ED_VERIFY;
-        if(!edit_read(s,t,send))edit_fail(s);
+        s->edit_stage=ED_VERIFY;
+        if(!edit_read_begin(s,t,ms,send))edit_fail(s,GE_TX,t,0,0,0);
     }else if(s->edit_stage==ED_TONE_READ){
-        /* ED_TONE_READ is scheduled by the common response. */
-        s->start=ms;s->edit_stage=ED_TONE_WAIT;
-        if(!edit_read(s,t,send))edit_fail(s);
+        if((uint32_t)(ms-s->edit_read_at)<20u)return;
+        s->edit_stage=ED_TONE_WAIT;
+        if(!edit_read_begin(s,t,ms,send))edit_fail(s,GE_TX,t,0,0,0);
+    }else if(s->edit_stage==ED_COMMON||s->edit_stage==ED_TONE_WAIT||s->edit_stage==ED_VERIFY){
+        /* Read-only fallback: a long response can be lost on USB. Request exact
+         * ranges of at most 16 bytes, paced and matched by address and length. */
+        if(!s->edit_short&&(uint32_t)(ms-s->edit_read_at)>=500u){
+            s->edit_short=true;s->edit_read_off=0;
+            if(!edit_read(s,block,ms,send))edit_fail(s,GE_TX,block,0,0,0);
+        }else if(s->edit_short&&!s->edit_pending&&(uint32_t)(ms-s->edit_read_at)>=20u){
+            if(!edit_read(s,block,ms,send))edit_fail(s,GE_TX,block,s->edit_read_off,0,0);
+        }
     }
 }
 static void edit_receive(gaia_session *s){
     unsigned t,o,m;gaia_edit_field(s->edit_index,&t,&o,&m);
     unsigned block=s->edit_stage==ED_COMMON?0:t;
     if(s->edit_stage!=ED_COMMON&&s->edit_stage!=ED_TONE_WAIT&&s->edit_stage!=ED_VERIFY)return;
-    uint8_t actual[62];uint8_t dev=(uint8_t)atomic_load(&s->device);
-    if(!gaia_decode_block(s->rx.bytes,s->rx.len,dev,block,actual,sizeof actual))return;
+    if(!s->edit_pending)return;
+    uint8_t dev=(uint8_t)atomic_load(&s->device);
+    unsigned size=block?62:61,off=s->edit_read_off,len=s->edit_read_len;
+    if(!gaia_decode_range(s->rx.bytes,s->rx.len,dev,block*128+off,len,s->edit_actual+off))return;
+    s->edit_pending=false;
     uint8_t *cached=s->dump.data+block*128;
-    unsigned size=block?62:61;
-    for(unsigned i=0;i<size;i++){
+    for(unsigned i=off;i<off+len;i++){
         uint8_t expected=s->edit_stage==ED_VERIFY&&i==o?s->edit_value:cached[i];
-        if(actual[i]!=expected){edit_fail(s);return;}
+        if(s->edit_actual[i]!=expected){
+            unsigned reason=s->edit_stage==ED_COMMON?GE_COMMON_CHANGED:s->edit_stage==ED_VERIFY?GE_VERIFY_CHANGED:GE_TONE_CHANGED;
+            edit_fail(s,reason,block,i,expected,s->edit_actual[i]);return;
+        }
     }
+    if(off+len<size){s->edit_read_off=off+len;return;}
     if(s->edit_stage==ED_COMMON){s->edit_stage=ED_TONE_READ;return;}
     if(s->edit_stage==ED_TONE_WAIT){s->edit_stage=ED_WRITE;return;}
-    cached[o]=s->edit_value;s->dump.checksum[t]=s->rx.bytes[s->rx.len-2];
+    cached[o]=s->edit_value;
+    uint8_t checksum_data[66]={0x10,0,(uint8_t)t,0};memcpy(checksum_data+4,cached,62);
+    s->dump.checksum[t]=gaia_checksum(checksum_data,sizeof checksum_data);
     if(s->op==13){s->restore_cursor++;s->edit_stage=ED_NEXT;return;}
     if(s->op==12)s->undo_valid=false;
     else{s->undo_valid=true;s->undo_index=s->edit_index;s->undo_value=s->edit_old;}
@@ -147,7 +183,7 @@ void gaia_session_tick(gaia_session *s,uint32_t ms,gaia_send_fn send){
     }
     if(st!=GS_QUEUED)return;
     s->length=0;
-    if(edit_op(s->op)){s->restore_cursor=0;edit_begin(s,ms,send);return;}
+    if(edit_op(s->op)){s->restore_cursor=0;s->edit_wrote=false;s->edit_stage=ED_COMMON;edit_begin(s,ms,send);return;}
     if(s->op==11){
         if(!s->dump_started){atomic_store(&s->state,GS_ERROR);return;}
         s->repair_cursor=0;s->repair_pending=false;s->repair_at=ms;s->start=ms;
@@ -198,5 +234,6 @@ void gaia_session_disconnect(gaia_session *s){
     unsigned st=atomic_load(&s->state);
     if((s->op==6||s->op==11)&&st==GS_WAIT)dump_finish(s,3);
     else if((s->op==6||s->op==11)&&st==GS_QUEUED){if(s->op==6)memset(&s->dump,0,sizeof s->dump);dump_finish(s,3);}
+    else if(edit_op(s->op)&&(st==GS_QUEUED||st==GS_WAIT)){if(st==GS_QUEUED){s->edit_wrote=false;s->edit_stage=ED_COMMON;}edit_fail(s,GE_DISCONNECT,255,255,0,0);}
     else atomic_store(&s->state,GS_ERROR);
 }

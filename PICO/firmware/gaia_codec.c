@@ -8,6 +8,13 @@ size_t gaia_identity_request(uint8_t out[6]){const uint8_t p[]={0xf0,0x7e,0x7f,6
 bool gaia_identity_reply(const uint8_t *p,size_t n,uint8_t *d){const uint8_t family[]={6,2,0x41,0x41,2,0,0};if(n!=15||p[0]!=0xf0||p[1]!=0x7e||!device_valid(p[2])||memcmp(p+3,family,sizeof family)||!data7(p+10,4)||p[14]!=0xf7)return false;*d=p[2];return true;}
 static void header(uint8_t *p,uint8_t d,uint8_t cmd){const uint8_t h[]={0xf0,0x41,0,0,0,0x41,0};memcpy(p,h,7);p[2]=d;p[6]=cmd;}
 size_t gaia_read_block(uint8_t d,unsigned block,uint8_t out[17]){uint8_t a[4],s[4];if(!device_valid(d)||!gaia_block(block,a,s))return 0;header(out,d,0x11);memcpy(out+7,a,4);memcpy(out+11,s,4);out[15]=gaia_checksum(out+7,8);out[16]=0xf7;return 17;}
+bool gaia_decode_range(const uint8_t *p,size_t n,uint8_t d,unsigned offset,unsigned size,uint8_t *out){
+    uint8_t h[7];header(h,d,0x12);
+    if(!device_valid(d)||!size||offset>=GAIA_DUMP_SPAN||size>GAIA_DUMP_SPAN-offset||n!=(size_t)size+13||
+       memcmp(p,h,7)||p[7]!=0x10||p[8]!=0||p[9]!=offset/128||p[10]!=offset%128||
+       !data7(p+7,n-8)||p[n-1]!=0xf7||gaia_checksum(p+7,n-9)!=p[n-2])return false;
+    memcpy(out,p+11,size);return true;
+}
 bool gaia_decode_block(const uint8_t *p,size_t n,uint8_t d,unsigned block,uint8_t *out,size_t cap){uint8_t a[4],s[4],h[7];if(!device_valid(d)||!gaia_block(block,a,s)||cap<s[3]||n!=(size_t)s[3]+13)return false;header(h,d,0x12);if(memcmp(p,h,7)||memcmp(p+7,a,4)||!data7(p+7,n-8)||p[n-1]!=0xf7||gaia_checksum(p+7,n-9)!=p[n-2])return false;memcpy(out,p+11,s[3]);return true;}
 size_t gaia_set_tone(uint8_t d,unsigned tone,unsigned offset,unsigned value,uint8_t out[14]){
  if(!device_valid(d)||tone<1||tone>3)return 0;

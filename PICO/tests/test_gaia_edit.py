@@ -1,7 +1,7 @@
 """Instruction-level editor test with a mocked Pico; not a live SH-01."""
 import struct
 from test_gaia_view import CPU as ViewCPU
-from build_gaia_view import build,BASE,CH,REPLY,BITMAP,EDIT_OFFSETS
+from build_gaia_view import build,BASE,CH,EDIT_REPLY as REPLY,BITMAP,EDIT_OFFSETS
 from test_gaia_view import expected_graph
 
 class CPU(ViewCPU):
@@ -47,14 +47,15 @@ class CPU(ViewCPU):
         if self.op==6:r[8]=56;r[10]=25;r[14:16]=b'\x93\x06'
         elif self.op==7:r[8]=61;r[10:22]=b'TEST GAIA   '
         elif 8<=self.op<=10:r[8]=62;r[10:72]=self.tones[self.op-8]
-        elif self.op>=0x20 and self.fail_edit:r[5]=4 if not op else 2
+        elif self.op>=0x20 and self.fail_edit:
+            r[5]=4 if not op else 2;r[8]=7;r[10:17]=bytes([6,5,2,12,65,64,1])
         m[REPLY:REPLY+76]=r
     def key(self,k):
         self.m[CH]=k;self.step();self.at_key()
 
 if __name__=='__main__':
     c=CPU();c.at_key()
-    assert 'GAIA EDIT 0.1' in c.line(0) and 'CUTOFF' in c.line(4) and '064' in c.line(4),c.line(4)
+    assert 'GAIA EDIT 0.2' in c.line(0) and 'CUTOFF' in c.line(4) and '064' in c.line(4),c.line(4)
     assert not c.edits and [x for x in c.commands if x]==[1,6,7,8]
     c.key(6);assert c.edits==[(0,12,65)] and '065' in c.line(4),c.line(4)
     c.key(14);assert c.edits[-1]==(0,12,64)
@@ -75,6 +76,10 @@ if __name__=='__main__':
     c.key(0x28);assert c.m[BITMAP:BITMAP+3840]==expected_graph(2)
     c.fail_edit=True;c.key(6)
     assert 'EDIT UNCERTAIN' in c.line(8) and not c.m[c.labels['cache']]
+    assert 'REASON 006 STAGE 005' in c.line(1),c.line(1)
+    assert 'BLOCK 002 OFFSET 012' in c.line(2),c.line(2)
+    assert 'EXPECTED 065 ACTUAL 064' in c.line(3),c.line(3)
+    assert 'DT1 MAY HAVE REACHED GAIA' in c.line(4),c.line(4)
     prior=c.edits[:];c.key(6);assert c.edits==prior
     c.fail_edit=False;c.key(12);assert 'CUTOFF' in c.line(4)
     c.m[CH]=28;c.run_to();assert c.exited and c.cio==[12,3,11]

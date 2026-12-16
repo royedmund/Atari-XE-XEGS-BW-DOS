@@ -3,7 +3,7 @@
 import argparse
 from pathlib import Path
 from asm6502 import ASM, seg
-BASE=0x4000; REPLY=0x6000; SCREEN=0x8000; DL=0x8400; BITMAP=0x9000; TEMPLATE=0x7000
+BASE=0x4000; REPLY=0x6000; EDIT_REPLY=0x6800; SCREEN=0x8000; DL=0x8400; BITMAP=0x9000; TEMPLATE=0x7000
 CH=0x2fc; RTC=0x14; WIDTH=320; HEIGHT=96; STRIDE=40
 
 def grid_bitmap():
@@ -30,6 +30,7 @@ EDIT_NAMES=("WAVE","CUTOFF","RESONANCE","AMP LEVEL","LFO RATE","FILTER ATTACK","
 EDIT_OFFSETS=(0,0x0c,0x0f,0x15,0x1d,0x10,0x11,0x12,0x13,0x17,0x18,0x19,0x1a)
 
 def build(edit=False):
+    REPLY=EDIT_REPLY if edit else 0x6000
     a=ASM(BASE);L=a.label;E=a.e;A=a.a;I=a.i;R=a.r
     counter=0
     def far(op,label):
@@ -55,7 +56,7 @@ def build(edit=False):
     I(0xa2,0);I(0xa9,0);L('clear')
     for p in range(0,1024,256):A(0x9d,SCREEN+p)
     E(0xe8);R(0xd0,'clear');sb(CH,255);sb('tone',1);sb('cache',0)
-    text(0,0,'PICO MIDI STUDIO: GAIA EDIT 0.1' if edit else 'PICO MIDI STUDIO: GAIA PATCH VIEW 0.4')
+    text(0,0,'PICO MIDI STUDIO: GAIA EDIT 0.2' if edit else 'PICO MIDI STUDIO: GAIA PATCH VIEW 0.4')
     text(1,0,'PATCH: ');text(2,0,'TONE 1   WAVE:          1 2 3 SELECT')
     text(3,0,'CUT: ---  RES: ---  AMP: ---  LFO: ---')
     text(4,0,'TEMPORARY PATCH ONLY' if edit else 'NORMALISED ADSR / READ ONLY')
@@ -132,7 +133,19 @@ def build(edit=False):
         L('apply');st('aux');ld('tone');E(0xaa);A(0xbd,'edit_bases');E(0x18);A(0x6d,'field');st('edit_command');text(8,0,'VERIFYING TEMPORARY EDIT...             ');ld('edit_command');js('request');I(0xc9,1);far(0xd0,'edit_error');sb('dirty',1);jmp('select')
         L('undo');ld('cache');I(0xc9,1);far(0xd0,'key');text(8,0,'VERIFYING UNDO...                       ');I(0xa9,12);js('request');I(0xc9,1);far(0xd0,'edit_error');jmp('select')
         L('restore');ld('cache');I(0xc9,1);far(0xd0,'key');text(8,0,'RESTORING EDITED PARAMETERS...          ');I(0xa9,13);js('request');I(0xc9,1);far(0xd0,'edit_error');sb('dirty',0);jmp('select')
-        L('edit_error');sb('cache',0);sb('dirty',0);js('clear_values');text(8,0,'EDIT UNCERTAIN - CHECK GAIA / RETURN    ');jmp('key')
+        L('edit_error');sb('cache',0);sb('dirty',0);js('clear_values');text(8,0,'EDIT UNCERTAIN - CHECK GAIA / RETURN    ')
+        text(1,0,'SIO --- STATE ---                       ');number(0x303,1,4);number('state',1,14)
+        ld(0x303);I(0xc9,1);far(0xd0,'unknown_edit')
+        ld('state');I(0xc9,4);far(0xd0,'unknown_edit')
+        ld(REPLY+7);A(0xcd,'op');far(0xd0,'unknown_edit')
+        ld(REPLY+8);I(0xc9,7);far(0xd0,'unknown_edit')
+        text(1,0,'REASON --- STAGE ---                    ');number(REPLY+10,1,7);number(REPLY+11,1,17)
+        text(2,0,'BLOCK --- OFFSET ---                    ');number(REPLY+12,2,6);number(REPLY+13,2,17)
+        text(3,0,'EXPECTED --- ACTUAL ---                 ');number(REPLY+14,3,9);number(REPLY+15,3,20)
+        ld(REPLY+16);far(0xd0,'attempted_edit')
+        text(4,0,'NO DT1 WRITE ATTEMPTED                  ');jmp('key')
+        L('attempted_edit');text(4,0,'DT1 MAY HAVE REACHED GAIA               ');jmp('key')
+        L('unknown_edit');text(4,0,'WRITE STATUS UNKNOWN - CHECK GAIA      ');jmp('key')
     jmp('key')
     L('exit');sb(0x22f,0);js('frame')
     # Same CIO E: reset as SONGTUT: bitmap/template may overwrite old editor RAM.

@@ -26,6 +26,7 @@ bool gaia_block(unsigned block,uint8_t address[4],uint8_t size[4]);
 size_t gaia_identity_request(uint8_t out[6]);
 bool gaia_identity_reply(const uint8_t *p,size_t n,uint8_t *device);
 size_t gaia_read_block(uint8_t device,unsigned block,uint8_t out[17]);
+bool gaia_decode_range(const uint8_t *p,size_t n,uint8_t device,unsigned offset,unsigned size,uint8_t *out);
 bool gaia_decode_block(const uint8_t *p,size_t n,uint8_t device,unsigned block,uint8_t *out,size_t capacity);
 /* Allowlisted temporary-patch fields only; no persistent/system writes. */
 size_t gaia_set_tone(uint8_t device,unsigned tone,unsigned offset,unsigned value,uint8_t out[14]);
