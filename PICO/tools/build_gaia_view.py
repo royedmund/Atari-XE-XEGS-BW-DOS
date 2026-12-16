@@ -3,7 +3,7 @@
 import argparse
 from pathlib import Path
 from asm6502 import ASM, seg
-BASE=0x4000; REPLY=0x6000; SCREEN=0x8000; DL=0x8400; BITMAP=0x9000; TEMPLATE=0xa000
+BASE=0x4000; REPLY=0x6000; SCREEN=0x8000; DL=0x8400; BITMAP=0x9000; TEMPLATE=0x7000
 CH=0x2fc; RTC=0x14; WIDTH=320; HEIGHT=96; STRIDE=40
 
 def grid_bitmap():
@@ -47,12 +47,12 @@ def build():
     regs=[0x22f,0x230,0x231,0x2f3,0x2f4,0x2c5,0x2c6,0x2c8,0x26f]
     L('start');E(0xd8)
     for i,p in enumerate(regs):ld(p);A(0x8d,'saved',i)
-    sb(0x22f,0);js('frame')
+    sb(0x22f,0);js('frame');js('reset_graph')
     for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,0xe0),(0x2c5,0x0e),(0x2c6,0x02),(0x2c8,0x02),(0x26f,0),(0x22f,0x22)]:sb(p,v)
     I(0xa2,0);I(0xa9,0);L('clear')
     for p in range(0,1024,256):A(0x9d,SCREEN+p)
     E(0xe8);R(0xd0,'clear');sb(CH,255);sb('tone',1)
-    text(0,0,'PICO MIDI STUDIO: GAIA PATCH VIEW 0.1')
+    text(0,0,'PICO MIDI STUDIO: GAIA PATCH VIEW 0.2')
     text(1,0,'PATCH: ');text(2,0,'TONE 1   WAVE:          1 2 3 SELECT')
     text(3,0,'CUT: ---  RES: ---  AMP: ---  LFO: ---')
     text(4,0,'NORMALIZED ADSR PARAMETERS - READ ONLY')
@@ -83,7 +83,7 @@ def build():
             else:sb('yend',78)
             js('line')
     text(8,0,'CONNECTED - PATCH READBACK COMPLETE     ');jmp('key')
-    L('fatal');js('reset_graph');text(2,0,'TONE -   WAVE: ---      1 2 3 SELECT    ');text(3,0,'CUT: ---  RES: ---  AMP: ---  LFO: ---');text(7,0,'--- --- --- ---     --- --- --- ---     ');text(8,0,'SIO / GAIA ERROR - RETURN RETRY         ')
+    L('fatal');js('reset_graph');text(2,0,'TONE -   WAVE: ---      1 2 3 SELECT    ');text(3,0,'CUT: ---  RES: ---  AMP: ---  LFO: ---');text(7,0,'--- --- --- ---     --- --- --- ---     ');text(8,0,'ERROR: SIO --- / GAIA STATE ---         ');number(0x303,8,11);number('state',8,28)
     L('key');ld(CH);I(0xc9,255);R(0xf0,'key');E(0x48);sb(CH,255);E(0x68);I(0xc9,28);far(0xf0,'exit');I(0xc9,12);far(0xf0,'refresh')
     for i,k in enumerate((31,30,26),1):I(0xc9,k);R(0xd0,f'key{i}');sb('tone',i);jmp('select');L(f'key{i}')
     jmp('key')
@@ -104,11 +104,11 @@ def build():
     L('request');st('op');js('query');I(0xc9,1);R(0xd0,'badreq');sb('tries',60)
     L('poll');I(0xa9,0);js('query');I(0xc9,1);R(0xd0,'badreq');ld(REPLY+5);I(0xc9,3);R(0xf0,'done');I(0xc9,4);R(0xf0,'badreq');ld(CH);I(0xc9,28);R(0xf0,'badreq');js('frame');A(0xce,'tries');R(0xd0,'poll');L('badreq');I(0xa9,0);E(0x60)
     L('done');ld(REPLY+7);A(0xcd,'op');R(0xd0,'badreq');ld('op');I(0xc9,1);R(0xd0,'notid');I(0xa9,0);jmp('checklen');L('notid');I(0xc9,2);R(0xd0,'istone');I(0xa9,61);jmp('checklen');L('istone');I(0xa9,62);L('checklen');A(0xcd,REPLY+8);R(0xd0,'badreq');I(0xa9,1);E(0x60)
-    L('query');st(0x30a)
+    L('query');st(0x30a);sb('state',255)
     for p,v in [(0x300,0x6d),(0x301,1),(0x302,0x6c),(0x303,0x40),(0x304,REPLY&255),(0x305,REPLY>>8),(0x306,2),(0x307,0),(0x308,76),(0x309,0),(0x30b,0)]:sb(p,v)
     js(0xe459);E(0xd8);ld(0x303);I(0xc9,1);R(0xd0,'bad')
     for i,v in enumerate(b'GSH!\x01'):ld(REPLY+i);I(0xc9,v);R(0xd0,'bad')
-    I(0xa9,1);E(0x60);L('bad');I(0xa9,0);E(0x60)
+    ld(REPLY+5);st('state');I(0xa9,1);E(0x60);L('bad');I(0xa9,0);E(0x60)
     # Convert a byte into 3 decimal screen-code digits in Y, X, A.
     L('dec');I(0xa0,16);I(0xa2,16);L('hund');I(0xc9,100);R(0x90,'tens');E(0x38);I(0xe9,100);E(0xc8);jmp('hund');L('tens');I(0xc9,10);R(0x90,'ones');E(0x38);I(0xe9,10);E(0xe8);jmp('tens');L('ones');E(0x18);I(0x69,16);E(0x60)
     L('reset_graph');I(0xa2,0);L('copygraph')
@@ -125,7 +125,7 @@ def build():
     L('steep');ld('err');A(0xcd,'dx');R(0x90,'lineloop');E(0x38);A(0xed,'dx');st('err');ld('ypos');E(0x18);A(0x6d,'dir');st('ypos');js('pixel');jmp('steep');L('lineout');E(0x60)
     L('waves');E(*(ord(c)-32 for w in ('SAW','SQUARE','PULSE','TRI','SINE','NOISE','SUPERSAW','UNKNOWN') for c in w.ljust(8)))
     L('rowlo');E(*((BITMAP+y*STRIDE)&255 for y in range(HEIGHT)));L('rowhi');E(*((BITMAP+y*STRIDE)>>8 for y in range(HEIGHT)));L('masks');E(128,64,32,16,8,4,2,1)
-    for name in ('op','tries','tone','tmp','panel','xpos','ypos','xend','yend','dx','dy','dir','err','mask'):L(name);E(0)
+    for name in ('state','op','tries','tone','tmp','panel','xpos','ypos','xend','yend','dx','dy','dir','err','mask'):L(name);E(0)
     L('saved');E(*([0]*len(regs)))
     code=a.finish();assert BASE+len(code)<=REPLY
     bottom=SCREEN+240;dl=bytes([0x70]*3+[0x42,SCREEN&255,SCREEN>>8]+[2]*5+[0x4f,BITMAP&255,BITMAP>>8]+[0x0f]*95+[0x42,bottom&255,bottom>>8]+[2]*5+[0x41,DL&255,DL>>8]);bmp=grid_bitmap()
