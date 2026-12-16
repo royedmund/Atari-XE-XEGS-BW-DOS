@@ -1,4 +1,4 @@
-"""Build PCSTAT.XEX, native 6502 serial service diagnostic."""
+"""Build the PICO UI serial diagnostic for PCSTAT.COM and the tracked PCSTAT.XEX fixture."""
 from pathlib import Path
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"transfer"))
