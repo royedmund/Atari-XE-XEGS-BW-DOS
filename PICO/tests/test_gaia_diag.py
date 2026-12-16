@@ -47,5 +47,5 @@ if __name__=='__main__':
     for i in range(3):
         row=c.line(10+i*2);assert row[9:11]==f'0{i+3}' and row[16:18]=='60' and row[23:25]=='30' and row[29:31]=='70',row
     c.m[CH]=28;c.run_to();assert c.exited and [c.m[p] for p in c.regs]==c.saved
-    c=CPU(fail=True);c.until('SIO / GAIA ERROR');c.m[CH]=28;c.run_to();assert c.exited
+    c=CPU(fail=True);c.until('SIO / GAIA ERROR');assert 'SIO HEX: 8B' in c.line(17) and 'STATE HEX: FF' in c.line(17),c.line(17);c.m[CH]=28;c.run_to();assert c.exited
     print('PASS GAIADIAG mocked SIO, discovery, 3 tone displays, failure, exit')
