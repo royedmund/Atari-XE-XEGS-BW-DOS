@@ -1,5 +1,6 @@
 /* Core 0 owns FatFs and loads the immutable song buffer; core 1 owns USB. */
 #include "sd_player.h"
+#include "drum_filter.h"
 #include "smf_player.h"
 #include "smf_sysex.h"
 #ifdef ATARI_TRACKER
@@ -126,17 +127,20 @@ void mp_load(void){
 #endif
     set(MP_LOADED);
 }
-bool mp_start(void){
+static atomic_bool suppress_drums;
+bool mp_start(void){return mp_start_filtered(false);}
+bool mp_start_filtered(bool mute_ch10){
     if(mp_state()!=MP_LOADED)return false;
 #ifdef ATARI_TRACKER
     tracker_reset(&telemetry);
     meta_reset(&metadata,atomic_load(&metadata.duration));
 #endif
+    atomic_store(&suppress_drums,mute_ch10);
     atomic_store(&stop,false);set(MP_PLAYING);return true;
 }
 void mp_stop(void){if(mp_state()==MP_PLAYING)atomic_store(&stop,true);}
 void mp_abort(void){if(mp_state()==MP_PLAYING)fail(MP_E_USB);}
-typedef struct {uint64_t due,start;} Clock;
+typedef struct {uint64_t due,start;bool mute_ch10;} Clock;
 #ifdef ATARI_TRACKER
 static void publish_elapsed(const Clock *c,uint64_t now){
     uint64_t delta=now-c->start;
@@ -157,7 +161,7 @@ static bool wait_us(uint64_t us,void *v){
     }
 }
 static bool send(uint8_t s,uint8_t a,uint8_t b,void *ctx){
-    (void)ctx;
+    if(!drum_event_allowed(s,((Clock *)ctx)->mute_ch10))return true;
     bool ok=otg_send(s>>4,s,a,b,false);
 #ifdef ATARI_TRACKER
     if(ok){tracker_note(&telemetry,s,a,b);meta_event(&metadata,s,a,b);}
@@ -187,7 +191,7 @@ static bool panic_all(void){
     return ok;
 }
 bool mp_play(void){
-    uint64_t start=time_us_64();Clock clock={start,start};
+    uint64_t start=time_us_64();Clock clock={start,start,atomic_load(&suppress_drums)};
     int rc=smf_run_ex(song,size,wait_us,send,send_sysex,&clock);
 #ifdef ATARI_TRACKER
     publish_elapsed(&clock,time_us_64());

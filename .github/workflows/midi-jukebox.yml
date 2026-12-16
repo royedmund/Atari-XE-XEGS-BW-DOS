@@ -5,6 +5,7 @@ on:
   pull_request:
     paths:
       - 'PICO/tools/build_jukebox.py'
+      - 'PICO/tools/build_rd6_test.py'
       - 'PICO/devices/**'
       - 'PICO/tools/midi_profiles.py'
       - 'PICO/tools/pico_bus.py'
@@ -29,8 +30,9 @@ jobs:
       - run: python PICO/tests/test_jukebox.py
       - run: python PICO/tests/test_check_midi.py
       - run: python PICO/tools/build_jukebox.py build/ATARI/JUKEBOX.XEX
+      - run: python PICO/tools/build_rd6_test.py build/ATARI/RD6TEST.MID
       - uses: actions/upload-artifact@v4
         with:
           name: JUKEBOX-XEX
-          path: build/ATARI/JUKEBOX.XEX
+          path: build/ATARI/*
           if-no-files-found: error

@@ -1,8 +1,18 @@
-# PICO MIDI Jukebox V0.7
+# PICO MIDI Jukebox V0.8
+
+## Optional RD-6 channel 10 playback
+
+Use the experimental 0.6.7 firmware and matching XEX suite. Connect the Pico USB-MIDI adapter DIN OUT to RD-6 MIDI IN. Set the RD-6 OUT/THRU to THRU and connect it to the Roland or Yamaha MIDI IN. Set RD-6 receive to channel 10 and stop the internal pattern. Monitor both audio outputs. See [Behringer's guide](https://mediadl.musictribe.com/media/PLM/data/docs/RD-6/RD-6_QSG_WW.pdf).
+
+Press Space to stop, D to change the setting and P to play. ON is the default on launch and passes the original song. OFF suppresses channel 10 voice messages across all tracks before USB output and meter updates. The setting survives next, shuffle, loop and automatic advance within this run. Older firmware can still play normally. If the muted request fails, playback stops and a warning appears.
+
+THRU copies the stream. Disable channel 10 reception on the downstream device where possible to avoid doubling. A single THRU connection cannot mute the RD-6 alone and keep channel 10 audible downstream. Files with melody on channel 10 lose that part when OFF. Drums on other channels are unaffected. This does not start patterns, translate note maps, change SysEx handling or suppress all-channel stop cleanup.
+
+Copy RD6TEST.MID to /MIDI on SD. Select it with N or B. Listen for 32 melody notes on channel 1 and alternating notes 36 and 38 on channel 10. Compare both settings. The melody should last 16 seconds either way. The channel 10 meter (A) should be silent in OFF mode. The test contains no patch changes or SysEx.
 
 ## Test the shared MIDI device configuration
 
-Use the matching experimental Pico 2 firmware 0.6.6 and Atari suite. The [JSON files](../devices) are compiled into the build. JUKEBOX compares all 58 bytes of the shared profile record with the Pico reply at launch, after choosing a profile and on manual Play. No extra traffic occurs in the playback meter loop.
+Use the matching experimental Pico 2 firmware 0.6.7 and Atari suite. The [JSON files](../devices) are compiled into the build. JUKEBOX compares all 58 bytes of the shared profile record with the Pico reply at launch, after choosing a profile and on manual Play. No extra traffic occurs in the playback meter loop.
 
 1. Start JUKEBOX.XEX. Even an empty /MIDI directory allows selection.
 2. While stopped press 1 for Roland GAIA SH-01, 2 for Roland Sound Canvas SC-55, 3 for Yamaha FB-01 or 4 for Yamaha EMT-10. The second line shows the choices and the third shows the model, SysEx family and result.
@@ -11,7 +21,7 @@ Use the matching experimental Pico 2 firmware 0.6.6 and Atari suite. The [JSON f
 
 CONFIG MISMATCH indicates an unexpected record or ID. PROFILE OFFLINE indicates that the profile call failed. Check firmware and use matching builds. Legacy playback remains available. OTHER DEVICE leaves the existing selection untouched. The banner is a snapshot, so press P again after stopping to refresh it.
 
-Selection does not alter MIDI files, channel assignments, instrument patches or the player's SysEx policy. Existing MIDI files may contain program changes or resets. RD-6 drum separation and MIDI IN/THRU routing are future work. See the [profile API](midi-profiles.md).
+Selection does not alter MIDI files, channel assignments, instrument patches or the player's SysEx policy. Existing MIDI files may contain program changes or resets. See the [profile API](midi-profiles.md).
 
 ## Screen
 

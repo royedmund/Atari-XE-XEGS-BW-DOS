@@ -45,6 +45,7 @@ All numbers below are decimal except the hexadecimal command and AUX values pref
 | midi_input, midi_poll, midi_release, midi_piano, midi_axiom | $52, AUX1 0–4 | RXM! v1, 64 bytes. Flags at 5, event count at 6, queue depth at 7, dropped/bad totals at 8/12, six timestamped USB-MIDI packets maximum at 16. Discovery leaves events queued. Poll drains packets. Release discards queued events |
 | seq_status, seq_stop, seq_play, seq_loop, seq_record | $59, AUX1 0/1/2/3/6, AUX2 1 | AXS! v2, 16 bytes. Mask byte 5 with $7F for state. Elapsed/duration at 8/12. Transport requires the active AXIOM lease |
 | midi_directory | $44, A=0 refresh or 1–64 entry | DIR!, 40 bytes. Error/count/index/truncation at 4–7 and label at 8 |
+| midi_play_no_drums | $50 with AUX1=10, AUX2=0 | Firmware 0.6.7. Same PLAY reply. Suppresses channel 10 voice events for one song. Never fall back to normal Play after rejection. |
 | midi_select, midi_play, midi_status, midi_stop | $4E with A=1–64, $50, $51, $58 | PLAY, 8 bytes. State/error/slot/USB at 4–7. States 0–6 are idle, loading, loaded, playing, done, stopped and error |
 | midi_peaks | $56 | TRK!, 56 bytes. Same first four status fields as PLAY, then 16 channel triples. Reading interval peaks consumes them |
 | gaia_poll, gaia_identify, gaia_common, gaia_tone1, gaia_tone2, gaia_tone3, gaia_capture | $6C, AUX1 0–6 | GSH! v1, 76 bytes. State/device/operation/length at 5–8, payload at 10 |

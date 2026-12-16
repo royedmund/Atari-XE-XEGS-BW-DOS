@@ -42,7 +42,7 @@ try {
             '-DATARI_DISK_WRITE=ON','-DATARI_SD_PLAYER=ON','-DATARI_TRACKER=ON',
             '-DATARI_FOUR_DRIVES=ON','-DATARI_PICOHD=ON','-DATARI_MIDIMON=ON',
             '-DATARI_GAIA_STUDIO=ON','-DATARI_FILE_TRANSFER=ON','-DATARI_PC_SERIAL=ON',
-            '-DATARI_FW_MAJOR=0','-DATARI_FW_MINOR=6','-DATARI_FW_PATCH=6',
+            '-DATARI_FW_MAJOR=0','-DATARI_FW_MINOR=6','-DATARI_FW_PATCH=7',
             '-DATARI_HD_EXPERIMENTAL_WRITE=ON','-DATARI_HD_ROLLBACK_TEST=OFF',
             '-DATARI_PC_TERMINAL=ON','-DATARI_SMF_RAW_SYSEX=OFF'
         )
@@ -51,7 +51,7 @@ try {
         $Package = Join-Path $BuildDir 'GAIA-UPDATE/ATARISIO.UPD'
         Invoke-Checked $Python @('PICO/tools/package_update.py',(Join-Path $BuildDir 'atari_sio_updater.bin'),$Package)
         Get-FileHash -Algorithm SHA256 $Package
-        Write-Warning 'Experimental 0.6.6 package: no automatic flashing; only install if firmware is older and hardware rollback is available.'
+        Write-Warning 'Experimental 0.6.7 package: no automatic flashing; only install if firmware is older and hardware rollback is available.'
     }
     if ($Sync) {
         Invoke-Checked 'git' @('push','origin','gaia-studio-v01')

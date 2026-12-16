@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""JUKEBOX V0.7: ANTIC 2 text and GTIA player/missile MIDI meters for the Pico SD MIDI player."""
+"""JUKEBOX V0.8: ANTIC 2 text and GTIA player/missile MIDI meters for the Pico SD MIDI player."""
 import argparse
 from pathlib import Path
 import pico_ui as ui
@@ -44,7 +44,7 @@ def build():
     models=registry()
     targets=[models[k] for k in ('GAIA','SC55','FB01','EMT10')]
     keys=(31,30,26,24)
-    services = ('profile_current','profile_select','midi_stop','midi_peaks','midi_directory','midi_select','midi_play')
+    services = ('profile_current','profile_select','midi_stop','midi_peaks','midi_directory','midi_select','midi_play','midi_play_no_drums')
     def check():
         I(0xc9,1); R(0xd0,'fatal')
     def request():
@@ -76,14 +76,14 @@ def build():
     I(0xa2,0);I(0xa9,0);L('clear')
     for p in range(0,1024,256):A(0x9d,SCREEN+p)
     E(0xe8);R(0xd0,'clear')
-    for row,col,s in [(0,0,ui.title('MIDI JUKEBOX','0.7')),
+    for row,col,s in [(0,0,ui.title('MIDI JUKEBOX','0.8')),
         (3,1,'MIDI ACTIVITY'),(3,19,'TRACK LIST'),(13,1,'123456789ABCDEFG'),
         (15,1,'TRACK:'),(16,1,'STATE:'),(17,1,'RANDOM: OFF'),(18,1,'LOOP:   OFF'),
         (19,1,'LIBRARY:'),(20,1,'SKIP:   ON '),(21,1,'P PLAY   SPACE STOP   N NEXT'),
-        (22,1,'B PREV   R RANDOM     L LOOP'),(23,1,'ESC EXIT     > SELECTED TRACK'),(23,32,'S SKIP')]:txt(row,col,ui.options(s) if row>=21 else s)
+        (22,1,'B PREV   R RANDOM     L LOOP'),(23,1,'ESC EXIT  D RD-6 CH10 ON '),(23,32,'S SKIP')]:txt(row,col,ui.options(s) if row>=21 else s)
     for index,(col,d) in enumerate(zip((1,10,20,30),targets),1):
         txt(1,col,bytes([144+index])+ui.codes(' '+d['label'].split()[0]))
-    setb(CH,255);setb('intent',0);setb('pending',0);setb('random',0);setb('loopflag',0)
+    setb('mute10',0);setb(CH,255);setb('intent',0);setb('pending',0);setb('random',0);setb('loopflag',0)
     setb('selected',0);setb('pos',0);setb('skipflag',1);setb('bad_run',0)
     jsr('pico_midi_peaks');check()
     # Do not take over a player that is already active.
@@ -110,6 +110,7 @@ def build():
     L('main');load(CH);I(0xc9,255);R(0xf0,'poll')
     store('keycode');setb(CH,255);load('keycode')
     I(0xc9,28);R(0xf0,'exit')
+    I(0xc9,58);R(0xf0,'drumkey')
     for i,key in enumerate(keys):
         I(0xc9,key);R(0xf0,'device'+str(i))
     load('count');R(0xf0,'idle');load('keycode')
@@ -130,6 +131,10 @@ def build():
     L('loopkey');load('loopflag');I(0x49,1);store('loopflag');R(0xf0,'loopoff')
     txt(18,9,'ON ');jmp('poll')
     L('loopoff');txt(18,9,'OFF');jmp('poll')
+    L('drumkey');load('intent');R(0xd0,'poll')
+    load('mute10');I(0x49,1);store('mute10');R(0xf0,'drums_on')
+    txt(23,23,'OFF');jmp('idle')
+    L('drums_on');txt(23,23,'ON ');jmp('idle')
     L('skipkey');load('skipflag');I(0x49,1);store('skipflag');R(0xf0,'skipoff')
     txt(20,9,'ON ');jmp('poll')
     L('skipoff');txt(20,9,'OFF');jmp('poll')
@@ -193,7 +198,13 @@ def build():
     L('need_start');load(BUF+4);I(0xc9,6);R(0xf0,'songerr')
     I(0xc9,2);R(0xd0,'idle')
     load(BUF+7);I(0xc9,1);R(0xf0,'start_song');I(0xc9,3);R(0xd0,'idle')
-    L('start_song');jsr('pico_midi_play');check();load(BUF+4);I(0xc9,3);R(0xf0,'started')
+    L('start_song');load('mute10');R(0xf0,'with_drums')
+    jsr('pico_midi_play_no_drums');I(0xc9,1);R(0xf0,'play_status')
+    # Old firmware rejects AUX=10. Never retry with unmuted drums.
+    setb('pending',0);setb('intent',0);jsr('pico_midi_stop')
+    txt(2,1,'CH10 MUTE FAILED / CHECK FW 0.6.7'.ljust(38));jmp('idle')
+    L('with_drums');jsr('pico_midi_play');check()
+    L('play_status');load(BUF+4);I(0xc9,3);R(0xf0,'started')
     I(0xc9,4);R(0xf0,'started');jmp('songerr')
     L('started');setb('pending',0);setb('bad_run',0);jmp('idle')
     L('songerr');jsr('status');load('skipflag');R(0xf0,'stop_error')
@@ -313,7 +324,7 @@ def build():
     L('decimal');I(0xa2,16);L('dec_loop');I(0xc9,10);R(0x90,'dec_done');E(0x38);I(0xe9,10);E(0xe8);jmp('dec_loop');L('dec_done');E(0x18);I(0x69,16);E(0x60)
     L('hex');store('tmp');E(0x4a,0x4a,0x4a,0x4a,0xaa);A(0xbd,'hexdata');E(0xaa);load('tmp');I(0x29,15);E(0xa8);A(0xb9,'hexdata');E(0x60)
     pico_bus.bind(a,BUF,76,*services)
-    for name in ['wanted','keycode','intent','pending','random','loopflag','selected','pos','count','fetch','i','page','row','hilite','row_valid','tmp','pm_bits','skipflag','bad_run','delay_lo','delay_hi','deadline_lo','deadline_hi']:
+    for name in ['mute10','wanted','keycode','intent','pending','random','loopflag','selected','pos','count','fetch','i','page','row','hilite','row_valid','tmp','pm_bits','skipflag','bad_run','delay_lo','delay_hi','deadline_lo','deadline_hi']:
         L(name);E(0)
     for name,n in [('saved',len(regs)),('levels',16),('order',64)]:L(name);E(*([0]*n))
     L('hexdata');E(*(ord(c)-32 for c in '0123456789ABCDEF'))

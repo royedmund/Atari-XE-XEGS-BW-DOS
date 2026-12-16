@@ -6,6 +6,9 @@ on:
     paths:
       - 'PICO/tools/midi_profiles.py'
       - 'PICO/firmware/sio_update_main.c'
+      - 'PICO/firmware/sd_player.*'
+      - 'PICO/firmware/drum_filter.h'
+      - 'PICO/tests/drum_filter_test.c'
       - 'PICO/devices/**'
       - 'PICO/firmware/midi_profiles.inc'
       - 'PICO/firmware/gaia_*'
@@ -31,6 +34,8 @@ jobs:
           /tmp/gaia_edit_test
           cc -std=c11 -Wall -Wextra -Werror -fsanitize=undefined PICO/firmware/gaia_codec.c PICO/firmware/gaia_session.c PICO/tests/gaia_profiles_test.c -o /tmp/gaia_profiles_test
           /tmp/gaia_profiles_test
+          cc -std=c11 -Wall -Wextra -Werror -fsanitize=undefined PICO/firmware/smf_player.c PICO/tests/drum_filter_test.c -o /tmp/drum_filter_test
+          /tmp/drum_filter_test
       - name: Build and test all six native Atari applications
         run: python3 PICO/tools/build_gaia.py --output build-gaia-xex
       - uses: actions/upload-artifact@v4
@@ -54,13 +59,13 @@ jobs:
       - name: Compile and package GAIA temporary-edit experimental updater
         run: |
           export PICO_SDK_PATH="$RUNNER_TEMP/pico-sdk"
-          cmake -S PICO/firmware -B build-gaia -G Ninja -DPICO_BOARD=pico2 -DPICO_FATFS_PATH="$RUNNER_TEMP/pico_fatfs" -DATARI_BUILD_UPDATER=ON -DATARI_UPDATE_FLASH=ON -DATARI_UPDATE_TBYB=ON -DATARI_DISK_WRITE=ON -DATARI_SD_PLAYER=ON -DATARI_TRACKER=ON -DATARI_FOUR_DRIVES=ON -DATARI_PICOHD=ON -DATARI_MIDIMON=ON -DATARI_GAIA_STUDIO=ON -DATARI_FILE_TRANSFER=ON -DATARI_PC_SERIAL=ON -DATARI_FW_MAJOR=0 -DATARI_FW_MINOR=6 -DATARI_FW_PATCH=6 -DATARI_HD_EXPERIMENTAL_WRITE=ON -DATARI_HD_ROLLBACK_TEST=OFF -DATARI_PC_TERMINAL=ON -DATARI_SMF_RAW_SYSEX=OFF
+          cmake -S PICO/firmware -B build-gaia -G Ninja -DPICO_BOARD=pico2 -DPICO_FATFS_PATH="$RUNNER_TEMP/pico_fatfs" -DATARI_BUILD_UPDATER=ON -DATARI_UPDATE_FLASH=ON -DATARI_UPDATE_TBYB=ON -DATARI_DISK_WRITE=ON -DATARI_SD_PLAYER=ON -DATARI_TRACKER=ON -DATARI_FOUR_DRIVES=ON -DATARI_PICOHD=ON -DATARI_MIDIMON=ON -DATARI_GAIA_STUDIO=ON -DATARI_FILE_TRANSFER=ON -DATARI_PC_SERIAL=ON -DATARI_FW_MAJOR=0 -DATARI_FW_MINOR=6 -DATARI_FW_PATCH=7 -DATARI_HD_EXPERIMENTAL_WRITE=ON -DATARI_HD_ROLLBACK_TEST=OFF -DATARI_PC_TERMINAL=ON -DATARI_SMF_RAW_SYSEX=OFF
           cmake --build build-gaia --target atari_sio_updater
           python3 PICO/tools/package_update.py build-gaia/atari_sio_updater.bin GAIA-UPDATE/ATARISIO.UPD
           sha256sum GAIA-UPDATE/ATARISIO.UPD
       - uses: actions/upload-artifact@v4
         with:
-          name: GAIA-PICO2-EXPERIMENTAL-066
+          name: GAIA-PICO2-EXPERIMENTAL-067
           path: |
             GAIA-UPDATE/ATARISIO.UPD
             build-gaia/atari_sio_updater.elf.map

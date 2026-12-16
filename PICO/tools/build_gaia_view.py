@@ -78,7 +78,7 @@ def build(edit=False, library=False, studio=False):
         I(0xa9,14);js('query');I(0xc9,1);far(0xd0,'fw_required')
         for addr,v in ((REPLY+5,3),(REPLY+7,14),(REPLY+8,4),(REPLY+10,0),(REPLY+11,6),(REPLY+13,1)):
             ld(addr);I(0xc9,v);far(0xd0,'fw_required')
-        ld(REPLY+12);I(0xc9,5);R(0xf0,'fw_ok');I(0xc9,6);far(0xd0,'fw_required');L('fw_ok')
+        ld(REPLY+12);I(0xc9,5);R(0xf0,'fw_ok');I(0xc9,6);R(0xf0,'fw_ok');I(0xc9,7);far(0xd0,'fw_required');L('fw_ok')
     text(8,0,'IDENTIFYING GAIA...                     ');request(1)
     text(8,0,'CAPTURING TEMPORARY PATCH...            ');request(6)
     ld('state');I(0xc9,3);far(0xf0,'capture_complete')
@@ -135,7 +135,7 @@ def build(edit=False, library=False, studio=False):
         L('clean');text(8,0,'RETURN READ / ESC EXIT / TEMP ONLY      ');jmp('key')
     else:text(8,0,'CACHED 25/25 BLOCKS / 1683 BYTES        ');jmp('key')
     if edit:
-        L('fw_required');text(8,0,'FW 0.6.5 OR 0.6.6 REQUIRED             ');jmp('key')
+        L('fw_required');text(8,0,'FW 0.6.5 TO 0.6.7 REQUIRED             ');jmp('key')
     L('partial');sb('cache',0);js('clear_values');text(8,0,'INCOMPLETE PATCH - RETURN TO RETRY      ');jmp('key')
     L('fatal');sb('cache',0);
     if edit:sb('dirty',0)

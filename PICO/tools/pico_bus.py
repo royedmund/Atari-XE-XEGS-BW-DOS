@@ -35,7 +35,7 @@ CALLS = {
     'identify':('id',0,0), 'usb_status':('usb',0,0), 'usb_scale':('scale',0,0),
     'pc_status':('pc',0,0), 'rs232_tx':('tx',None,0x54), 'rs232_rx':('rx',0,0x54),
     'midi_directory':('directory',None,0), 'midi_select':('select',None,0),
-    'midi_play':('play',0,0), 'midi_stop':('stop',0,0),
+    'midi_play':('play',0,0), 'midi_play_no_drums':('play',10,0), 'midi_stop':('stop',0,0),
     'midi_status':('status',0,0), 'midi_peaks':('peaks',0,0),
 }
 for prefix,service,high,names in (

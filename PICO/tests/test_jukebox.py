@@ -36,6 +36,7 @@ class Machine:
         self.usb=1
         self.slot=0
         self.ops=[]
+        self.legacy=False
         self.profile=0
         self.unit=255
         self.profile_fault=None
@@ -110,6 +111,10 @@ class Machine:
                 assert 1<=aux<=len(self.files) and self.usb!=2
                 self.slot=aux;self.state=1;self.err=0
             elif c=='P':
+                assert aux in (0,10)
+                if aux and self.legacy:
+                    m[0x303]=139
+                    return
                 assert self.state==2 and self.usb in (1,3)
                 self.state=3;self.usb=2
             elif c=='X':
@@ -155,7 +160,31 @@ def test_profiles():
     assert j.profile==7 and 'OTHER DEVICE' in banner()
     print('PASS JUKEBOX profile read, four selections, mismatch, legacy playback, busy, RD-6 preserved')
 
+def test_drums():
+    j=Machine(3)
+    def line(row):return ''.join(chr((v&127)+32) for v in j.m[SCREEN+40*row:SCREEN+40*(row+1)])
+    def plays():return [aux for c,aux in j.ops if c=='P']
+    j.run('main')
+    assert 'D RD-6 CH10 ON ' in line(23)
+    j.key(58)
+    assert 'CH10 OFF' in line(23)
+    j.key(10);j.tick()
+    assert plays()==[10] and j.state==3
+    j.key(58)
+    assert 'CH10 OFF' in line(23)
+    j.complete();j.tick();j.tick();j.tick()
+    assert plays()==[10,10] and j.slot==2
+    j.key(33);j.key(58);j.key(10);j.tick()
+    assert plays()==[10,10,0] and j.state==3
+    j.key(33);j.legacy=True;j.key(58);j.key(10);j.tick();j.tick()
+    assert plays()[-1]==10 and j.state!=3 and j.get('intent')==0
+    assert 'MUTE FAILED' in line(2)
+    j.key(58);j.key(10);j.tick()
+    assert plays()[-1]==0 and j.state==3
+    print('PASS RD-6 toggle, playing lockout, automatic advance, legacy mute rejection and recovery')
+
 def test():
+    test_drums()
     test_profiles()
     c=Machine()
     c.run('main')
@@ -171,7 +200,7 @@ def test():
         start=PM_PLAYERS+player*256
         assert c.m[start+PM_SWATCH:start+PM_SWATCH+4]==[255]*4
     assert c.m[0xd000:0xd004]==[52,68,84,100] and c.m[0xd008:0xd00c]==[1]*4
-    assert ''.join(chr((v&127)+32) for v in c.m[SCREEN:SCREEN+40]).strip()=='PICO  /  MIDI JUKEBOX'.ljust(35)+'0.7'
+    assert ''.join(chr((v&127)+32) for v in c.m[SCREEN:SCREEN+40]).strip()=='PICO  /  MIDI JUKEBOX'.ljust(35)+'0.8'
     assert c.m[SCREEN]&128 and c.m[SCREEN+21*40+1]&128
     assert c.m[SCREEN+4*40+19]&128
     c.key(10);c.tick()
