@@ -27,3 +27,30 @@ jobs:
           path: |
             GAIADIAG.XEX
             GAIAVIEW.XEX
+  pico2-firmware:
+    runs-on: ubuntu-latest
+    needs: host-and-atari
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install established Pico 2 toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib ninja-build
+          git clone --depth 1 --branch 2.3.0 --recurse-submodules --shallow-submodules https://github.com/raspberrypi/pico-sdk.git "$RUNNER_TEMP/pico-sdk"
+          git clone https://github.com/elehobica/pico_fatfs.git "$RUNNER_TEMP/pico_fatfs"
+          git -C "$RUNNER_TEMP/pico_fatfs" checkout 417fca7fa519a915a7a697e3edf7b9a183243eaa
+          git -C "$RUNNER_TEMP/pico_fatfs" submodule update --init --recursive
+      - name: Compile and package GAIA read-only experimental updater
+        run: |
+          export PICO_SDK_PATH="$RUNNER_TEMP/pico-sdk"
+          cmake -S PICO/firmware -B build-gaia -G Ninja -DPICO_BOARD=pico2 -DPICO_FATFS_PATH="$RUNNER_TEMP/pico_fatfs" -DATARI_BUILD_UPDATER=ON -DATARI_UPDATE_FLASH=ON -DATARI_UPDATE_TBYB=ON -DATARI_DISK_WRITE=ON -DATARI_SD_PLAYER=ON -DATARI_TRACKER=ON -DATARI_FOUR_DRIVES=ON -DATARI_PICOHD=ON -DATARI_MIDIMON=ON -DATARI_GAIA_STUDIO=ON -DATARI_FILE_TRANSFER=ON -DATARI_PC_SERIAL=ON -DATARI_FW_MAJOR=0 -DATARI_FW_MINOR=6 -DATARI_FW_PATCH=0 -DATARI_HD_EXPERIMENTAL_WRITE=ON -DATARI_HD_ROLLBACK_TEST=OFF -DATARI_PC_TERMINAL=ON -DATARI_SMF_RAW_SYSEX=OFF
+          cmake --build build-gaia --target atari_sio_updater
+          python3 PICO/tools/package_update.py build-gaia/atari_sio_updater.bin GAIA-UPDATE/ATARISIO.UPD
+          sha256sum GAIA-UPDATE/ATARISIO.UPD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GAIA-PICO2-EXPERIMENTAL-060
+          path: |
+            GAIA-UPDATE/ATARISIO.UPD
+            build-gaia/atari_sio_updater.elf.map
+          if-no-files-found: error
