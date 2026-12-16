@@ -36,6 +36,7 @@ class Machine:
         self.usb=1
         self.slot=0
         self.ops=[]
+        self.timing=b"00:0003:42"+bytes([0])
         self.legacy=False
         self.profile=0
         self.unit=255
@@ -96,6 +97,12 @@ class Machine:
             if aux:
                 s=self.files[aux-1].encode()
                 r[8:8+len(s)]=s
+        elif c=='M':
+            assert n==40 and aux==1
+            if self.timing is None:
+                m[0x303]=139
+                return
+            r[:16]=b'META'+self.timing+bytes([1])
         elif c=='V':
             assert n==56
             r[:4]=b'TRK!'
@@ -132,6 +139,36 @@ class Machine:
         self.tick()
     def complete(self):
         self.state=4;self.usb=3
+
+def test_time():
+    for pal in [True,False]:
+        j=Machine(1,pal)
+        def row(n):
+            return ''.join(chr((v&127)+32) for v in j.m[SCREEN+40*n:SCREEN+40*(n+1)])
+        j.run('main')
+        assert '--:-- / --:--' in row(20)
+        j.key(10);j.tick()
+        assert '00:00 / 03:42' in row(20) and j.ops.count(('M',1))==1
+        j.tick();assert j.ops.count(('M',1))==1
+        j.advance(200)
+        for i in range(21):
+            j.timing=b'01:5103:42'+bytes([i])
+            j.advance(25);j.tick()
+            assert '01:51 / 03:42' in row(20)
+            assert '['+'#'*i+'.'*(20-i)+']' in row(20)
+        j.timing=b'03:4203:42'+bytes([20]);j.complete();j.tick()
+        assert '03:42 / 03:42' in row(20) and j.get('intent')==0
+        j.key(62);assert 'S SKIP OFF' in row(23)
+        j.key(62);assert 'S SKIP ON' in row(23)
+    for invalid in [None,b'00:6003:42'+bytes([0]),b'00:0003:42'+bytes([21])]:
+        j=Machine(2);j.timing=invalid;j.run('main');j.key(10);j.tick()
+        j.advance(50);j.tick()
+        assert j.state==3 and j.ops.count(('M',1))==1 and '--:-- / --:--' in row(20)
+        j.timing=b'00:0004:12'+bytes([0]);j.key(35);j.tick()
+        assert '00:00 / 04:12' in row(20)
+        j.key(33);assert '00:00 / 04:12' in row(20)
+        j.key(21);assert '--:-- / --:--' in row(20)
+    print('PASS timing, all 21 bar levels, PAL/NTSC, end, skip, stop, change, malformed data and NAK')
 
 def test_profiles():
     j=Machine()
@@ -200,7 +237,7 @@ def test():
         start=PM_PLAYERS+player*256
         assert c.m[start+PM_SWATCH:start+PM_SWATCH+4]==[255]*4
     assert c.m[0xd000:0xd004]==[52,68,84,100] and c.m[0xd008:0xd00c]==[1]*4
-    assert ''.join(chr((v&127)+32) for v in c.m[SCREEN:SCREEN+40]).strip()=='PICO  /  MIDI JUKEBOX'.ljust(35)+'0.8'
+    assert ''.join(chr((v&127)+32) for v in c.m[SCREEN:SCREEN+40]).strip()=='PICO  /  MIDI JUKEBOX'.ljust(35)+'0.9'
     assert c.m[SCREEN]&128 and c.m[SCREEN+21*40+1]&128
     assert c.m[SCREEN+4*40+19]&128
     c.key(10);c.tick()
@@ -296,4 +333,4 @@ def test():
     print('PASS: PAL/NTSC five-second delayed skip, RTC wrap, cancel, bounded pass, error descriptions, USB errors stop')
     print('PASS: native text display, blue palette, four PMG colors, meter masks and decay, browser, playback, auto advance, next/previous, stop, shuffle, page highlight, loop, empty, exit')
 
-if __name__=='__main__':test()
+if __name__=='__main__':test_time();test()

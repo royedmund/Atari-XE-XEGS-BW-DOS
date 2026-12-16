@@ -1,4 +1,12 @@
-# PICO MIDI Jukebox V0.8
+# PICO MIDI Jukebox V0.9
+
+## Elapsed time and track length
+
+The row above the keys shows elapsed / total time in minutes and seconds and a 20-step PICO UI bar. Press P to load and play. Browsing alone leaves the times blank (shown as dashes) because the Pico calculates the duration when it parses the MIDI file, including tempo changes. Stop holds the last reading. Changing tracks or replaying clears the previous reading. S toggles automatic error skipping and its status now sits beside the key legend.
+
+The Atari reads the existing 40-byte META response (command $4D, AUX1=1, AUX2=0) at start, roughly twice per second during playback and on completion. Bytes 4–13 contain two ASCII times, byte 14 is the completed fraction scaled to 20 and byte 15 echoes the requested channel. The separate reply buffer preserves the current meter snapshot. A failed or invalid timing response disables timing for that track and leaves playback available.
+
+Install JUKEBOX.COM in D2:>MUSIC on v003. The existing tracker-enabled Pico 2 firmware 0.6.7 and 0.6.8 support this display. No firmware update is needed.
 
 ## Optional RD-6 channel 10 playback
 
@@ -14,7 +22,7 @@ Copy RD6TEST.MID to /MIDI on SD. Select it with N or B. Listen for 32 melody not
 
 Use the matching experimental Pico 2 firmware 0.6.7 and Atari suite. The [JSON files](../devices) are compiled into the build. JUKEBOX compares all 58 bytes of the shared profile record with the Pico reply at launch, after choosing a profile and on manual Play. No extra traffic occurs in the playback meter loop.
 
-1. Start JUKEBOX.XEX. Even an empty /MIDI directory allows selection.
+1. Start JUKEBOX.COM. Even an empty /MIDI directory allows selection.
 2. While stopped press 1 for Roland GAIA SH-01, 2 for Roland Sound Canvas SC-55, 3 for Yamaha FB-01 or 4 for Yamaha EMT-10. The second line shows the choices and the third shows the model, SysEx family and result.
 3. MANUAL OK confirms the selected configuration matches the Pico. It cannot prove which instrument is connected. Press P to play a suitable MIDI file. Space stops playback before changing profiles. Exit with ESC and reopen to check the Pico session retained the selection.
 4. For a physical GAIA identity test, save any GAIA work first. In MIDIDEV.XEX press RETURN with one target connected. Discovery replaces the GAIA cache and undo history. Exit with ESC and open JUKEBOX without pressing a number. ID MATCH followed by a hexadecimal address indicates a previously detected GAIA. The other three models currently use manual selection.
@@ -92,7 +100,7 @@ unlimited library, MIDI file editing or filesystem writes.
 
 From repository root:
 
-    python PICO/tools/build_jukebox.py build/ATARI/JUKEBOX.XEX
+    python PICO/tools/build_jukebox.py build/ATARI/JUKEBOX.COM
 
 Optional instruction-level tests (mocked SIO, no physical USB):
 
@@ -100,8 +108,7 @@ Optional instruction-level tests (mocked SIO, no physical USB):
     python PICO/tests/test_jukebox.py
 
 The branch CI workflow builds the XEX and publishes JUKEBOX-XEX
-on a successful run. Use the established PC transfer/IMPORT2
-workflow to install JUKEBOX.XEX in a writable Atari tools directory.
+on a successful run. Rename JUKEBOX.XEX to JUKEBOX.COM for BW-DOS, or enable XEX to COM in the offline image manager.
 No new ATARISIO.UPD or firmware installation is required.
 
 ## Protocol and safety

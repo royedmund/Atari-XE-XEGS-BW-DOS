@@ -28,6 +28,7 @@ WIRES = {
     'play': Wire(0x50,8,b'PLAY',4),
     'stop': Wire(0x58,8,b'PLAY',4),
     'status': Wire(0x51,8,b'PLAY',4),
+    'metadata': Wire(0x4d,40,b'META'),
     'peaks': Wire(0x56,56,b'TRK!',4),
 }
 

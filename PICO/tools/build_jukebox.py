@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""JUKEBOX V0.8: ANTIC 2 text and GTIA player/missile MIDI meters for the Pico SD MIDI player."""
+"""JUKEBOX V0.9: ANTIC 2 text and GTIA player/missile MIDI meters for the Pico SD MIDI player."""
 import argparse
 from pathlib import Path
 import pico_ui as ui
@@ -22,6 +22,7 @@ PM_BOTTOM=32+13*8
 PM_SWATCH=32+14*8 # four persistent 4-column colour samples, below labels
 CACHE=0x9000
 BUF=0x7000
+META=BUF+80  # keep the current TRK! state intact during a time query
 CH=0x02fc
 RTC=0x14 # low byte of OS RTCLOK (vertical blank counter)
 PALNTS=0x62 # 0 NTSC, 1 PAL
@@ -48,7 +49,7 @@ def build():
     def check():
         I(0xc9,1); R(0xd0,'fatal')
     def request():
-        jsr('clear_wait');setb('intent',1);setb('pending',1);jsr('pico_midi_stop');check()
+        jsr('reset_time');jsr('clear_wait');setb('intent',1);setb('pending',1);jsr('pico_midi_stop');check()
     regs=[0x22f,0x230,0x231,0x2f3,0x2f4,0x2c4,0x2c5,0x2c6,0x2c7,0x2c8,0x26f,0x2c0,0x2c1,0x2c2,0x2c3]
     L('start');E(0xd8)
     for i,p in enumerate(regs):load(p);store('saved',i)
@@ -76,13 +77,14 @@ def build():
     I(0xa2,0);I(0xa9,0);L('clear')
     for p in range(0,1024,256):A(0x9d,SCREEN+p)
     E(0xe8);R(0xd0,'clear')
-    for row,col,s in [(0,0,ui.title('MIDI JUKEBOX','0.8')),
+    for row,col,s in [(0,0,ui.title('MIDI JUKEBOX','0.9')),
         (3,1,'MIDI ACTIVITY'),(3,19,'TRACK LIST'),(13,1,'123456789ABCDEFG'),
         (15,1,'TRACK:'),(16,1,'STATE:'),(17,1,'RANDOM: OFF'),(18,1,'LOOP:   OFF'),
-        (19,1,'LIBRARY:'),(20,1,'SKIP:   ON '),(21,1,'P PLAY   SPACE STOP   N NEXT'),
-        (22,1,'B PREV   R RANDOM     L LOOP'),(23,1,'ESC EXIT  D RD-6 CH10 ON '),(23,32,'S SKIP')]:txt(row,col,ui.options(s) if row>=21 else s)
+        (19,1,'LIBRARY:'),(21,1,'P PLAY   SPACE STOP   N NEXT'),
+        (22,1,'B PREV   R RANDOM     L LOOP'),(23,1,'ESC EXIT  D RD-6 CH10 ON '),(23,29,'S SKIP ON ')]:txt(row,col,ui.options(s) if row>=21 else s)
     for index,(col,d) in enumerate(zip((1,10,20,30),targets),1):
         txt(1,col,bytes([144+index])+ui.codes(' '+d['label'].split()[0]))
+    jsr('reset_time')
     setb('mute10',0);setb(CH,255);setb('intent',0);setb('pending',0);setb('random',0);setb('loopflag',0)
     setb('selected',0);setb('pos',0);setb('skipflag',1);setb('bad_run',0)
     jsr('pico_midi_peaks');check()
@@ -136,8 +138,8 @@ def build():
     txt(23,23,'OFF');jmp('idle')
     L('drums_on');txt(23,23,'ON ');jmp('idle')
     L('skipkey');load('skipflag');I(0x49,1);store('skipflag');R(0xf0,'skipoff')
-    txt(20,9,'ON ');jmp('poll')
-    L('skipoff');txt(20,9,'OFF');jmp('poll')
+    txt(23,36,'ON ');jmp('poll')
+    L('skipoff');txt(23,36,'OFF');jmp('poll')
     # No profile traffic in the meter loop or during auto-advance.
     for i,d in enumerate(targets):
         L('device'+str(i));load('intent');R(0xd0,'poll')
@@ -179,7 +181,7 @@ def build():
         L(tag+'data');E(*record(d))
     L('poll');load('count');R(0xf0,'idle');jsr('pico_midi_peaks');check()
     load(BUF+4);I(0xc9,7);R(0xb0,'fatal')
-    jsr('palette');jsr('visual');jsr('status')
+    jsr('palette');jsr('visual');jsr('status');jsr('time_poll')
     load('intent');R(0xf0,'idle')
     load('pending');I(0xc9,1);R(0xf0,'need_select')
     I(0xc9,2);R(0xf0,'need_start')
@@ -206,7 +208,7 @@ def build():
     L('with_drums');jsr('pico_midi_play');check()
     L('play_status');load(BUF+4);I(0xc9,3);R(0xf0,'started')
     I(0xc9,4);R(0xf0,'started');jmp('songerr')
-    L('started');setb('pending',0);setb('bad_run',0);jmp('idle')
+    L('started');jsr('read_time');setb('pending',0);setb('bad_run',0);jmp('idle')
     L('songerr');jsr('status');load('skipflag');R(0xf0,'stop_error')
     load(BUF+5);I(0xc9,1);R(0x90,'stop_error');I(0xc9,4);R(0xb0,'stop_error')
     A(0xee,'bad_run')
@@ -242,7 +244,7 @@ def build():
     L('reduced');E(0xaa,0xe8);A(0xbd,'order');E(0x48);A(0xac,'i');A(0xb9,'order');A(0x9d,'order');E(0x68);A(0x99,'order')
     A(0xce,'i');jmp('shuffle_loop');L('shuffle_end');E(0x60)
     # Fixed 16-row page, selected filename highlighted via ANTIC 2 inverse video.
-    L('list');load('selected');I(0x29,0xf0);store('page')
+    L('list');jsr('reset_time');load('selected');I(0x29,0xf0);store('page')
     setb('row',0)
     L('list_row');load('row');E(0xaa);A(0xbd,'rowlo');store('marker_write',1);store('list_write',1)
     A(0xbd,'rowhi');store('marker_write',2);store('list_write',2)
@@ -306,6 +308,41 @@ def build():
     L('fatal');txt(16,7,'SIO ERR ');jsr('pico_midi_stop');jmp('wait_exit')
     L('exit');jsr('pico_midi_stop');I(0xc9,1);R(0xf0,'restore');txt(16,7,'STOP ERR');jmp('wait_exit')
     L('wait_exit');setb(CH,255);L('wait_key');jsr('frame');load(CH);I(0xc9,28);R(0xd0,'wait_key')
+    # META provides ASCII MM:SS fields and a pre-scaled 0..20 fraction.
+    # Track requests clear the row before the old player has stopped.
+    L('reset_time')
+    txt(20,1,'--:-- / --:--')
+    setb('clock_failed',0);setb('filled',0);jsr('draw_bar');E(0x60)
+    L('time_poll')
+    load('intent');R(0xf0,'time_return')
+    load('pending');R(0xd0,'time_return')
+    load('selected');E(0x18);I(0x69,1);A(0xcd,BUF+6);R(0xd0,'time_return')
+    load(BUF+4);I(0xc9,4);R(0xf0,'read_time')
+    I(0xc9,3);R(0xd0,'time_return')
+    # Sample about twice per second. Unsigned subtraction handles VBI wrap.
+    load(RTC);E(0x38);A(0xed,'time_tick');I(0xc9,25);R(0x90,'time_return')
+    L('read_time');load('clock_failed');R(0xd0,'time_return')
+    load(RTC);store('time_tick')
+    jsr('read_metadata');I(0xc9,1);R(0xd0,'time_fault')
+    load(META+15);I(0xc9,1);R(0xd0,'time_fault')
+    load(META+14);I(0xc9,21);R(0xb0,'time_fault')
+    I(0xa2,9);L('validate_time');A(0xbd,META+4)
+    A(0xdd,'time_min');R(0x90,'time_fault')
+    A(0xdd,'time_limit');R(0xb0,'time_fault')
+    E(0xca);a.r(0x10,'validate_time')
+    I(0xa2,9);L('write_time');A(0xbd,META+4)
+    E(0x38);I(0xe9,32);A(0xbc,'time_col')
+    A(0xd9,SCREEN+800);a.r(0xf0,'same_char');A(0x99,SCREEN+800)
+    L('same_char');E(0xca);a.r(0x10,'write_time')
+    load(META+14);A(0xcd,'filled');R(0xf0,'time_return');store('filled')
+    L('draw_bar');panel_ui.progress(20,17,'filled',20,width=20)
+    L('time_return');E(0x60)
+    L('time_fault');jsr('reset_time');setb('clock_failed',1);E(0x60)
+    L('time_min');E(*b'00:0000:00')
+    L('time_limit');E(*b'::;6:::;6:')
+    L('time_col');E(1,2,3,4,5,9,10,11,12,13)
+    L('filled');E(0);L('time_tick');E(0);L('clock_failed');E(0)
+    pico_bus.emit(a,'read_metadata','metadata',META,low=1)
     L('restore');setb(0x22f,0);jsr('frame')
     setb(0xd01d,0) # stop player latches before DOS display returns
     for player in range(4):
@@ -339,7 +376,7 @@ def build():
         L(name);E(*values)
     code=panel_ui.finish();assert BASE+len(code)<=BUF,hex(BASE+len(code))
     dl=ui.display(SCREEN, DL)
-    return b'\xff\xff'+seg(BASE,code) +seg(BUF,bytes(76))+seg(PMBASE,bytes(2048))+seg(SCREEN,bytes(1024))+seg(DL,dl)+seg(CACHE,bytes(2048))+seg(0x2e0,bytes([BASE&255,BASE>>8])),a.labels
+    return b'\xff\xff'+seg(BASE,code) +seg(BUF,bytes(120))+seg(PMBASE,bytes(2048))+seg(SCREEN,bytes(1024))+seg(DL,dl)+seg(CACHE,bytes(2048))+seg(0x2e0,bytes([BASE&255,BASE>>8])),a.labels
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('output',type=Path,nargs='?',default=Path('JUKEBOX.XEX'));args=p.parse_args()

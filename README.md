@@ -32,13 +32,13 @@ D1 stays read-only. Edits to D2–D4 stay in memory until saved. **Save As** cre
 
 ![Proposed blue PICO UI screen with 16 MIDI meters, track selection, playback progress and keyboard shortcuts](PICO/docs/images/jukebox-v09-concept.png)
 
-*JUKEBOX V0.9 design concept.* [V0.8](PICO/docs/midi-jukebox.md) includes device profiles and the channel 10 toggle. The elapsed-time display and playback progress bar shown here are proposed additions.
+*JUKEBOX design concept.* [V0.9](PICO/docs/midi-jukebox.md) shows elapsed and total track time with a 20-step progress bar above the controls. The live layout differs from this illustration.
 
 ### Connecting the XEGS, RD-6 and GAIA SH-01
 
 ![XEGS over SIO to Pico 2, USB-MIDI adapter to RD-6 MIDI IN, THRU to GAIA, and separate audio outputs to a mixer](PICO/docs/images/xegs-rd6-gaia-midi-audio.png)
 
-Blue lines show data and MIDI. Orange lines show audio. Set the RD-6 to receive channel 10 and pass MIDI through to the GAIA. In JUKEBOX V0.8, **Space** stops playback, **D** toggles channel 10 for the entire chain and **P** plays the track.
+Blue lines show data and MIDI. Orange lines show audio. Set the RD-6 to receive channel 10 and pass MIDI through to the GAIA. In JUKEBOX V0.9, **Space** stops playback, **D** toggles channel 10 for the entire chain and **P** plays the track.
 
 The diagram’s “MUTE CH 10” label describes the intended result. The [GAIA GM Parts switch](https://support.roland.com/hc/en-us/articles/201973589-GAIA-SH-01-How-to-Turn-Off-the-GM-Parts) on system version 1.04 or later disables all GM parts together. Use it when you only want the GAIA synth engine alongside the RD-6.
 
@@ -101,7 +101,7 @@ GAIAEDIT V0.4 adds active control highlighting and selective ADSR redraw; GAIALI
 
 [MIDIMON](PICO/docs/midimon-bw.md) · [PIANO](PICO/docs/piano-bw.md) · [AXIOM](PICO/docs/axiom-bw.md) · [AXREC](PICO/docs/axiom-record.md) · [AXIOM Studio](PICO/docs/axiom-studio.md)
 
-- **[JUKEBOX.XEX V0.8](PICO/docs/midi-jukebox.md)** adds optional RD-6 channel 10 playback on experimental Pico 2 firmware 0.6.7. Stop with Space, toggle D and press P. OFF mutes channel 10 for the whole THRU chain. The JUKEBOX download includes RD6TEST.MID.
+- **[JUKEBOX.COM V0.9](PICO/docs/midi-jukebox.md)** shows track timing and supports optional RD-6 channel 10 playback on experimental Pico 2 firmware 0.6.7. Stop with Space, toggle D and press P. OFF mutes channel 10 for the whole THRU chain. The JUKEBOX download includes RD6TEST.MID.
 - **[JUKEBOX.XEX V0.7 profile test](PICO/docs/midi-jukebox.md)** on experimental 0.6.6 checks the shared configuration for GAIA SH-01, SC-55, FB-01 or EMT-10. Press 1–4 while stopped. Playback routing stays unchanged.
 - **JUKEBOX.XEX V0.6 candidate:** ANTIC 2 native 40-column ROM font, blue background and border, GTIA player/missile four-colour 16-channel MIDI velocity visualiser, scrolling highlighted file list, Play/Stop/Next/Previous, shuffled playback and playlist repeat. Uses the existing FAT `/MIDI` library (up to 64 entries, 64 KiB per file); no firmware update required. V0.1/V0.2 confirmed on physical Atari; V0.4 playback reported excellent but meters white; V0.5 GTIA colour correction confirmed on the physical Atari XEGS on 15 December 2026; V0.6 retains it and defaults to five-second delayed skipping of incompatible files (hardware timing test pending). [V0.5.9 shared SysEx compatibility](PICO/docs/smf-059.md) extends V0.5.8 to AXIOM Studio; retains the 64 KiB limit; see the read-only MIDI checker. [Controls, build and commissioning](PICO/docs/midi-jukebox.md) · [Latest build workflow](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/midi-jukebox.yml).
 
