@@ -8,6 +8,10 @@
 
 > Main now contains the experimental integration. Hardware-tested features and source-only candidates are distinguished below. Experimental write and terminal capabilities remain opt-in build options; this is not a production-certified release.
 
+## Windows PICOHD File Manager
+
+[Download the portable Windows x64 build](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/picohd-manager.yml) from the latest successful run under **Artifacts**. [Setup and shortcuts](PICO/docs/picohd-manager.md). Browse offline images, exchange files with a PC, copy between drives, rename and delete. D1 stays read-only. Save As creates a new image and Save backs up the current image before replacement.
+
 ## PICOHD v003
 
 [Build a new image from your offline backup](DISKS/README.md#v003--organised-bw-dos-commands). BW-DOS starts without switching to D2:>TOOLS. Install music software in D2:>MUSIC, serial and terminal commands in D2:>COMMS, and utilities in D2:>TOOLS. Commands use .COM so you can type `D2:>MUSIC>JUKEBOX` or simply `JUKEBOX` from MUSIC. The original BW-DOS system remains on D1.

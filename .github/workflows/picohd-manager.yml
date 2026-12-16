@@ -1,0 +1,42 @@
+name: Windows PICOHD File Manager
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'PICO/tools/picohd*.py'
+      - 'PICO/tools/bwdos*.py'
+      - 'PICO/tools/rebuild_picohd.py'
+      - 'PICO/tools/pc_download.py'
+      - 'PICO/tools/build_atari_suite.py'
+      - 'PICO/tests/test_picohd*.py'
+      - 'PICO/docs/picohd-manager.md'
+      - '.github/workflows/picohd-manager.yml'
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - run: python PICO/tests/test_picohd_manager.py
+      - run: python PICO/tests/test_picohd_windows.py sample.img
+      - run: python -m pip install pyinstaller
+      - run: python -m PyInstaller --clean --noconfirm --onefile --windowed --name PICOHD-File-Manager PICO/tools/picohd_windows.py
+      - name: Open test image with the packaged executable
+        run: |
+          $app = Start-Process -FilePath .\dist\PICOHD-File-Manager.exe -ArgumentList '--smoke-test sample.img' -Wait -PassThru
+          if ($app.ExitCode -ne 0) { throw "Packaged app failed" }
+          Copy-Item PICO/docs/picohd-manager.md dist/README.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PICOHD-File-Manager-v1.0
+          path: |
+            dist/PICOHD-File-Manager.exe
+            dist/README.txt
+          if-no-files-found: error

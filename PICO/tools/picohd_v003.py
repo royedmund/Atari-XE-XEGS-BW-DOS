@@ -41,17 +41,18 @@ def startup_v3(data):
 
 class ImageWriter(Writer):
     """Directory operations restricted to the offline image overlay."""
-    def mkdir(self, name):
-        maps, ds, buf = self.directory(self.root)
+    def mkdir(self, name, folder=()):
+        parent = self.path(folder)
+        maps, ds, buf = self.directory(parent)
         pos = self.find(buf, name)
         if pos is not None:
-            self.path([name])
+            self.path((*folder, name))
             return
         m, d = self.alloc(), self.alloc()
         header = bytearray(23)
         header[0] = 40
         header[6:17] = self.pack(name)
-        putle(header, 1, self.root)
+        putle(header, 1, parent)
         self.directory_save([m], [d], header)
         entry = bytearray(header)
         putle(entry, 1, m)
