@@ -24,6 +24,10 @@
 #include "pico/multicore.h"
 #include "usb_hcd.h"
 #include "otg_midi.h"
+#ifdef ATARI_GAIA_STUDIO
+#include "gaia_session.h"
+static gaia_session gs;
+#endif
 #ifdef ATARI_MIDIMON
 #include "midi_rx.h"
 #include "piano_thru.h"
@@ -97,6 +101,9 @@ static void seq_reset(void){
 /* Core 1 owns live output and touched-channel state. The SIO core
  * requests a mode; STARTING also blocks playback/flash until init completes. */
 static bool piano_busy(void){
+#ifdef ATARI_GAIA_STUDIO
+    if(gaia_busy(&gs))return true;
+#endif
     return atomic_load(&live_requested)||atomic_load(&live_active);
 }
 static void live_cleanup(void){
@@ -275,13 +282,29 @@ static void usb_worker(void) {
                     usb_set(USB_DONE);
                 }
 #ifdef ATARI_MIDIMON
-                else rx_service();
+                else {
+#ifdef ATARI_GAIA_STUDIO
+                    if(gaia_busy(&gs)){
+                        gaia_session_tick(&gs,rx_ms(),otg_send);
+                        if(gaia_busy(&gs)){
+                            uint8_t buf[64];uint16_t n=0;
+                            int rc=otg_receive(buf,&n);
+                            if(rc<0)gaia_session_disconnect(&gs);
+                            else if(rc>0&&n<=sizeof buf)gaia_session_receive(&gs,buf,n);
+                        }
+                    }else
+#endif
+                    rx_service();
+                }
 #endif
                 sleep_ms(2);
             }
         }
  #ifdef ATARI_MIDIMON
         atomic_store(&rx_available,false);
+#ifdef ATARI_GAIA_STUDIO
+        gaia_session_disconnect(&gs);
+#endif
         atomic_store(&live_requested,LIVE_NONE);atomic_store(&live_active,LIVE_NONE);
         atomic_store(&rx_requested,false);seq_reset();
 #endif
@@ -438,6 +461,23 @@ int main(void)
         if (frame[0] != MIDI_DEVICE) continue;
         sleep_us(1000);
         if (!gpio_get(CMD_PIN)) continue;
+#ifdef ATARI_GAIA_STUDIO
+        /* GSH protocol uses previously unused 0x6c, not legacy G (updater). */
+        if(frame[1]==0x6c&&frame[3]==0){
+            unsigned op=frame[2];uint8_t reply[GAIA_REPLY];
+            if(op>5||fw_busy()||(op&&(!atomic_load(&rx_available)||
+                atomic_load(&rx_fault)||usb_status()==USB_PLAYING||rx_lease()||piano_busy()
+#ifdef ATARI_FILE_TRANSFER
+                ||sio_xfer_active()
+#endif
+                ||!gaia_submit(&gs,op)))){send_byte(0x4e);continue;}
+            gaia_session_reply(&gs,reply);
+            send_byte(0x41);sleep_us(1000);send_byte(0x43);sleep_us(1000);
+            send_bytes(reply,sizeof reply);send_byte(checksum(reply,sizeof reply));continue;
+        }
+        /* No competing MIDI, updater or FAT transfer commands during a request. */
+        if(gaia_busy(&gs)){send_byte(0x4e);continue;}
+#endif
 #ifdef ATARI_PC_SERIAL
         if(frame[1]==0x66 && !frame[2] && !frame[3]){
             uint8_t reply[8]={'P','C','S','!',2,ATARI_FW_MAJOR,ATARI_FW_MINOR,ATARI_FW_PATCH};
