@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [gaia-studio-v01]
-    paths: ['PICO/firmware/gaia_*','PICO/tests/gaia_*','PICO/tests/test_gaia_diag.py','PICO/tools/build_gaia_diag.py','.github/workflows/gaia-studio.yml']
+    paths: ['PICO/firmware/gaia_*','PICO/tests/gaia_*','PICO/tests/test_gaia_diag.py','PICO/tools/build_gaia_diag.py','PICO/tools/build_gaia_view.py','PICO/tests/test_gaia_view.py','.github/workflows/gaia-studio.yml']
 jobs:
   host-and-atari:
     runs-on: ubuntu-latest
@@ -19,7 +19,11 @@ jobs:
         run: |
           python3 PICO/tests/test_gaia_diag.py
           python3 PICO/tools/build_gaia_diag.py GAIADIAG.XEX
+          python3 PICO/tests/test_gaia_view.py
+          python3 PICO/tools/build_gaia_view.py GAIAVIEW.XEX
       - uses: actions/upload-artifact@v4
         with:
-          name: GAIADIAG-XEX
-          path: GAIADIAG.XEX
+          name: GAIA-STUDIO-XEX
+          path: |
+            GAIADIAG.XEX
+            GAIAVIEW.XEX
