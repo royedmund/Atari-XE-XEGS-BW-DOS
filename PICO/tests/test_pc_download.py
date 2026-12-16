@@ -1,6 +1,6 @@
-import pathlib,sys,tempfile,unittest,zlib
+import pathlib,sys,tempfile,unittest,zlib,struct,hashlib
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/"tools"))
-from pc_download import listing,download,sd_area,require_sd_area
+from pc_download import listing,download,sd_area,require_sd_area,transfer_sd
 class Port:
     def __init__(self,data=b"",bad=False):self.data=data;self.bad=bad;self.cmd="";self.commands=[]
     def write(self,d):self.cmd=d.decode().strip();self.commands.append(self.cmd)
@@ -37,6 +37,41 @@ class Tests(unittest.TestCase):
         self.assertEqual(q.commands,["SDCAPS"])
         require_sd_area(q,"TRANSFER")
         self.assertEqual(listing(q),[("TEST.XEX",129)])
+    def test_update_gui_route(self):
+        self.assertEqual(sd_area("SD UPDATE"),"UPDATE")
+        self.assertIsNone(sd_area("D4"))
+        class UpdatePort(Port):
+            def readline(self):
+                if self.cmd=="PING":return b"PICO-PC 2"
+                if self.cmd=="INFO":return b"FW 0.6.0"
+                return b"OK"
+        def pkg(v):
+            body=(b"ATARISIO-RP23"+bytes(v)).ljust(4096,b"\xff")
+            return b"ATUP2350"+bytes(v)+b"\x01"+struct.pack("<I",len(body))+hashlib.sha256(body).digest()+body
+        with tempfile.TemporaryDirectory() as d:
+            path=pathlib.Path(d)/"ATARISIO.UPD";path.write_bytes(pkg((0,6,1)))
+            p=UpdatePort()
+            self.assertEqual(transfer_sd(p,[],None,d,False,"UPDATE"),[])
+            self.assertEqual(p.commands,[])
+            for over in (False,True):
+                p=UpdatePort()
+                self.assertEqual(transfer_sd(p,[path.name],"up",d,over,"UPDATE"),[(path.name,"Uploaded")])
+                self.assertTrue(p.commands[2].startswith(("PUTR" if over else "PUT")+" UPDATE ATARISIO.UPD "))
+                self.assertEqual(p.commands[-1],"END")
+                self.assertFalse(any(c.startswith(("LIST","GET","HDINSTALL","REBOOT")) for c in p.commands))
+                self.assertEqual(b"".join(bytes.fromhex(c.split()[2]) for c in p.commands if c.startswith("DATA ")),path.read_bytes())
+            for names,direction in ((["BAD.UPD"],"up"),([path.name,path.name],"up"),([path.name],"down")):
+                p=UpdatePort()
+                with self.assertRaises(ValueError):transfer_sd(p,names,direction,d,False,"UPDATE")
+                self.assertEqual(p.commands,[])
+            path.write_bytes(pkg((0,6,0)))
+            p=UpdatePort()
+            with self.assertRaisesRegex(ValueError,"version"):transfer_sd(p,[path.name],"up",d,True,"UPDATE")
+            self.assertEqual(p.commands,["PING","INFO"])
+            path.write_bytes(b"bad")
+            p=UpdatePort()
+            with self.assertRaises(ValueError):transfer_sd(p,[path.name],"up",d,True,"UPDATE")
+            self.assertEqual(p.commands,["PING","INFO"])
     def test_roundtrip(self):
         with tempfile.TemporaryDirectory() as d:
             for n in (0,1,127,128,129,257):
@@ -47,3 +82,4 @@ class Tests(unittest.TestCase):
             self.assertEqual((pathlib.Path(d)/"TEST.XEX").stat().st_size,257)
             self.assertEqual(len(list(pathlib.Path(d).iterdir())),1)
 if __name__=="__main__":unittest.main()
+

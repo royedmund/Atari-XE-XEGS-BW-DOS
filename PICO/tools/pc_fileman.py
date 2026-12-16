@@ -1,17 +1,17 @@
-"""Two-pane local/remote TRANSFER and MIDI manager; no raw image access."""
+"""Two-pane local/remote TRANSFER, MIDI and UPDATE manager; no raw image access."""
 import pathlib,queue,threading,tkinter as tk
 from tkinter import ttk,filedialog,messagebox
 import serial
 from serial.tools import list_ports
-from pc_upload import upload,exchange
-from pc_download import listing,download,safe_name,sd_area,require_sd_area
+from pc_upload import exchange,update_selection
+from pc_download import safe_name,sd_area,transfer_sd
 from pc_hd import volume,save_file
 from pc_hd_write import stage_files,verify_files,writable_drives
 from pc_backup import backup
 from pc_sync import status as sync_status,install as sync_install
 
 def main():
-    root=tk.Tk();root.title("PicoSIO File Manager 0.4.6 — SD MIDI / PCSYNC");root.geometry("900x520")
+    root=tk.Tk();root.title("PicoSIO File Manager 0.4.7 — SD UPDATE / PCSYNC");root.geometry("900x520")
     port=tk.StringVar(value="COM12");folder=tk.StringVar(value=str(pathlib.Path.cwd()/"TRANSFER"))
     status=tk.StringVar(value="Keep Atari idle during PC transfers.");progress=tk.DoubleVar()
     auto_sync=tk.BooleanVar(value=True)
@@ -25,7 +25,7 @@ def main():
     ttk.Entry(left,textvariable=folder,state="readonly").pack(fill="x")
     ttk.Label(right,text="Remote Pico 2").pack(anchor="w")
     drive=tk.StringVar(value="SD TRANSFER");path=tk.StringVar(value="0:/TRANSFER/")
-    drives=ttk.Combobox(right,textvariable=drive,values=["SD TRANSFER","SD MIDI","D1","D2","D3","D4","D8"],state="readonly")
+    drives=ttk.Combobox(right,textvariable=drive,values=["SD TRANSFER","SD MIDI","SD UPDATE","D1","D2","D3","D4","D8"],state="readonly")
     drives.pack(fill="x");ttk.Label(right,textvariable=path).pack(anchor="w")
     parts=[];remote_entries={};write_cap=frozenset()
     def changed(event=None):
@@ -60,6 +60,7 @@ def main():
         nonlocal busy
         if busy:return
         selected_drive=drive.get();area=sd_area(selected_drive);hd=area is None
+        if area=="UPDATE" and direction in ("down","backup","verify"):return
         if direction=="up" and hd and (int(selected_drive[1:]) not in write_cap):
             messagebox.showinfo("Read-only drive","This drive is read-only or requires write-enabled firmware. Use SD TRANSFER otherwise.");return
         names=[]
@@ -76,11 +77,19 @@ def main():
                 messagebox.showinfo("Select files","Open a directory by double-clicking it; select files to download.");return
             try:
                 canonical=[safe_name(n) for n in names]
+                if area=="UPDATE":update_selection(names)
                 if len(set(canonical))!=len(canonical):raise ValueError("Duplicate destination names")
                 if area=="MIDI" and any(not n.endswith(".MID") for n in canonical):raise ValueError("SD MIDI accepts .MID files only")
             except ValueError as e:messagebox.showerror("Filename",str(e));return
         over=False
-        if direction in ("up","down"):
+        if direction=="up" and area=="UPDATE":
+            over=messagebox.askyesnocancel("Stage Pico firmware update",
+                "Upload ATARISIO.UPD to the physical SD card?\n\n"
+                "Yes: allow replacement of an existing package.\n"
+                "No: upload only if no package already exists.\n"
+                "Cancel: do nothing.\n\nNo flash or restart will be triggered.",default="no",parent=root)
+            if over is None:return
+        elif direction in ("up","down"):
             other=remote if direction=="up" else local
             existing={other.item(i,"text").upper() for i in other.get_children()}
             collisions=existing.intersection(n.upper() for n in names)
@@ -127,16 +136,9 @@ def main():
                                 save_file(vol,entries[n],d,overwrite=over,progress=report)
                         rows=[(e.name,"DIR" if e.directory else e.size) for e in entries.values()]
                     else:
-                        require_sd_area(s,area)
-                        rows=sd_transfer(s,names,direction,d,over,area)
+                        rows=transfer_sd(s,names,direction,d,over,area,lambda n,t:events.put(("progress",100*n/max(t,1))))
                 events.put(("done",(fw,rows,len(names),entries,selected_drive,current_parts,cap,hd_status,direction)))
             except Exception as e:events.put(("error",str(e)))
-        def sd_transfer(s,names,direction,d,over,area):
-                    for i,n in enumerate(names):
-                        def report(done,total):events.put(("progress",100*(i+done/max(total,1))/len(names)))
-                        if direction=="up":upload(s,d/n,safe_name(n),area=area,overwrite=over,progress=report)
-                        else:download(s,n,d,overwrite=over,progress=report,area=area)
-                    return listing(s,area)
         threading.Thread(target=worker,daemon=True).start()
     buttons=ttk.Frame(root,padding=8);buttons.pack(fill="x")
     refresh=ttk.Button(buttons,text="Connect / Refresh",command=run)
@@ -147,8 +149,9 @@ def main():
     for b in (refresh,up,down,backup_btn,verify_btn):b.pack(side="left",padx=5)
     def controls(enabled):
         drives.configure(state="readonly" if enabled else "disabled")
-        auto_btn.configure(state="normal" if enabled else "disabled")
-        for b in (refresh,down):b.configure(state="normal" if enabled else "disabled")
+        auto_btn.configure(state="normal" if enabled and sd_area(drive.get())!="UPDATE" else "disabled")
+        refresh.configure(state="normal" if enabled else "disabled")
+        down.configure(state="normal" if enabled and sd_area(drive.get())!="UPDATE" else "disabled")
         up.configure(state="normal" if enabled and (sd_area(drive.get()) is not None or (int(drive.get()[1:]) in write_cap)) else "disabled")
         backup_btn.configure(state="normal" if enabled and sd_area(drive.get()) is None else "disabled")
         verify_btn.configure(state="normal" if enabled and sd_area(drive.get()) is None else "disabled")
@@ -213,6 +216,14 @@ def main():
                 area=sd_area(selected)
                 path.set(f"0:/{area}/" if area else selected+":>"+">".join(current)+(">" if current else "")+(" (staged write)" if int(selected[1:]) in write_cap else " (read-only)"))
                 fill(remote,rows);progress.set(100 if count else 0)
+                if area=="UPDATE":
+                    path.set("0:/UPDATE/ (upload only; not a directory listing)")
+                    if count and direction=="up":
+                        status.set(f"Update package uploaded successfully — {fw}. No flash performed.")
+                        messagebox.showinfo("Firmware package staged","ATARISIO.UPD uploaded to the physical SD card.\n\nNo firmware was flashed and no reboot was requested. Run PICOUPD.XEX on the Atari to validate and install it.",parent=root)
+                        progress.set(0)
+                    else:status.set(f"Ready — {fw}. Select ATARISIO.UPD on the left and Upload.")
+                    continue
                 suffix=f" · {hd_status}" if hd_status.startswith("HD ") else ""
                 if count and direction in ("up","down"):
                     operation="Upload" if direction=="up" else "Download"
@@ -228,3 +239,4 @@ def main():
         if not busy:root.destroy()
     root.protocol("WM_DELETE_WINDOW",close);local_refresh();controls(True);poll();root.mainloop()
 if __name__=="__main__":main()
+

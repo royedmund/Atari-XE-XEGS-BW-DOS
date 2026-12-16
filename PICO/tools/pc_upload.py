@@ -41,6 +41,12 @@ def check_package(data, installed):
         raise ValueError("Update version must exceed running firmware")
     return tuple(data[8:11])
 
+def update_selection(names):
+    """The GUI permits exactly one firmware package, never arbitrary SD paths."""
+    if len(names)!=1 or names[0].upper()!="ATARISIO.UPD":
+        raise ValueError("Select exactly one ATARISIO.UPD firmware package")
+    return "ATARISIO.UPD"
+
 def upload(port, path, name, area="TRANSFER", overwrite=False, progress=None):
     name = name.upper()
     if not re.fullmatch(r"[A-Z][A-Z0-9]{0,7}(\.[A-Z0-9]{1,3})?", name) or name in {"SERPART.TMP", "SERPART.BAK", "XFERPART.TMP"}:
@@ -115,3 +121,4 @@ def main():
 
 if __name__=="__main__":
     raise SystemExit(main())
+

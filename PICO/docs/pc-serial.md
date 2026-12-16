@@ -43,3 +43,11 @@ Protocol 2 remains unchanged for legacy clients: LIST <index>, GET <name>, PUT[R
 Build V0.5.10 and updated Windows executable with:
 
     powershell -ExecutionPolicy Bypass -File PICO/tools/build_pc_suite.ps1 -Minor 5 -Patch 10 -BuildDir build-pc-0510-midi -ExperimentalHDWrite -Terminal -WindowsExe
+
+## Windows File Manager V0.4.7 — SD UPDATE
+
+The remote selector includes SD UPDATE (fixed physical FAT SD directory `0:/UPDATE/`). Existing firmware (including GAIA 0.6.0/0.6.1) already accepts `PUT[R] UPDATE ATARISIO.UPD`. No new firmware required. Only a single `ATARISIO.UPD` is allowed; the existing client validates project marker, format, SHA-256 and strictly newer version before PUT. Overwrite requires explicit Yes; No attempts non-overwrite PUT, Cancel sends nothing. The SD UPDATE view is upload-only: the firmware does not offer UPDATE listing or GET; the displayed Uploaded row is a completed transfer receipt, not a live listing. Directory must already exist. Upload does not flash, launch PICOUPD or request a reboot. Use Atari PICOUPD.XEX separately; retain known-working firmware and backups. HD locks, D1/D8 protection, SD MIDI and other routes remain unchanged. Host protocol regression checks cover new and replacement PUT, invalid selection, older/bad package rejection, data integrity, no LIST/GET, and no auto-install. Physical Windows/serial commissioning pending.
+
+PowerShell from repository root (adjust path and port):
+
+    python .\PICO\tools\pc_upload.py COM12 "C:\Downloads\ATARISIO.UPD" --area UPDATE --overwrite

@@ -4,7 +4,7 @@ import re
 import tempfile
 import os
 import zlib
-from pc_upload import exchange, MAX_BYTES, BLOCK
+from pc_upload import exchange, MAX_BYTES, BLOCK, upload, update_selection
 
 def request(port, cmd):
     reply = exchange(port, cmd, None)
@@ -23,7 +23,7 @@ def safe_name(name):
 
 def sd_area(destination):
     """GUI destination to fixed SD namespace; None means an Atari drive."""
-    return {"SD TRANSFER":"TRANSFER","SD MIDI":"MIDI"}.get(destination)
+    return {"SD TRANSFER":"TRANSFER","SD MIDI":"MIDI","SD UPDATE":"UPDATE"}.get(destination)
 
 def area_prefix(area):
     if area=="TRANSFER":return ""
@@ -89,3 +89,22 @@ def download(port, name, directory, overwrite=False, progress=None, area="TRANSF
             try:exchange(port,"ABORT")
             except Exception:pass
         if stage is not None:stage.unlink(missing_ok=True)
+
+
+def transfer_sd(port,names,direction,directory,overwrite,area,progress=None):
+    """GUI SD operation. UPDATE is deliberately a fixed upload-only target."""
+    directory=pathlib.Path(directory)
+    if area=="UPDATE":
+        if direction is None:return []
+        if direction!="up":raise ValueError("SD UPDATE is upload-only")
+        name=update_selection(names)
+        upload(port,directory/names[0],name,area=area,overwrite=overwrite,progress=progress)
+        return [(name,"Uploaded")]
+    require_sd_area(port,area)
+    for i,n in enumerate(names):
+        def report(done,total):
+            if progress:progress(i+done/max(total,1),len(names))
+        if direction=="up":upload(port,directory/n,safe_name(n),area=area,overwrite=overwrite,progress=report)
+        elif direction=="down":download(port,n,directory,overwrite=overwrite,progress=report,area=area)
+        else:raise ValueError("Unknown transfer direction")
+    return listing(port,area)
