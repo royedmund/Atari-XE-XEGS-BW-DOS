@@ -14,6 +14,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Exercise terminal and configuration code
+        run: |
+          cc -Wall -Wextra -Werror -fsanitize=undefined PICO/firmware/wifi/console.c PICO/tests/wifi_console_test.c -o /tmp/console
+          /tmp/console
       - name: Install established Pico 2 toolchain
         run: |
           sudo apt-get update

@@ -4,13 +4,18 @@
 #include <ctype.h>
 
 bool parse_settings(Settings *cfg,char *data){
-    *cfg=(Settings){.port=23,.automatic=true,.sync=true,.sydney=true,.ntp="au.pool.ntp.org"};
+    memset(cfg,0,sizeof *cfg);cfg->port=23;cfg->automatic=cfg->sync=cfg->sydney=true;
+    strcpy(cfg->ntp,"au.pool.ntp.org");
     for(char *k=strtok(data,"\r\n");k;k=strtok(NULL,"\r\n")){
         if(*k=='['||*k=='#'||*k==';')continue;
         char *v=strchr(k,'=');
         if(!v)return false;
         *v++=0;
 #define FIELD(n,f) if(!strcmp(k,n)){if(strlen(v)>=sizeof cfg->f)return false;strcpy(cfg->f,v);continue;}
+        FIELD("FTP_HOST",ftp)
+        FIELD("FTP_PATH",path)
+        FIELD("FTP_USER",user)
+        FIELD("FTP_PASSWORD",pass)
         FIELD("SSID",ssid)
         FIELD("PASSWORD",password)
         FIELD("HOST",host)

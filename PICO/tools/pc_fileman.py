@@ -236,7 +236,7 @@ def main():
                     path.set("0:/UPDATE/ (upload only; not a directory listing)")
                     if count and direction=="up":
                         status.set(f"Update package uploaded successfully — {fw}. No flash performed.")
-                        messagebox.showinfo("Firmware package staged","ATARISIO.UPD uploaded to the physical SD card.\n\nNo firmware was flashed and no reboot was requested. Run PICOUPD.XEX on the Atari to validate and install it.",parent=root)
+                        messagebox.showinfo("Firmware package staged","ATARISIO.UPD uploaded to the physical SD card.\n\nNo firmware was flashed and no reboot was requested. Exit WIFI.COM and run PICOUPD.COM on the Atari to validate and install it.",parent=root)
                         progress.set(0)
                     else:status.set(f"Ready — {fw}. Select ATARISIO.UPD on the left and Upload.")
                     continue
@@ -253,5 +253,7 @@ def main():
         root.after(100,poll)
     def close():
         if not busy:root.destroy()
+    import sys
+    if "--smoke-test" in sys.argv:root.after(300,root.destroy)
     root.protocol("WM_DELETE_WINDOW",close);local_refresh();controls(True);poll();root.mainloop()
 if __name__=="__main__":main()

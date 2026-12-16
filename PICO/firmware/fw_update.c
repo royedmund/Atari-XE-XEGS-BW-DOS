@@ -108,7 +108,7 @@ static bool select_target(void) {
 }
 static void reject(unsigned e) { error=e; state=REJECTED; }
 static void preflight(void) {
-    FIL file; UINT n; uint8_t header[48]; uint8_t installed[3];
+    static FIL file; UINT n; uint8_t header[48]; uint8_t installed[3];
     size=0; done=0; target=0; error=0; memset(candidate,0,3);
     if(f_open(&file,"0:/UPDATE/ATARISIO.UPD",FA_READ)!=FR_OK) { state=NONE; error=E_FILE; return; }
     if(f_read(&file,header,sizeof header,&n)!=FR_OK || n!=sizeof header ||

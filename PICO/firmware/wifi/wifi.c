@@ -1,3 +1,4 @@
+#include "ftp.h"
 #include "wifi.h"
 #include "console.h"
 #include "pico/cyw43_arch.h"
@@ -119,6 +120,7 @@ bool wifi_active;
 static bool serve;
 static uint64_t lease;
 void wifi_stop(void){
+    ftp_stop();
     wifi_files(false,false,NULL,false);
     drop("RETURN CONNECT");
     clock_gen++;
@@ -164,6 +166,7 @@ void wifi_poll(bool allowed){
         if(timeout&&now>=timeout)drop("TIMEOUT");
         if(tx_error){drop("SEND FAILED");tx_error=false;}
     }
+    if(mode==3){if(online)ftp_poll();else ftp_stop();}
     wifi_files(allowed,online&&serve&&cfg.files,cfg.key,cfg.updates);
 }
 static void key(uint8_t c){
@@ -184,7 +187,7 @@ static void key(uint8_t c){
 bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
     if((tag&0xfc)!=0x58)return false;
     if(!wifi_active){
-        if((tag&2)||(arg!=4&&arg!=5&&arg!=6))return false;
+        if((tag&2)||(arg!=4&&arg!=5&&arg!=6&&arg!=8))return false;
         wifi_start();wifi_active=true;last_tag=0;
     }
     if(!(tag&2)&&arg>=4&&arg<=6&&tag!=last_tag){
@@ -202,6 +205,8 @@ bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
         serve=cfg.files&&!serve;
         if(!serve)wifi_files(false,false,NULL,false);
     }
+    else if(arg==8){mode=3;want=true;}
+    else if(arg==9&&mode==3&&online)ftp_begin(&cfg);
     else if(arg==6){mode=2;ntp_due=0;}
     else if(arg==3&&mode==2){want=true;cfg.sync=true;ntp_due=0;}
     else if(arg==4){drop("RETURN CONNECT");mode=1;editing=false;length=0;endpoint[0]=0;}
@@ -216,8 +221,9 @@ bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
         case 1:out[5]=6;snprintf(line,sizeof line,"IP      %s",online&&netif_default?ip4addr_ntoa(netif_ip4_addr(netif_default)):"-");break;
         case 2:out[5]=8;if(mode==2||utc)clock_text(line);break;
         case 3:out[5]=13;if(mode==1)snprintf(line,sizeof line,"%s",editing||*endpoint?endpoint:cfg.host);
+               else if(mode==3)snprintf(line,sizeof line,"%.39s",cfg.path);
                else if(!mode)snprintf(line,sizeof line,"FILE MANAGER   %s",serve?"ACTIVE":cfg.files?"OFF":"NOT CONFIGURED");break;
-        default:out[5]=16;snprintf(line,sizeof line,"%s",mode==1?session:"");break;
+        default:out[5]=16;snprintf(line,sizeof line,"%s",mode==1?session:mode==3?ftp_status():"");break;
         }
         for(unsigned i=0;i<40&&line[i];i++)out[8+i]=line[i]<96?line[i]-32:line[i];
     }
