@@ -3,6 +3,7 @@
 import argparse
 from pathlib import Path
 import pico_ui as ui
+import pico_bus
 from asm6502 import ASM, seg
 
 BASE=0x4000
@@ -39,12 +40,11 @@ def build():
     def jmp(p): A(0x4c,p)
     panel_ui = ui.UI(a, SCREEN)
     txt = panel_ui.text
-    def cmd(command,aux=0):
-        I(0xa2,aux); I(0xa9,ord(command)); jsr('sio')
+    services = ('midi_stop','midi_peaks','midi_directory','midi_select','midi_play')
     def check():
         I(0xc9,1); R(0xd0,'fatal')
     def request():
-        jsr('clear_wait');setb('intent',1);setb('pending',1);cmd('X');check()
+        jsr('clear_wait');setb('intent',1);setb('pending',1);jsr('pico_midi_stop');check()
     regs=[0x22f,0x230,0x231,0x2f3,0x2f4,0x2c4,0x2c5,0x2c6,0x2c7,0x2c8,0x26f,0x2c0,0x2c1,0x2c2,0x2c3]
     L('start');E(0xd8)
     for i,p in enumerate(regs):load(p);store('saved',i)
@@ -79,17 +79,17 @@ def build():
         (22,1,'B PREV   R RANDOM     L LOOP'),(23,1,'ESC EXIT     > SELECTED TRACK'),(23,32,'S SKIP')]:txt(row,col,ui.options(s) if row>=21 else s)
     setb(CH,255);setb('intent',0);setb('pending',0);setb('random',0);setb('loopflag',0)
     setb('selected',0);setb('pos',0);setb('skipflag',1);setb('bad_run',0)
-    cmd('V');check()
+    jsr('pico_midi_peaks');check()
     # Do not take over a player that is already active.
     load(BUF+4);I(0xc9,3);R(0xf0,'busy')
     load(BUF+7);I(0xc9,2);R(0xf0,'busy')
-    cmd('D');check();load(BUF+4);R(0xd0,'direrror')
+    I(0xa9,0);jsr('pico_midi_directory');check();load(BUF+4);R(0xd0,'direrror')
     load(BUF+5);I(0xc9,65);R(0xb0,'fatal');store('count')
     load(BUF+7);R(0xf0,'no_more');txt(19,14,'+')
     L('no_more');load('count');jsr('decimal');store(SCREEN+19*40+13);E(0x8a);store(SCREEN+19*40+12)
     L('dir_count');load('count');R(0xf0,'empty')
     setb('fetch',0)
-    L('fetch_loop');load('fetch');E(0xaa,0xe8);I(0xa9,ord('D'));jsr('sio');check()
+    L('fetch_loop');load('fetch');E(0xaa,0xe8,0x8a);jsr('pico_midi_directory');check()
     load(BUF+4);R(0xd0,'direrror')
     load('fetch');E(0xaa);E(0x8a);A(0x9d,'order')
     A(0xbd,'cachelo');store('cache_write',1);A(0xbd,'cachehi');store('cache_write',2)
@@ -107,7 +107,7 @@ def build():
         I(0xc9,key);R(0xf0,target)
     jmp('poll')
     L('playkey');load('intent');R(0xd0,'poll');setb('bad_run',0);request();jmp('poll')
-    L('stopkey');jsr('clear_wait');setb('intent',0);setb('pending',0);cmd('X');check();jmp('poll')
+    L('stopkey');jsr('clear_wait');setb('intent',0);setb('pending',0);jsr('pico_midi_stop');check();jmp('poll')
     L('nextkey');jsr('next_manual');jmp('change')
     L('prevkey');load('pos');R(0xd0,'dec_pos');load('count');store('pos')
     L('dec_pos');A(0xce,'pos');jsr('choose');jmp('change')
@@ -122,7 +122,7 @@ def build():
     L('skipkey');load('skipflag');I(0x49,1);store('skipflag');R(0xf0,'skipoff')
     txt(20,9,'ON ');jmp('poll')
     L('skipoff');txt(20,9,'OFF');jmp('poll')
-    L('poll');cmd('V');check()
+    L('poll');jsr('pico_midi_peaks');check()
     load(BUF+4);I(0xc9,7);R(0xb0,'fatal')
     jsr('palette');jsr('visual');jsr('status')
     load('intent');R(0xf0,'idle')
@@ -138,12 +138,12 @@ def build():
     L('auto_next');jsr('next_manual');jsr('list');setb('pending',1);jmp('idle')
     L('need_select');load(BUF+7);I(0xc9,2);R(0xf0,'idle')
     load(BUF+4);I(0xc9,1);R(0xf0,'idle');I(0xc9,3);R(0xf0,'idle')
-    load('selected');E(0xaa,0xe8);I(0xa9,ord('N'));jsr('sio');check()
+    load('selected');E(0xaa,0xe8,0x8a);jsr('pico_midi_select');check()
     setb('pending',2);jmp('idle')
     L('need_start');load(BUF+4);I(0xc9,6);R(0xf0,'songerr')
     I(0xc9,2);R(0xd0,'idle')
     load(BUF+7);I(0xc9,1);R(0xf0,'start_song');I(0xc9,3);R(0xd0,'idle')
-    L('start_song');cmd('P');check();load(BUF+4);I(0xc9,3);R(0xf0,'started')
+    L('start_song');jsr('pico_midi_play');check();load(BUF+4);I(0xc9,3);R(0xf0,'started')
     I(0xc9,4);R(0xf0,'started');jmp('songerr')
     L('started');setb('pending',0);setb('bad_run',0);jmp('idle')
     L('songerr');jsr('status');load('skipflag');R(0xf0,'stop_error')
@@ -242,8 +242,8 @@ def build():
     L('status_hex')
     load(BUF+5);jsr('hex');store(SCREEN+16*40+17);E(0x8a);store(SCREEN+16*40+16)
     E(0x60)
-    L('fatal');txt(16,7,'SIO ERR ');cmd('X');jmp('wait_exit')
-    L('exit');cmd('X');I(0xc9,1);R(0xf0,'restore');txt(16,7,'STOP ERR');jmp('wait_exit')
+    L('fatal');txt(16,7,'SIO ERR ');jsr('pico_midi_stop');jmp('wait_exit')
+    L('exit');jsr('pico_midi_stop');I(0xc9,1);R(0xf0,'restore');txt(16,7,'STOP ERR');jmp('wait_exit')
     L('wait_exit');setb(CH,255);L('wait_key');jsr('frame');load(CH);I(0xc9,28);R(0xd0,'wait_key')
     L('restore');setb(0x22f,0);jsr('frame')
     setb(0xd01d,0) # stop player latches before DOS display returns
@@ -262,20 +262,8 @@ def build():
     L('char_unknown');I(0xa9,ord('?')-32);E(0x60)
     L('decimal');I(0xa2,16);L('dec_loop');I(0xc9,10);R(0x90,'dec_done');E(0x38);I(0xe9,10);E(0xe8);jmp('dec_loop');L('dec_done');E(0x18);I(0x69,16);E(0x60)
     L('hex');store('tmp');E(0x4a,0x4a,0x4a,0x4a,0xaa);A(0xbd,'hexdata');E(0xaa);load('tmp');I(0x29,15);E(0xa8);A(0xb9,'hexdata');E(0x60)
-    # A command, X AUX1. Validate complete response and protocol magic.
-    L('sio');store(0x302);A(0x8e,0x30a);store('command')
-    I(0xc9,ord('D'));R(0xf0,'dirlen');I(0xc9,ord('V'));R(0xf0,'peaklen')
-    I(0xa9,8);jmp('lenok');L('dirlen');I(0xa9,40);jmp('lenok');L('peaklen');I(0xa9,56)
-    L('lenok');store(0x308)
-    for p,v in [(0x300,0x6d),(0x301,1),(0x303,0x40),(0x304,BUF&255),(0x305,BUF>>8),(0x306,4),(0x307,0),(0x309,0),(0x30b,0)]:setb(p,v)
-    jsr(0xe459);E(0xd8);load(0x303);I(0xc9,1);R(0xd0,'bad')
-    load('command');I(0xc9,ord('D'));R(0xf0,'magic_dir');I(0xc9,ord('V'));R(0xf0,'magic_peak')
-    for name,magic in [('magic_play',b'PLAY'),('magic_dir',b'DIR!'),('magic_peak',b'TRK!')]:
-        L(name)
-        for i,c in enumerate(magic):load(BUF+i);I(0xc9,c);R(0xd0,'bad')
-        I(0xa9,1);E(0x60)
-    L('bad');I(0xa9,0);E(0x60)
-    for name in ['intent','pending','random','loopflag','selected','pos','count','fetch','i','page','row','hilite','row_valid','tmp','command','pm_bits','skipflag','bad_run','delay_lo','delay_hi','deadline_lo','deadline_hi']:
+    pico_bus.bind(a,BUF,56,*services)
+    for name in ['intent','pending','random','loopflag','selected','pos','count','fetch','i','page','row','hilite','row_valid','tmp','pm_bits','skipflag','bad_run','delay_lo','delay_hi','deadline_lo','deadline_hi']:
         L(name);E(0)
     for name,n in [('saved',len(regs)),('levels',16),('order',64)]:L(name);E(*([0]*n))
     L('hexdata');E(*(ord(c)-32 for c in '0123456789ABCDEF'))

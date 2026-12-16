@@ -5,7 +5,7 @@ from build_gaia import ROOT, TOOLS, TESTS, run, validate_xex, APP_COMMANDS
 
 TRANSFER = ROOT/'PICO'/'atari'/'bwtools'/'transfer'
 APPS = {
-    'midimon':'MIDIMON', 'axiom':'AXIOM', 'piano':'PIANO', 'jukebox':'JUKEBOX',
+    'picobus':'PICOBUS', 'midimon':'MIDIMON', 'axiom':'AXIOM', 'piano':'PIANO', 'jukebox':'JUKEBOX',
     'piano_tutor':'PIANOTUT', 'song_tutor':'SONGTUT', 'chord_tutor':'CHORDTUT'
 }
 
@@ -16,7 +16,7 @@ def main():
     out=parser.parse_args().output.resolve()
     run(TESTS/'test_pico_ui.py')
     for name in APPS:
-        run(TESTS/f'test_{name}.py')
+        run(TESTS/('test_pico_bus.py' if name=='picobus' else f'test_{name}.py'))
     run(TRANSFER/'test_transfer.py')
     run(TOOLS/'build_gaia.py','--output',out)
     for name,stem in APPS.items():

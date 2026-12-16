@@ -1,0 +1,158 @@
+"""PICOBUS.XEX — read-only service dashboard and cooperative GAIA capture."""
+import argparse
+from pathlib import Path
+from asm6502 import ASM,seg
+import pico_ui as ui
+import pico_bus as bus
+
+BASE,BUF,SCREEN,DL,CH=0x4000,0x6000,0x8000,0x8400,0x2fc
+PROBES=(('identify','PICO FIRMWARE',4),('usb_status','USB HOST',4),
+        ('midi_input','MIDI FLAGS',5),('pc_status','PC LINK VERSION',4),
+        ('rs232_status','RS232 STATE',5))
+
+
+def build():
+    a=ASM(BASE)
+    L,E,I,A,R=a.label,a.e,a.i,a.a,a.r
+    panel=ui.UI(a,SCREEN)
+    text=panel.text
+    def put(p,v):
+        I(0xa9,v)
+        A(0x8d,p)
+    def js(p):A(0x20,p)
+    def jump(p):A(0x4c,p)
+    def hx(p,row,col):
+        A(0xad,p)
+        js('hexbyte')
+        A(0x8d,SCREEN+40*row+col+1)
+        E(0x8a)
+        A(0x8d,SCREEN+40*row+col)
+    regs=(0x22f,0x230,0x231,0x2f3,0x2f4,0x2c5,0x2c6,0x2c8,0x26f)
+    E(0xd8)
+    for i,p in enumerate(regs):
+        A(0xad,p)
+        A(0x8d,'saved',i)
+    put(0x22f,0)
+    js('frame')
+    text(0,0,ui.title('COPROCESSOR','1.0'))
+    text(2,2,'SERVICE             RESULT     HEX')
+    for i,(_,name,_) in enumerate(PROBES):text(4+i,2,name)
+    text(10,2,'USB  00 WAIT  01 READY  02 PLAY')
+    text(11,2,'     03 DONE  04 ERROR')
+    text(13,2,'GAIA / TEMPORARY PATCH')
+    text(15,2,'BLOCKS')
+    text(17,2,'OP --    SIO --    STATE --')
+    text(20,2,'KEEP GAIA CONTROLS STILL DURING READ')
+    text(22,2,ui.options('R PROBE   RETURN CAPTURE   ESC EXIT'))
+    for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,0xe0),*ui.PALETTE,(0x26f,0),(0x22f,0x22)]:
+        put(p,v)
+    put(CH,255)
+    put('probe',0)
+    js('draw')
+    L('main')
+    js('frame')
+    A(0xad,CH)
+    I(0xc9,28)
+    R(0xd0,'stay')
+    jump('exit')
+    L('stay')
+    E(0x48)
+    put(CH,255)
+    E(0x68)
+    A(0xae,'job_state')
+    I(0xe0,1)
+    R(0xf0,'active')
+    I(0xc9,40)
+    R(0xd0,'not_probe')
+    put('probe',0)
+    L('not_probe')
+    I(0xc9,12)
+    R(0xd0,'probes')
+    put('probe',len(PROBES))
+    js('job_start')
+    L('active')
+    js('job_step')
+    A(0xad,'job_state')
+    A(0xcd,'shown')
+    R(0xd0,'redraw')
+    A(0xad,'job_op')
+    A(0xcd,'last_op')
+    R(0xd0,'redraw')
+    A(0xad,BUF+5)
+    A(0xcd,'last_state')
+    R(0xf0,'main')
+    L('redraw')
+    js('draw')
+    jump('main')
+    L('probes')
+    for i,(name,_,off) in enumerate(PROBES):
+        A(0xad,'probe')
+        I(0xc9,i)
+        R(0xd0,'next_'+name)
+        js('pico_'+name)
+        I(0xc9,1)
+        R(0xd0,'fail_'+name)
+        text(4+i,22,'OK       ')
+        hx(BUF+off,4+i,33)
+        if not i:
+            hx(BUF+5,4,35)
+            hx(BUF+7,4,37)
+        jump('advance')
+        L('fail_'+name)
+        text(4+i,22,'ERROR      ------')
+        hx(0x303,4+i,33)
+        jump('advance')
+        L('next_'+name)
+    jump('main')
+    L('advance')
+    A(0xee,'probe')
+    jump('main')
+    L('draw')
+    for p,q in [('job_state','shown'),('job_op','last_op'),(BUF+5,'last_state')]:
+        A(0xad,p)
+        A(0x8d,q)
+    panel.progress(15,10,'job_count',25)
+    hx('job_op',17,5)
+    hx(0x303,17,15)
+    hx(BUF+5,17,27)
+    for i,msg in enumerate(('READY','READING GAIA','COMPLETE / 1683 BYTES','SIO OR INVALID REPLY','POLL LIMIT REACHED','GAIA REQUEST FAILED')):
+        A(0xad,'job_state')
+        I(0xc9,i)
+        R(0xd0,'msg'+str(i))
+        text(14,2,msg.ljust(36))
+        if i==0:text(17,2,'OP --    SIO --    STATE --')
+        elif i==3:text(17,27,'--')
+        E(0x60)
+        L('msg'+str(i))
+    E(0x60)
+    L('exit')
+    put(0x22f,0)
+    js('frame')
+    for i,p in enumerate(regs[1:],1):
+        A(0xad,'saved',i)
+        A(0x8d,p)
+    A(0xad,'saved')
+    A(0x8d,0x22f)
+    put(CH,255)
+    js('frame')
+    E(0x60)
+    panel.frame(0x14)
+    panel.hexbyte()
+    bus.bind(a,BUF,76,*(p[0] for p in PROBES))
+    bus.capture_job(a,BUF)
+    L('saved')
+    E(*bytes(len(regs)))
+    for n in ('probe','shown','last_op','last_state'):
+        L(n)
+        E(0)
+    code=panel.finish()
+    assert BASE+len(code)<=BUF
+    return (b'\xff\xff'+seg(BASE,code)+seg(BUF,bytes(76))+seg(SCREEN,bytes(1024))
+            +seg(DL,ui.display(SCREEN,DL))+seg(0x2e0,bytes([0,BASE>>8]))),a.labels
+
+
+if __name__=='__main__':
+    p=argparse.ArgumentParser()
+    p.add_argument('output',type=Path,nargs='?',default=Path('PICOBUS.XEX'))
+    args=p.parse_args()
+    args.output.write_bytes(build()[0])

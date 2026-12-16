@@ -3,6 +3,7 @@
 import argparse
 from pathlib import Path
 import pico_ui as ui
+import pico_bus
 from asm6502 import ASM,seg
 BASE=0x4000; REPLY=0x6000; SCREEN=0x8000; DL=0x8400; CH=0x2fc; RTC=0x14
 
@@ -93,11 +94,7 @@ def build(dump=False):
     ld('saved');A(0x8d,0x22f);sb(CH,255);js('frame');E(0x60)
     panel_ui.frame(RTC)
     L('waitreply');sb('rounds',4 if dump else 1);sb('tries',240);L('poll');I(0xa9,0);js('query');I(0xc9,1);R(0xd0,'wb');ld(REPLY+5);I(0xc9,3);R(0xf0,'wg');I(0xc9,4);R(0xf0,'wb');ld(CH);I(0xc9,28);R(0xf0,'wb');js('frame');A(0xce,'tries');R(0xd0,'poll');sb('tries',240);A(0xce,'rounds');R(0xd0,'poll');L('wb');I(0xa9,0);E(0x60);L('wg');I(0xa9,1);E(0x60)
-    L('query');A(0x8d,0x30a);sb('state',255)
-    for p,v in [(0x300,0x6d),(0x301,1),(0x302,0x6c),(0x303,0x40),(0x304,REPLY&255),(0x305,REPLY>>8),(0x306,2),(0x307,0),(0x308,76),(0x309,0),(0x30b,0)]:sb(p,v)
-    js(0xe459);E(0xd8);ld(0x303);I(0xc9,1);R(0xd0,'bad')
-    for i,v in enumerate(b'GSH!\x01'):ld(REPLY+i);I(0xc9,v);R(0xd0,'bad')
-    ld(REPLY+5);A(0x8d,'state');I(0xa9,1);E(0x60);L('bad');I(0xa9,0);E(0x60)
+    pico_bus.emit(a,'query','gaia',REPLY,state='state')
     panel_ui.hexbyte()
     L('state');E(0);L('failed');E(0);L('tries');E(0);L('rounds');E(0);L('saved');E(*([0]*len(regs)))
     code=panel_ui.finish();assert BASE+len(code)<=REPLY

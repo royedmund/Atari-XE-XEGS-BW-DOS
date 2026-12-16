@@ -3,6 +3,7 @@
 from pathlib import Path
 import argparse
 import pico_ui as ui
+import pico_bus
 from asm6502 import ASM,seg
 BASE=0x4000; SCREEN=0x8000; DL=0x8400; REPLY=0x6000; CH=0x2fc; RTC=0x14
 
@@ -59,12 +60,7 @@ def build():
     for i,p in enumerate(regs[1:],1):load('saved',i);A(0x8d,p)
     load('saved');A(0x8d,0x22f);setb(CH,255);jsr('frame');E(0x60)
     panel_ui.frame(RTC)
-    L('query');A(0x8d,0x30a)
-    for p,v in [(0x300,0x6d),(0x301,1),(0x302,0x52),(0x303,0x40),(0x304,REPLY&255),(0x305,REPLY>>8),(0x306,2),(0x307,0),(0x308,64),(0x309,0),(0x30b,0)]:setb(p,v)
-    jsr(0xe459);E(0xd8);load(0x303);I(0xc9,1);R(0xd0,'bad')
-    for i,v in enumerate(b'RXM!\x01'):load(REPLY+i);I(0xc9,v);R(0xd0,'bad')
-    load(REPLY+6);I(0xc9,7);R(0xb0,'bad');load(REPLY+7);I(0xc9,129);R(0xb0,'bad');I(0xa9,1);E(0x60)
-    L('bad');I(0xa9,0);E(0x60)
+    pico_bus.emit(a,'query','midi',REPLY)
     panel_ui.hexbyte()
     # Return X = 8-byte label offset; note-on velocity zero is NOTE OFF.
     cc_names=[(1,'MOD'),(7,'VOLUME'),(10,'PAN'),(11,'EXPR'),(64,'SUSTAIN'),(66,'SOSTEN'),(71,'RESON'),(74,'FILTER'),(91,'REVERB'),(93,'CHORUS'),(0,'BANK MSB'),(32,'BANK LSB'),(120,'SOUND OFF'),(123,'NOTES OFF')]

@@ -3,6 +3,7 @@
 from pathlib import Path
 import argparse
 import pico_ui as ui
+import pico_bus
 from asm6502 import ASM,seg
 
 BASE=0x4000; REPLY=0x7000; SEQ=0x7040; FILE=0x7050
@@ -263,24 +264,9 @@ def build():
     for i,p in enumerate(regs[1:],1):load("saved",i);A(0x8d,p)
     load("saved");A(0x8d,0x22f);setb(CH,255);jsr("frame");E(0x60)
     panel_ui.frame(RTC)
-    def sio(name,cmd,dst,n,op,magic):
-        L(name)
-        if name=="savequery":setb(0x30a,0)
-        else:A(0x8d,0x30a)
-        for p,v in [(0x300,0x6d),(0x301,1),(0x302,cmd),(0x303,0x40),
-                    (0x304,dst&255),(0x305,dst>>8),(0x306,32 if cmd==0x5a else 2),
-                    (0x307,0),(0x308,n),(0x309,0),(0x30b,op)]:setb(p,v)
-        jsr(0xe459);E(0xd8);load(0x303);I(0xc9,1);R(0xd0,"bad")
-        for j,v in enumerate(magic):load(dst+j);I(0xc9,v);R(0xd0,"bad")
-        if cmd==0x52:
-            load(dst+6);I(0xc9,7);R(0xb0,"bad")
-            load(dst+7);I(0xc9,129);R(0xb0,"bad")
-        if cmd==0x59:load(dst+5);I(0x29,127);I(0xc9,6);R(0xb0,"bad")
-        I(0xa9,1);E(0x60)
-    sio("query",0x52,REPLY,64,0,b"RXM!\x01")
-    sio("seqquery",0x59,SEQ,16,1,b"AXS!\x02")
-    sio("savequery",0x5a,FILE,40,2,b"AXF!")
-    L("bad");I(0xa9,0);E(0x60)
+    pico_bus.emit(a,'query','midi',REPLY)
+    pico_bus.emit(a,'seqquery','seq',SEQ,high=1)
+    pico_bus.emit(a,'savequery','file',FILE,low=0,high=2)
     for j in range(3):
         L(f"notes{j}");E(*(notes[j] for _,notes,_ in LESSONS))
     for j in range(4):

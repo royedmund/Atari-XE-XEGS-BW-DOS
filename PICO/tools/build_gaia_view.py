@@ -3,6 +3,7 @@
 import argparse
 from pathlib import Path
 import pico_ui as ui
+import pico_bus
 from asm6502 import ASM, seg
 BASE=0x4000; REPLY=0x6000; EDIT_REPLY=0x6c00; SCREEN=0x8000; DL=0x8400; BITMAP=0x9000; TEMPLATE=0x7000
 CH=0x2fc; RTC=0x14; WIDTH=320; HEIGHT=96; STRIDE=40
@@ -239,12 +240,7 @@ def build(edit=False, library=False, studio=False):
     if edit:I(0xc9,12);R(0xb0,'edit_ack')
     I(0xc9,1);R(0xd0,'notid');I(0xa9,0);jmp('checklen');L('notid');I(0xc9,7);R(0xd0,'notcommon');I(0xa9,61);jmp('checklen');L('notcommon');I(0xc9,6);R(0xf0,'isdump');I(0xc9,11);R(0xf0,'isdump');I(0xa9,62);jmp('checklen');L('isdump');I(0xa9,56);L('checklen');A(0xcd,REPLY+8);R(0xd0,'badreq');I(0xa9,1);E(0x60)
     if edit:L('edit_ack');I(0xa9,0);jmp('checklen')
-    L('query');st(0x30a);sb('state',255)
-    for p,v in [(0x300,0x6d),(0x301,1),(0x302,0x6c),(0x303,0x40),(0x304,REPLY&255),(0x305,REPLY>>8),(0x306,2),(0x307,0),(0x308,76),(0x309,0),(0x30b,0)]:sb(p,v)
-    if edit:ld('aux');st(0x30b)
-    js(0xe459);E(0xd8);ld(0x303);I(0xc9,1);R(0xd0,'bad')
-    for i,v in enumerate(b'GSH!\x01'):ld(REPLY+i);I(0xc9,v);R(0xd0,'bad')
-    ld(REPLY+5);st('state');I(0xa9,1);E(0x60);L('bad');I(0xa9,0);E(0x60)
+    pico_bus.emit(a,'query','gaia',REPLY,state='state',high='aux' if edit else 0)
     # Convert a byte into 3 decimal screen-code digits in Y, X, A.
     L('dec');I(0xa0,16);I(0xa2,16);L('hund');I(0xc9,100);R(0x90,'tens');E(0x38);I(0xe9,100);E(0xc8);jmp('hund');L('tens');I(0xc9,10);R(0x90,'ones');E(0x38);I(0xe9,10);E(0xe8);jmp('tens');L('ones');E(0x18);I(0x69,16);E(0x60)
     L('reset_graph');I(0xa2,0);L('copygraph')

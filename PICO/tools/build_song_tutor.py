@@ -3,6 +3,7 @@
 import argparse,struct
 from pathlib import Path
 import pico_ui as ui
+import pico_bus
 from asm6502 import ASM,seg
 from build_piano_tutor import note_name,screen_code
 BASE=0x4000; REPLY=0x7000; SEQ=0x7040; FILE=0x7050
@@ -500,24 +501,9 @@ def build(chord_mode=False):
     L("exit_return");E(0x60)
     L("editor_name");E(*b"E:\x9b")
     panel_ui.frame(RTC)
-    def sio(name,cmd,dst,n,op,magic):
-        L(name);A(0x8d,0x30a)
-        if op is None:A(0x8e,0x30b)
-        else:setb(0x30b,op)
-        for p,v in [(0x300,0x6d),(0x301,1),(0x302,cmd),(0x303,0x40),
-                    (0x304,dst&255),(0x305,dst>>8),(0x306,32 if cmd==0x5a else 2),
-                    (0x307,0),(0x308,n),(0x309,0)]:setb(p,v)
-        jsr(0xe459);E(0xd8);load(0x303);I(0xc9,1);R(0xd0,"bad")
-        for j,v in enumerate(magic):load(dst+j);I(0xc9,v);R(0xd0,"bad")
-        if cmd==0x52:
-            load(dst+6);I(0xc9,7);R(0xb0,"bad")
-            load(dst+7);I(0xc9,129);R(0xb0,"bad")
-        if cmd==0x59:load(dst+5);I(0x29,127);I(0xc9,6);R(0xb0,"bad")
-        I(0xa9,1);E(0x60)
-    sio("query",0x52,REPLY,64,0,b"RXM!\x01")
-    sio("seqquery",0x59,SEQ,16,1,b"AXS!\x02")
-    sio("filequery",0x5a,FILE,40,None,b"AXF!")
-    L("bad");I(0xa9,0);E(0x60)
+    pico_bus.emit(a,'query','midi',REPLY)
+    pico_bus.emit(a,'seqquery','seq',SEQ,high=1)
+    pico_bus.emit(a,'filequery','file',FILE,high=None)
     L("starts");E(*starts)
     L("song_letters");E(*(ord(s[0]) for s in songs))
     L("local_numbers");E(*(pi+1 for _,pi,*_ in phrases))

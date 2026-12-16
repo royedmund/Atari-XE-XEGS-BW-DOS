@@ -1,0 +1,272 @@
+"""PICO Bus 1.0. Generate only the requested Atari OS SIO routines."""
+from typing import NamedTuple
+
+
+class Wire(NamedTuple):
+    command: int
+    length: int
+    magic: bytes
+    timeout: int = 2
+
+
+WIRES = {
+    'id': Wire(0x49,8,b'MIDI'),
+    'usb': Wire(0x55,8,b'USB!'),
+    'scale': Wire(0x43,8,b'SCAL'),
+    'pc': Wire(0x66,8,b'PCS!\x02'),
+    'sync': Wire(0x68,8,b'SYN!\x01'),
+    'serial': Wire(0x69,8,b'TRM!\x01'),
+    'tx': Wire(0x6a,8,b'TRM!\x01'),
+    'rx': Wire(0x6b,68,b'T\x01'),
+    'midi': Wire(0x52,64,b'RXM!\x01'),
+    'seq': Wire(0x59,16,b'AXS!\x02'),
+    'file': Wire(0x5a,40,b'AXF!',32),
+    'gaia': Wire(0x6c,76,b'GSH!\x01'),
+    'directory': Wire(0x44,40,b'DIR!',4),
+    'select': Wire(0x4e,8,b'PLAY',4),
+    'play': Wire(0x50,8,b'PLAY',4),
+    'stop': Wire(0x58,8,b'PLAY',4),
+    'status': Wire(0x51,8,b'PLAY',4),
+    'peaks': Wire(0x56,56,b'TRK!',4),
+}
+
+# Service, AUX1 (None means caller's A), AUX2.
+CALLS = {
+    'identify':('id',0,0), 'usb_status':('usb',0,0), 'usb_scale':('scale',0,0),
+    'pc_status':('pc',0,0), 'rs232_tx':('tx',None,0x54), 'rs232_rx':('rx',0,0x54),
+    'midi_directory':('directory',None,0), 'midi_select':('select',None,0),
+    'midi_play':('play',0,0), 'midi_stop':('stop',0,0),
+    'midi_status':('status',0,0), 'midi_peaks':('peaks',0,0),
+}
+for prefix,service,high,names in (
+    ('sync','sync',0x53,'status arm cancel release'),
+    ('rs232','serial',0x54,'status open9600 open19200 close open4800'),
+    ('midi','midi',0,'input poll release piano axiom'),
+    ('gaia','gaia',0,'poll identify common tone1 tone2 tone3 capture cached_common cached_tone1 cached_tone2 cached_tone3 repair'),
+):
+    for op,name in enumerate(names.split()):
+        CALLS[prefix+'_'+name]=(service,op,high)
+for op,name in ((0,'status'),(1,'stop'),(2,'play'),(3,'loop'),(6,'record')):
+    CALLS['seq_'+name]=('seq',op,1)
+CALLS['gaia_version']=('gaia',14,0)
+
+
+def emit(a, label, service, dst, low=None, high=0, state=None, transport=None):
+    """Emit one callable routine. None low uses A. None high uses X.
+    String high reads a RAM byte. state receives validated GSH state or $FF.
+    A=1 valid envelope, A=0 failure. DSTATS retains OS status.
+    """
+    wire=WIRES[service]
+    if not 0x400 <= dst <= 0x10000-wire.length:
+        raise ValueError('reply buffer outside working memory')
+    if state is not None and service!='gaia':
+        raise ValueError('state requires GSH')
+    if label in a.labels:
+        raise ValueError(label)
+    L,E,I,A,R=a.label,a.e,a.i,a.a,a.r
+    def put(p,v):
+        if not isinstance(v,int) or not 0<=v<=255:raise ValueError(v)
+        I(0xa9,v)
+        A(0x8d,p)
+    bad=label+'_invalid'
+    L(label)
+    if low is None:A(0x8d,0x30a)
+    else:put(0x30a,low)
+    if high is None:A(0x8e,0x30b)
+    elif isinstance(high,str):
+        A(0xad,high)
+        A(0x8d,0x30b)
+    else:put(0x30b,high)
+    if state is not None:put(state,255)
+    # Reject bad directory indices before SIO. No truncation to a different slot.
+    if service in ('directory','select'):
+        A(0xad,0x30a)
+        if service=='select':R(0xf0,label+'_range')
+        I(0xc9,65)
+        R(0x90,label+'_ok')
+        L(label+'_range')
+        put(0x303,0)
+        I(0xa9,0)
+        E(0x60)
+        L(label+'_ok')
+    if transport:
+        put(0x302,wire.command)
+        put(0x308,wire.length)
+        A(0x20,transport)
+    else:
+        for off,v in enumerate((0x6d,1,wire.command,0x40,dst&255,dst>>8,
+                                wire.timeout,0,wire.length,0)):
+            put(0x300+off,v)
+        A(0x20,0xe459)
+        E(0xd8)
+    def check(off,limit,branch=0xd0):
+        A(0xad,off)
+        I(0xc9,limit)
+        R(branch,bad)
+    check(0x303,1)
+    for i,v in enumerate(wire.magic):check(dst+i,v)
+    if service=='midi':
+        check(dst+6,7,0xb0)
+        check(dst+7,129,0xb0)
+    elif service=='seq':
+        A(0xad,dst+5)
+        I(0x29,127)
+        I(0xc9,6)
+        R(0xb0,bad)
+    elif service=='rx':check(dst+2,65,0xb0)
+    elif service in ('usb','scale'):check(dst+4,5,0xb0)
+    elif service=='directory':check(dst+5,65,0xb0)
+    elif service in ('play','select','stop','status','peaks'):
+        check(dst+4,7,0xb0)
+        check(dst+7,5,0xb0)
+    elif service=='gaia':
+        check(dst+8,63,0xb0)
+        check(dst+5,5,0xb0)
+        if state is not None:A(0x8d,state)
+    I(0xa9,1)
+    E(0x60)
+    L(bad)
+    I(0xa9,0)
+    E(0x60)
+
+
+def bind(a, dst, capacity, *names):
+    """Emit named JSR targets with a shared caller-owned reply buffer."""
+    groups={}
+    if len(set(names))!=len(names):raise ValueError('duplicate binding')
+    for name in names:
+        service,low,high=CALLS[name]
+        if WIRES[service].length>capacity:raise ValueError('short buffer for '+name)
+        groups.setdefault((service,high),[]).append((name,low))
+    # Share constant DCB fields when several services use the same timeout.
+    transports={}
+    for timeout in sorted({WIRES[s].timeout for s,h in groups}):
+        if sum(WIRES[s].timeout==timeout for s,h in groups)<2:continue
+        target='pico_io_'+names[0]+'_'+str(timeout)
+        transports[timeout]=target
+        a.label(target)
+        for off,v in ((0,0x6d),(1,1),(3,0x40),(4,dst&255),(5,dst>>8),(6,timeout),(7,0),(9,0)):
+            a.i(0xa9,v)
+            a.a(0x8d,0x300+off)
+        a.a(0x20,0xe459)
+        a.e(0xd8,0x60)
+    for (service,high),entries in groups.items():
+        transport=transports.get(WIRES[service].timeout)
+        if len(entries)==1:
+            name,low=entries[0]
+            emit(a,'pico_'+name,service,dst,low,high,transport=transport)
+            continue
+        target='pico_wire_'+entries[0][0]
+        for name,low in entries:
+            a.label('pico_'+name)
+            if low is not None:a.i(0xa9,low)
+            a.a(0x4c,target)
+        emit(a,target,service,dst,high=high,transport=transport)
+
+
+def capture_job(a, dst, capacity=76):
+    """One GAIA job per application. Call start, then step once per main loop.
+    step performs at most one OS exchange. State 0 idle, 1 running, 2 done,
+    3 transport/protocol failure, 4 poll budget exhausted, 5 device error.
+    """
+    if capacity<76:raise ValueError('capture requires 76 bytes')
+    L,E,I,A,R=a.label,a.e,a.i,a.a,a.r
+    def put(p,v):
+        I(0xa9,v)
+        A(0x8d,p)
+    def jump(p):A(0x4c,p)
+    def require(p,v):
+        A(0xad,p)
+        I(0xc9,v)
+        E(0xf0,3)
+        jump('job_bad')
+    L('job_start')
+    A(0xad,'job_state')
+    I(0xc9,1)
+    R(0xf0,'job_return')
+    put('job_state',1)
+    put('job_op',1)
+    put('job_send',1)
+    put('job_count',0)
+    L('job_return')
+    A(0xad,'job_state')
+    E(0x60)
+    L('job_step')
+    A(0xad,'job_state')
+    I(0xc9,1)
+    R(0xd0,'job_return')
+    A(0xad,'job_send')
+    R(0xf0,'job_wait')
+    put('job_send',0)
+    put('job_budget',120)
+    A(0xad,'job_op')
+    jump('job_transfer')
+    L('job_wait')
+    A(0xad,0x14)
+    E(0x38)
+    A(0xed,'job_tick')
+    I(0xc9,6)
+    R(0x90,'job_return')
+    A(0xce,'job_budget')
+    R(0xd0,'job_poll')
+    put('job_state',4)
+    jump('job_return')
+    L('job_poll')
+    I(0xa9,0)
+    L('job_transfer')
+    A(0x20,'job_query')
+    I(0xc9,1)
+    R(0xd0,'job_bad')
+    A(0xad,0x14)
+    A(0x8d,'job_tick')
+    A(0xad,dst+7)
+    A(0xcd,'job_op')
+    R(0xd0,'job_bad')
+    A(0xad,dst+5)
+    I(0xc9,1)
+    R(0xf0,'job_return')
+    I(0xc9,2)
+    R(0xf0,'job_return')
+    I(0xc9,4)
+    R(0xf0,'job_error')
+    I(0xc9,3)
+    R(0xf0,'job_done')
+    L('job_bad')
+    put('job_state',3)
+    jump('job_return')
+    L('job_error')
+    # Only a timeout on the initial full dump permits one targeted RQ1 repair.
+    A(0xad,'job_op')
+    I(0xc9,6)
+    R(0xd0,'job_failed')
+    require(dst+8,56)
+    A(0xad,dst+13)
+    I(0xc9,1)
+    R(0xd0,'job_failed')
+    A(0xad,dst+10)
+    I(0xc9,26)
+    R(0xb0,'job_bad')
+    A(0x8d,'job_count')
+    put('job_op',11)
+    jump('job_next')
+    L('job_failed')
+    put('job_state',5)
+    jump('job_return')
+    L('job_done')
+    A(0xad,'job_op')
+    I(0xc9,1)
+    R(0xd0,'job_summary')
+    require(dst+8,0)
+    put('job_op',6)
+    L('job_next')
+    put('job_send',1)
+    jump('job_return')
+    L('job_summary')
+    for off,v in ((8,56),(10,25),(13,0),(14,0x93),(15,6)):require(dst+off,v)
+    put('job_count',25)
+    put('job_state',2)
+    jump('job_return')
+    for field in ('state','op','send','tick','budget','count'):
+        L('job_'+field)
+        E(0)
+    emit(a,'job_query','gaia',dst)
