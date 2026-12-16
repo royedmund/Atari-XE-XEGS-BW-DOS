@@ -20,7 +20,19 @@ class CPU(ViewCPU):
             t[0]=i;t[12]=64;t[15]=56;t[21]=116;t[29]=46
             t[0x10:0x14]=bytes([32,64,96,80]);t[0x17:0x1b]=bytes([(i+1)*32,48,72,96])
         self.original=[t[:] for t in self.tones];self.undo=None
-        self.edits=[];self.fail_edit=False;self.old_fw=False;self.reject_edit=False;self.nak_edit=False;self.nak_poll=False
+        self.panel_redraws=[];self.edits=[];self.fail_edit=False;self.old_fw=False;self.reject_edit=False;self.nak_edit=False;self.nak_poll=False
+    def line(self,row):
+        from build_gaia_view import SCREEN
+        return ''.join(chr((x&127)+32) for x in self.m[SCREEN+row*40:SCREEN+(row+1)*40])
+    def step(self):
+        if self.pc==self.labels['reset_panel']:self.panel_redraws.append(self.m[self.labels['panel']])
+        op=self.m[self.pc]
+        if op in (0x09,0xdd,0xcc):
+            self.pc+=1
+            if op==0x09:self.a=self.f(self.a|self.byte());return
+            v=self.rd(self.word()+(self.x if op==0xdd else 0));a=self.a if op==0xdd else self.y
+            self.c=a>=v;self.f(a-v);return
+        super().step()
     def sio(self):
         m=self.m;op=m[0x30a];aux=m[0x30b];self.commands.append(op)
         assert m[0x300:0x304]==b'\x6d\x01\x6c\x40'
@@ -65,22 +77,31 @@ class CPU(ViewCPU):
 
 if __name__=='__main__':
     c=CPU();c.at_key()
-    assert 'GAIA EDIT 0.3' in c.line(0) and 'CUTOFF' in c.line(4) and '064' in c.line(4),c.line(4)
+    assert 'GAIA EDIT 0.4' in c.line(0) and 'CUTOFF' in c.line(4) and '064' in c.line(4),c.line(4)
+    from build_gaia_view import SCREEN
+    assert c.panel_redraws==[0,20]
+    assert all(x&128 for x in c.m[SCREEN+125:SCREEN+128])
+    assert not any(x&128 for x in c.m[SCREEN+135:SCREEN+138])
     assert not c.edits and [x for x in c.commands if x]==[14,1,6,7,8]
     c.key(6);assert c.edits==[(0,12,65)] and '065' in c.line(4),c.line(4)
+    assert c.panel_redraws==[0,20], 'cutoff must not redraw ADSR'
     c.key(14);assert c.edits[-1]==(0,12,64)
     c.key(0x0b);assert c.tones[0][12]==65
     c.key(30);assert 'TONE 2' in c.line(2)
     c.key(6);assert c.edits[-1]==(1,12,65)
     c.key(0x28);assert c.tones==c.original and '064' in c.line(4)
     c.key(0x0a);assert 'WAVE' in c.line(4)
+    assert all(x&128 for x in c.m[SCREEN+95:SCREEN+103])
+    assert not any(x&128 for x in c.m[SCREEN+125:SCREEN+128])
     for _ in range(8):c.key(6)
     assert c.tones[1][0]==6 and c.edits[-1]==(1,0,6)
     c.key(0x28);assert c.tones==c.original
     # Filter attack is field 5. A changed attack must redraw the graph.
     for _ in range(5):c.key(0x23)
     assert 'FILTER ATTACK' in c.line(4)
+    c.panel_redraws.clear()
     for _ in range(4):c.key(6)
+    assert c.panel_redraws==[0,0,0,0],c.panel_redraws
     assert c.edits[-1]==(1,0x10,36)
     assert '036' in c.line(4) and c.m[BITMAP:BITMAP+3840]!=expected_graph(2)
     c.key(0x28);assert c.m[BITMAP:BITMAP+3840]==expected_graph(2)

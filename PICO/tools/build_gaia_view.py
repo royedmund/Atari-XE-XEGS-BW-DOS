@@ -56,7 +56,7 @@ def build(edit=False):
     I(0xa2,0);I(0xa9,0);L('clear')
     for p in range(0,1024,256):A(0x9d,SCREEN+p)
     E(0xe8);R(0xd0,'clear');sb(CH,255);sb('tone',1);sb('cache',0)
-    text(0,0,'PICO MIDI STUDIO: GAIA EDIT 0.3' if edit else 'PICO MIDI STUDIO: GAIA PATCH VIEW 0.4')
+    text(0,0,'PICO MIDI STUDIO: GAIA EDIT 0.4' if edit else 'PICO MIDI STUDIO: GAIA PATCH VIEW 0.4')
     text(1,0,'PATCH: ');text(2,0,'TONE 1   WAVE:          1 2 3 SELECT')
     text(3,0,'CUT: ---  RES: ---  AMP: ---  LFO: ---')
     text(4,0,'TEMPORARY PATCH ONLY' if edit else 'NORMALISED ADSR / READ ONLY')
@@ -89,8 +89,16 @@ def build(edit=False):
     for off,col in ((0x0c,5),(0x0f,15),(0x15,25),(0x1d,35)):number(REPLY+10+off,3,col)
     for panel,off in enumerate((0x10,0x17)):
         for i in range(4):number(REPLY+10+off+i,7,panel*20+i*4)
-    js('reset_graph')
+    if not edit:js('reset_graph')
     for panel,off in enumerate((0x10,0x17)):
+        if edit:
+            # Compare the four cached envelope bytes; only repaint a changed panel.
+            ld('graph_valid');I(0xc9,1);R(0xd0,f'graph_new{panel}')
+            for i in range(4):
+                ld(REPLY+10+off+i);A(0xcd,'graph_previous',panel*4+i);R(0xd0,f'graph_new{panel}')
+            jmp(f'graph_done{panel}');L(f'graph_new{panel}')
+            for i in range(4):ld(REPLY+10+off+i);A(0x8d,'graph_previous',panel*4+i)
+            sb('panel',panel*20);js('reset_panel')
         sb('panel',panel*20);sb('xpos',12);sb('ypos',78)
         # Attack, decay, sustain, release; use time values as horizontal spans.
         for stage in (0,1,2,3):
@@ -102,8 +110,9 @@ def build(edit=False):
                 ld(REPLY+10+off+2);E(0x4a);st('tmp');I(0xa9,78);E(0x38);A(0xed,'tmp');st('yend')
             else:sb('yend',78)
             js('line')
+        if edit:L(f'graph_done{panel}')
     if edit:
-        js('field_label')
+        sb('graph_valid',1);js('field_label')
         ld('dirty');far(0xf0,'clean')
         text(8,0,'TEMP EDITED / ESC LEAVES CHANGES        ');jmp('key')
         L('clean');text(8,0,'RETURN READ / ESC EXIT / TEMP ONLY      ');jmp('key')
@@ -114,7 +123,9 @@ def build(edit=False):
     L('fatal');sb('cache',0);
     if edit:sb('dirty',0)
     js('clear_values');text(8,0,'ERROR: SIO --- / GAIA STATE ---         ');number(0x303,8,11);number('state',8,28);jmp('key')
-    L('clear_values');js('reset_graph');text(1,0,'PATCH:                                  ');text(2,0,'TONE -   WAVE: ---      1 2 3 SELECT    ');text(3,0,'CUT: ---  RES: ---  AMP: ---  LFO: ---');text(7,0,'--- --- --- ---     --- --- --- ---     ');
+    L('clear_values');js('reset_graph');
+    if edit:sb('graph_valid',0)
+    text(1,0,'PATCH:                                  ');text(2,0,'TONE -   WAVE: ---      1 2 3 SELECT    ');text(3,0,'CUT: ---  RES: ---  AMP: ---  LFO: ---');text(7,0,'--- --- --- ---     --- --- --- ---     ');
     if edit:text(4,0,'TEMPORARY PATCH ONLY                    ')
     E(0x60)
     L('key');ld(CH);I(0xc9,255);R(0xf0,'key');E(0x48);sb(CH,255);E(0x68);I(0xc9,28);far(0xf0,'exit');I(0xc9,12);far(0xf0,'refresh_key' if edit else 'refresh')
@@ -129,11 +140,21 @@ def build(edit=False):
         text(8,0,'RESTORE FIRST OR ESC LEAVES EDITS       ');jmp('key')
         L('next_field');ld('cache');I(0xc9,1);far(0xd0,'key');ld('field');E(0x18);I(0x69,1);I(0xc9,13);R(0x90,'set_field');I(0xa9,0);jmp('set_field')
         L('prev_field');ld('cache');I(0xc9,1);far(0xd0,'key');ld('field');R(0xd0,'prev_nonzero');I(0xa9,13);L('prev_nonzero');E(0x38);I(0xe9,1)
-        L('set_field');st('field');js('field_label');jmp('key')
+        L('set_field');E(0x48);js('unhighlight');E(0x68);st('field');js('field_label');jmp('key')
         L('field_label');ld('field');E(0x0a,0x0a,0x0a,0x0a,0xaa)
-        for i in range(16):A(0xbd,'edit_names',i);st(SCREEN+4*40+6+i)
+        for i in range(16):A(0xbd,'edit_names',i);I(0x09,128);st(SCREEN+4*40+6+i)
         text(4,0,'EDIT: ');text(4,22,'= ')
-        A(0xae,'field');A(0xbd,'edit_offsets');E(0xaa);A(0xbd,REPLY+10);st('field_value');number('field_value',4,24);E(0x60)
+        A(0xae,'field');A(0xbd,'edit_offsets');E(0xaa);A(0xbd,REPLY+10);st('field_value');number('field_value',4,24)
+        # A ten-cell value bar; waveform is categorical so omit its bar.
+        I(0xa2,0);L('meter');ld('field');R(0xf0,'meter_empty')
+        ld('field_value');A(0xdd,'meter_limits');R(0x90,'meter_empty');I(0xa9,128);jmp('meter_store')
+        L('meter_empty');I(0xa9,0);L('meter_store');A(0x9d,SCREEN+4*40+30);E(0xe8);I(0xe0,10);R(0xd0,'meter')
+        I(0xa9,128);jmp('highlight')
+        L('unhighlight');I(0xa9,0)
+        L('highlight');st('hilite');A(0xae,'field')
+        for table,operand in (('hilite_lo',1),('hilite_hi',2)):
+            A(0xbd,table);A(0x8d,'hl_read',operand);A(0x8d,'hl_write',operand)
+        ld('field');R(0xd0,'hl_number');I(0xa9,8);jmp('hl_length');L('hl_number');I(0xa9,3);L('hl_length');st('hl_len');I(0xa0,0);L('hl_loop');L('hl_read');A(0xb9,SCREEN);I(0x29,127);A(0x0d,'hilite');L('hl_write');A(0x99,SCREEN);E(0xc8);A(0xcc,'hl_len');R(0xd0,'hl_loop');E(0x60)
         L('increase');ld('cache');I(0xc9,1);far(0xd0,'key');ld('field');R(0xd0,'max127');I(0xa9,6);jmp('max_set');L('max127');I(0xa9,127);L('max_set');A(0xcd,'field_value');far(0x90,'key');far(0xf0,'key');ld('field_value');E(0x18);I(0x69,1);jmp('apply')
         L('decrease');ld('cache');I(0xc9,1);far(0xd0,'key');ld('field_value');far(0xf0,'key');E(0x38);I(0xe9,1)
         L('apply');st('aux');ld('tone');E(0xaa);A(0xbd,'edit_bases');E(0x18);A(0x6d,'field');st('edit_command');text(8,0,'VERIFYING TEMPORARY EDIT...             ');ld('edit_command');js('request');I(0xc9,1);far(0xd0,'edit_error');sb('dirty',1);jmp('select')
@@ -201,6 +222,14 @@ def build(edit=False):
     L('reset_graph');I(0xa2,0);L('copygraph')
     for p in range(0,HEIGHT*STRIDE,256):A(0xbd,TEMPLATE+p);A(0x9d,BITMAP+p)
     E(0xe8);R(0xd0,'copygraph');E(0x60)
+    if edit:
+        # Copy just twenty bytes on each bitmap row; the other ADSR stays untouched.
+        L('reset_panel');I(0xa2,0);L('panel_row')
+        A(0xbd,'rowlo');A(0x8d,'panel_load',1);A(0x8d,'panel_store',1)
+        A(0xbd,'rowhi');A(0x8d,'panel_store',2);E(0x38);I(0xe9,0x20);A(0x8d,'panel_load',2)
+        ld('panel');E(0xa8,0x18);I(0x69,20);st('panel_end')
+        L('panel_bytes');L('panel_load');A(0xb9,TEMPLATE);L('panel_store');A(0x99,BITMAP);E(0xc8);A(0xcc,'panel_end');R(0xd0,'panel_bytes')
+        E(0xe8);I(0xe0,HEIGHT);R(0xd0,'panel_row');E(0x60)
     # Plot local x=0..159 with per-panel byte offset. Self-modified absolute,Y operands avoid ZP conflicts.
     L('pixel');A(0xae,'ypos');A(0xbd,'rowlo');A(0x8d,'pixload',1);A(0x8d,'pixstore',1);A(0xbd,'rowhi');A(0x8d,'pixload',2);A(0x8d,'pixstore',2)
     ld('xpos');E(0x4a,0x4a,0x4a,0x18);A(0x6d,'panel');E(0xa8)
@@ -216,7 +245,12 @@ def build(edit=False):
     if edit:
         L('edit_names');E(*(ord(c)-32 for name in EDIT_NAMES for c in name.ljust(16)))
         L('edit_offsets');E(*EDIT_OFFSETS);L('edit_bases');E(0,0x20,0x2d,0x3a)
-        for name in ('field','field_value','aux','dirty','edit_command','sent_aux','phase'):L(name);E(0)
+        coords=[(2,15),(3,5),(3,15),(3,25),(3,35)]+[(7,p*20+i*4) for p in range(2) for i in range(4)]
+        L('hilite_lo');E(*((SCREEN+r*40+c)&255 for r,c in coords))
+        L('hilite_hi');E(*((SCREEN+r*40+c)>>8 for r,c in coords))
+        L('meter_limits');E(*(round(127*(i+1)/10) for i in range(10)))
+        L('graph_previous');E(*([0]*8))
+        for name in ('field','field_value','aux','dirty','edit_command','sent_aux','phase','graph_valid','panel_end','hilite','hl_len'):L(name);E(0)
     L('saved');E(*([0]*len(regs)))
     code=a.finish();assert BASE+len(code)<=REPLY
     bottom=SCREEN+240;dl=bytes([0x70]*3+[0x42,SCREEN&255,SCREEN>>8]+[2]*5+[0x4f,BITMAP&255,BITMAP>>8]+[0x0f]*95+[0x42,bottom&255,bottom>>8]+[2]*5+[0x41,DL&255,DL>>8]);bmp=grid_bitmap()
