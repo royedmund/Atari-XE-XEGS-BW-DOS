@@ -1,0 +1,25 @@
+name: GAIA Studio diagnostic
+on:
+  workflow_dispatch:
+  push:
+    branches: [gaia-studio-v01]
+    paths: ['PICO/firmware/gaia_*','PICO/tests/gaia_*','PICO/tests/test_gaia_diag.py','PICO/tools/build_gaia_diag.py','.github/workflows/gaia-studio.yml']
+jobs:
+  host-and-atari:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Host codec and session regressions
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -fsanitize=undefined PICO/firmware/gaia_codec.c PICO/tests/gaia_codec_test.c -o /tmp/gaia_codec_test
+          /tmp/gaia_codec_test
+          cc -std=c11 -Wall -Wextra -Werror -fsanitize=undefined PICO/firmware/gaia_codec.c PICO/firmware/gaia_session.c PICO/tests/gaia_session_test.c -o /tmp/gaia_session_test
+          /tmp/gaia_session_test
+      - name: Build Atari XEX
+        run: |
+          python3 PICO/tests/test_gaia_diag.py
+          python3 PICO/tools/build_gaia_diag.py GAIADIAG.XEX
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GAIADIAG-XEX
+          path: GAIADIAG.XEX
