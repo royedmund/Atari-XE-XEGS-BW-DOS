@@ -10,7 +10,11 @@
 
 ## Windows PICOHD File Manager
 
-[Download the portable Windows x64 build](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/picohd-manager.yml) from the latest successful run under **Artifacts**. [Setup and shortcuts](PICO/docs/picohd-manager.md). Browse offline images, exchange files with a PC, copy between drives, rename and delete. D1 stays read-only. Save As creates a new image and Save backs up the current image before replacement.
+**[Download PICOHD File Manager 1.0 for Windows x64 (ZIP)](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/releases/download/picohd-manager-v1.0/PICOHD-File-Manager-v1.0.zip)** · [Setup and shortcuts](PICO/docs/picohd-manager.md) · [Source](PICO/tools/picohd_windows.py) · [Windows builds](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/picohd-manager.yml)
+
+Extract the ZIP and run `PICOHD-File-Manager.exe`. Open a local copy of `PICOHD.IMG` to exchange files with your PC, copy between drives, create folders, rename files and delete files. The portable app is unsigned and runs without Python or a Pico connection.
+
+D1 stays read-only. Edits to D2–D4 stay in memory until saved. **Save As** creates a separate image. **Save** makes a verified backup before replacing the current image. Copies to the PC take effect immediately.
 
 ## PICOHD v003
 
