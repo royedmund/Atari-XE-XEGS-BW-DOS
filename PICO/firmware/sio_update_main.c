@@ -8,6 +8,9 @@
 #include "hardware/uart.h"
 #ifdef ATARI_PC_SERIAL
 #include "pc_serial.h"
+#ifdef ATARI_WIFI
+#include "wifi.h"
+#endif
 #endif
 #ifdef ATARI_SD_DISK
 #include "sio_disk.h"
@@ -342,9 +345,11 @@ int main(void)
     static const uint8_t id[8] = {'M','I','D','I',0,1,0,0};
 #endif
     /* Steady LED confirms firmware has reached main(), even if SIO is idle. */
+#ifndef ATARI_WIFI
     gpio_init(PICO_DEFAULT_LED_PIN);
     gpio_set_dir(PICO_DEFAULT_LED_PIN, GPIO_OUT);
     gpio_put(PICO_DEFAULT_LED_PIN, true);
+#endif
 
     uart_init(PORT, 19200);
     uart_set_format(PORT, 8, 1, UART_PARITY_NONE);
@@ -366,6 +371,7 @@ int main(void)
 #endif
 #ifdef ATARI_PC_SERIAL
     pc_serial_init();
+
 #endif
     /* Wait for an idle bus rather than starting mid-command. */
     while (!gpio_get(CMD_PIN)) tight_loop_contents();
@@ -380,6 +386,9 @@ int main(void)
             allowed = allowed && !piano_busy();
 #endif
             pc_serial_poll(allowed);
+#ifdef ATARI_WIFI
+            if(wifi_active && gpio_get(CMD_PIN))wifi_poll(allowed);
+#endif
 #endif
         }
         uint64_t deadline = time_us_64() + 20000;
@@ -441,6 +450,17 @@ int main(void)
             send_byte(0x41);sleep_us(1000);send_byte(0x43);sleep_us(1000);
             send_bytes(reply,length);send_byte(checksum(reply,length));continue;
         }
+#endif
+#ifdef ATARI_WIFI
+        if(frame[0]==MIDI_DEVICE&&frame[1]==0x71){
+            uint8_t row[48];
+            sleep_us(1000);
+            if(!gpio_get(CMD_PIN))continue;
+            if(fw_busy()||(!wifi_active&&pc_serial_active())||!wifi_reply(frame[2],frame[3],row)){send_byte(0x4e);continue;}
+            send_byte(0x41);sleep_us(1000);send_byte(0x43);sleep_us(1000);
+            send_bytes(row,48);send_byte(checksum(row,48));continue;
+        }
+        if(wifi_active)wifi_stop();
 #endif
         if(pc_serial_active()) continue;
 #endif

@@ -1,0 +1,217 @@
+#include "wifi.h"
+#include "console.h"
+#include "pico/cyw43_arch.h"
+#include "pico/rand.h"
+#include "lwip/dns.h"
+#include "lwip/tcp.h"
+#include "lwip/udp.h"
+#include "lwip/netif.h"
+#include "ff.h"
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+#include <stdlib.h>
+
+static Settings cfg;
+static bool ready,online,want,connected,tx_error;
+static const char *state="CHECK WIFI.CFG";
+static const char *session="RETURN CONNECT";
+static uint64_t retry,timeout,clock_base,ntp_due;
+static uint32_t utc;
+static unsigned generation,clock_gen;
+static struct tcp_pcb *client;
+static struct udp_pcb *ntp;
+static uint64_t nonce;
+static uint8_t last_tag,last_arg,cache[48];
+static char endpoint[40];
+static unsigned length,mode;
+static bool editing;
+
+static void drop(const char *msg){
+    if(client){tcp_arg(client,NULL);tcp_err(client,NULL);tcp_recv(client,NULL);tcp_abort(client);}
+    client=NULL;connected=false;timeout=0;generation++;session=msg;
+}
+static void lost(void *a,err_t err){client=NULL;drop("LINK CLOSED");}
+void telnet_out(const uint8_t *data,unsigned n){
+    if(client&&connected&&tcp_write(client,data,n,TCP_WRITE_FLAG_COPY)!=ERR_OK)tx_error=true;
+}
+static err_t receive(void *a,struct tcp_pcb *p,struct pbuf *b,err_t err){
+    if(!b){drop("DISCONNECTED");return ERR_ABRT;}
+    for(struct pbuf *q=b;q;q=q->next)
+        for(unsigned i=0;i<q->len;i++)console_feed(((uint8_t*)q->payload)[i]);
+    tcp_recved(p,b->tot_len);pbuf_free(b);return ERR_OK;
+}
+static err_t joined(void *a,struct tcp_pcb *p,err_t e){
+    timeout=0;connected=true;session="ONLINE";console_reset();tcp_nagle_disable(p);
+    return ERR_OK;
+}
+static unsigned port;
+static void resolved(const char *name,const ip_addr_t *ip,void *arg){
+    if((uintptr_t)arg!=generation||!online)return;
+    if(!ip){drop("DNS FAILED");return;}
+    client=tcp_new();
+    if(!client){drop("NO SOCKET");return;}
+    tcp_err(client,lost);tcp_recv(client,receive);
+    if(tcp_connect(client,ip,port,joined)!=ERR_OK)drop("CONNECT FAILED");
+}
+static void dial(void){
+    if(!online||connected||timeout)return;
+    char host[64];
+    strcpy(host,*endpoint?endpoint:cfg.host);
+    char *colon=strchr(host,':');
+    port=cfg.port;
+    if(colon){
+        char *end;unsigned long v=strtoul(colon+1,&end,10);
+        if(*end||v<1||v>65535){session="INVALID PORT";return;}
+        *colon=0;port=v;
+    }
+    if(!*host){session="TYPE HOST:PORT";return;}
+    session="CONNECTING";timeout=time_us_64()+20000000;generation++;
+    ip_addr_t ip;
+    err_t e=dns_gethostbyname(host,&ip,resolved,(void*)(uintptr_t)generation);
+    if(e!=ERR_INPROGRESS)resolved(host,e==ERR_OK?&ip:NULL,(void*)(uintptr_t)generation);
+}
+static void clock_rx(void *a,struct udp_pcb *u,struct pbuf *p,const ip_addr_t *ip,u16_t src){
+    uint8_t b[48];
+    if(src==123&&pbuf_copy_partial(p,b,48,0)==48&&(b[0]&7)==4&&(b[0]>>6)!=3&&
+       b[1]&&b[1]<16&&!memcmp(b+24,&nonce,8)){
+        uint32_t sec=((uint32_t)b[40]<<24)|((uint32_t)b[41]<<16)|(b[42]<<8)|b[43];
+        sec-=2208988800u;
+        if(sec>1704067200u&&sec<4102444800u){
+            utc=sec;clock_base=time_us_64();ntp_due=clock_base+3600000000ull;
+            udp_remove(ntp);ntp=NULL;
+        }
+    }
+    pbuf_free(p);
+}
+static void clock_dns(const char *s,const ip_addr_t *ip,void *arg){
+    if((uintptr_t)arg!=clock_gen||!online||!ip||ntp)return;
+    ntp=udp_new();
+    if(!ntp)return;
+    if(udp_connect(ntp,ip,123)!=ERR_OK){udp_remove(ntp);ntp=NULL;return;}
+    udp_recv(ntp,clock_rx,NULL);
+    uint8_t data[48]={0x23};
+    nonce=get_rand_64();memcpy(data+40,&nonce,8);
+    struct pbuf *p=pbuf_alloc(PBUF_TRANSPORT,48,PBUF_RAM);
+    if(p){pbuf_take(p,data,48);udp_send(ntp,p);pbuf_free(p);}
+}
+static void sync_clock(uint64_t now){
+    clock_gen++;ntp_due=now+60000000;
+    if(ntp){udp_remove(ntp);ntp=NULL;}
+    ip_addr_t ip;
+    err_t e=dns_gethostbyname(cfg.ntp,&ip,clock_dns,(void*)(uintptr_t)clock_gen);
+    if(e!=ERR_INPROGRESS)clock_dns(cfg.ntp,e==ERR_OK?&ip:NULL,(void*)(uintptr_t)clock_gen);
+}
+static void clock_text(char *line){
+    if(!utc){strcpy(line,"TIME   AWAITING NTP");return;}
+    time_t t=utc+(time_us_64()-clock_base)/1000000;
+    if(cfg.sydney){
+        t+=36000;
+        struct tm d=*gmtime(&t);
+        // First Sunday, 02:00 standard time for both transitions.
+        bool after=d.tm_mday-d.tm_wday>=1&&(d.tm_wday||d.tm_mday>7||d.tm_hour>=2);
+        if(d.tm_mon<3||d.tm_mon>9||(d.tm_mon==3&&!after)||(d.tm_mon==9&&after))t+=3600;
+    }
+    strftime(line,41,cfg.sydney?"SYDNEY  %Y-%m-%d  %H:%M:%S":"UTC     %Y-%m-%d  %H:%M:%S",gmtime(&t));
+}
+bool wifi_active;
+static bool serve;
+static uint64_t lease;
+void wifi_stop(void){
+    wifi_files(false,false,NULL,false);
+    drop("RETURN CONNECT");
+    clock_gen++;
+    if(ntp){udp_remove(ntp);ntp=NULL;}
+    if(ready)cyw43_arch_deinit();
+    ready=online=want=wifi_active=serve=false;
+    retry=0;state="CHECK WIFI.CFG";
+    memset(&cfg,0,sizeof cfg);
+}
+static void wifi_start(void){
+    static FIL file;
+    static char data[1025];
+    UINT n=0;
+    if(f_open(&file,"0:/WIFI.CFG",FA_READ)!=FR_OK)return;
+    FRESULT code=f_read(&file,data,sizeof data,&n);
+    f_close(&file);
+    bool valid=code==FR_OK&&n<sizeof data&&!memchr(data,0,n)&&parse_settings(&cfg,data);
+    memset(data,0,sizeof data);
+    if(!valid)return;
+    state="RADIO ERROR";
+    if(cyw43_arch_init_with_country(CYW43_COUNTRY_AU))return;
+    cyw43_arch_enable_sta_mode();
+    cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN,1);
+    ready=true;want=cfg.automatic;state="OFFLINE";
+}
+void wifi_poll(bool allowed){
+    if(!allowed||time_us_64()>lease){wifi_stop();return;}
+    if(!ready)return;
+    cyw43_arch_poll();
+    uint64_t now=time_us_64();
+    int link=cyw43_tcpip_link_status(&cyw43_state,CYW43_ITF_STA);
+    online=link==CYW43_LINK_UP;
+    if(!online){
+        if(client||timeout)drop("WI-FI LOST");
+        if(want&&now>=retry){
+            retry=now+25000000;state="JOINING";
+            if(cyw43_arch_wifi_connect_async(cfg.ssid,cfg.password,CYW43_AUTH_WPA2_AES_PSK))state="JOIN FAILED";
+        }else if(link<0)state=link==CYW43_LINK_BADAUTH?"CHECK PASSWORD":"RETRY PENDING";
+        else if(!strcmp(state,"CONNECTED"))state="OFFLINE";
+    }else{
+        state="CONNECTED";
+        if(mode==2&&cfg.sync&&now>=ntp_due)sync_clock(now);
+        if(timeout&&now>=timeout)drop("TIMEOUT");
+        if(tx_error){drop("SEND FAILED");tx_error=false;}
+    }
+    wifi_files(allowed,online&&serve&&cfg.files,cfg.key,cfg.updates);
+}
+static void key(uint8_t c){
+    if(connected){
+        if(c==155)telnet_out((uint8_t[]){13,10},2);
+        else if(c>=28&&c<=31)telnet_out((uint8_t[]){27,'[',"ABDC"[c-28]},3);
+        else{if(c==126)c=8;if(c==127)c=9;if(c<128)telnet_out(&c,1);}
+        return;
+    }
+    if(c==27){drop("RETURN CONNECT");editing=false;length=0;endpoint[0]=0;return;}
+    if(timeout)return;
+    if(c==155){dial();return;}
+    if(!editing){editing=true;length=0;}
+    if(c==126&&length)length--;
+    if(c>=33&&c<126&&length<39)endpoint[length++]=c;
+    endpoint[length]=0;
+}
+bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
+    if((tag&0xfc)!=0x58)return false;
+    if(!wifi_active){
+        if((tag&2)||(arg!=4&&arg!=5&&arg!=6))return false;
+        wifi_start();wifi_active=true;last_tag=0;
+    }
+    lease=time_us_64()+3000000;
+    if(tag==last_tag&&arg==last_arg){memcpy(out,cache,48);return true;}
+    last_tag=tag;last_arg=arg;
+    memset(out,0,48);memcpy(out,"WF1",3);
+    if(tag&2)key(arg);
+    else if(arg==1){want=true;retry=0;}
+    else if(arg==2){wifi_stop();mode=0;}
+    else if(arg==7&&mode==0)serve=cfg.files&&!serve;
+    else if(arg==6){mode=2;cfg.sync=true;ntp_due=0;want=true;}
+    else if(arg==3&&mode==2){cfg.sync=true;ntp_due=0;}
+    else if(arg==4){drop("RETURN CONNECT");mode=1;editing=false;length=0;endpoint[0]=0;want=true;}
+    else if(arg==5){mode=0;want=true;}
+    out[3]=online;out[4]=connected;
+    if(connected)out[5]=console_row(out+8);
+    else{
+        static unsigned row;
+        char line[84]={0};
+        switch(row++%5){
+        case 0:out[5]=4;snprintf(line,sizeof line,"WI-FI   %s",state);break;
+        case 1:out[5]=6;snprintf(line,sizeof line,"IP      %s",online&&netif_default?ip4addr_ntoa(netif_ip4_addr(netif_default)):"-");break;
+        case 2:out[5]=8;if(mode==2||utc)clock_text(line);break;
+        case 3:out[5]=13;if(mode==1)snprintf(line,sizeof line,"%s",editing||*endpoint?endpoint:cfg.host);
+               else if(!mode)snprintf(line,sizeof line,"FILE MANAGER   %s",serve?"ACTIVE":cfg.files?"OFF":"NOT CONFIGURED");break;
+        default:out[5]=16;snprintf(line,sizeof line,"%s",mode==1?session:"");break;
+        }
+        for(unsigned i=0;i<40&&line[i];i++)out[8+i]=line[i]<96?line[i]-32:line[i];
+    }
+    memcpy(cache,out,48);return true;
+}

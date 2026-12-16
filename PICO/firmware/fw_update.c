@@ -18,7 +18,11 @@
 #define SLOT_A (XIP_BASE + 0x10000u)
 #define SLOT_B (XIP_BASE + 0x110000u)
 #define SLOT_SIZE 0x100000u
+#ifdef ATARI_WIFI
+#define MAX_IMAGE SLOT_SIZE
+#else
 #define MAX_IMAGE (256u * 1024u)
+#endif
 #define SECTOR 4096u
 #define CONFIRM 0xa55au
 enum { NONE, CHECKING, VALID, REJECTED, WRITING, STAGED, FAILED };
@@ -26,10 +30,23 @@ enum { E_FILE=1, E_FORMAT, E_VERSION, E_HASH, E_PARTITION, E_CORE,
        E_FLASH, E_VERIFY, E_DISABLED, E_BOOT };
 /* Retained in the linked image and used by the package generator. */
 static volatile const uint8_t build_tag[16] = {
+#ifdef ATARI_WIFI
+    'A','T','A','R','I','S','I','O','-','W','2','3','5',
+#else
     'A','T','A','R','I','S','I','O','-','R','P','2','3',
+#endif
     ATARI_FW_MAJOR,ATARI_FW_MINOR,ATARI_FW_PATCH
 };
+#ifdef ATARI_WIFI
+static uint8_t first[SECTOR] __attribute__((aligned(4)));
+static uint8_t block[SECTOR+15] __attribute__((aligned(4)));
+static uint8_t expected[32];
+static FIL stream;
+static pico_sha256_state_t rolling;
+static bool opened,hashing;
+#else
 static uint8_t image[MAX_IMAGE] __attribute__((aligned(4)));
+#endif
 static uint8_t work[SECTOR] __attribute__((aligned(4)));
 static uint8_t verify[SECTOR] __attribute__((aligned(4)));
 static atomic_bool core_ready, pause_requested, paused;
@@ -105,6 +122,31 @@ static void preflight(void) {
     }
     for(unsigned i=0;i<3;i++) installed[i]=build_tag[13+i];
     if(version(candidate)<=version(installed)) { f_close(&file); reject(E_VERSION); return; }
+#ifdef ATARI_WIFI
+    // Scan the full image including markers split across two sectors.
+    pico_sha256_state_t sha;sha256_result_t digest;
+    if(pico_sha256_start_blocking(&sha,SHA256_BIG_ENDIAN,false)!=PICO_OK){
+        f_close(&file);reject(E_HASH);return;
+    }
+    unsigned matches=0;
+    bool ok=true;
+    for(unsigned pos=0;pos<size;pos+=SECTOR){
+        if(f_read(&file,block+15,SECTOR,&n)!=FR_OK||n!=SECTOR){ok=false;break;}
+        pico_sha256_update_blocking(&sha,block+15,SECTOR);
+        for(unsigned i=pos?0:15;i<SECTOR;i++){
+            unsigned j=0;while(j<13&&block[i+j]==build_tag[j])j++;
+            if(j==13){
+                if(memcmp(block+i+13,candidate,3))ok=false;
+                matches++;
+            }
+        }
+        memcpy(block,block+SECTOR,15);
+    }
+    pico_sha256_finish(&sha,&digest);
+    if(f_close(&file)!=FR_OK||!ok||matches!=1){reject(E_FORMAT);return;}
+    if(memcmp(digest.bytes,header+16,32)){reject(E_HASH);return;}
+    memcpy(expected,digest.bytes,32);
+#else
     if(f_read(&file,image,size,&n)!=FR_OK || n!=size) { f_close(&file); reject(E_FILE); return; }
     if(f_close(&file)!=FR_OK) { reject(E_FILE); return; }
     /* Match the candidate's embedded project/version marker, not just its filename. */
@@ -122,6 +164,7 @@ static void preflight(void) {
     pico_sha256_update_blocking(&sha,image,size);
     pico_sha256_finish(&sha,&digest);
     if(memcmp(digest.bytes,header+16,32)!=0) { reject(E_HASH); return; }
+#endif
     if(!select_target()) { reject(E_PARTITION); return; }
     state=VALID;
 }
@@ -132,6 +175,10 @@ static int flash_op(unsigned op,uint32_t addr,uint8_t *buf) {
     return rom_flash_op(flags,addr,SECTOR,buf);
 }
 static void fail(unsigned e) {
+#ifdef ATARI_WIFI
+    if(hashing){sha256_result_t d;pico_sha256_finish(&rolling,&d);hashing=false;}
+    if(opened){f_close(&stream);opened=false;}
+#endif
     error=e; state=FAILED; atomic_store(&pause_requested,false);
 }
 static void program_step(void) {
@@ -140,15 +187,36 @@ static void program_step(void) {
         if(!select_target()) { fail(E_PARTITION); return; }
         atomic_store(&pause_requested,true);
         if(!wait_core(true)) { fail(E_CORE); return; }
+#ifdef ATARI_WIFI
+        if(f_open(&stream,"0:/UPDATE/ATARISIO.UPD",FA_READ)!=FR_OK){fail(E_FILE);return;}
+        opened=true;UINT n;
+        if(f_lseek(&stream,48)!=FR_OK||f_read(&stream,first,SECTOR,&n)!=FR_OK||n!=SECTOR){fail(E_FILE);return;}
+        if(pico_sha256_start_blocking(&rolling,SHA256_BIG_ENDIAN,false)!=PICO_OK){fail(E_HASH);return;}
+        hashing=true;pico_sha256_update_blocking(&rolling,first,SECTOR);
+#endif
         /* Invalidate old inactive image before changing any of its data. */
         if(flash_op(CFLASH_OP_VALUE_ERASE,target,NULL)!=0) { fail(E_FLASH); return; }
         offset=SECTOR; phase=1; return;
     }
     if(offset>=size) offset=0; /* publish the image's first sector last */
+#ifdef ATARI_WIFI
+    uint8_t *payload=offset?block:first;
+    if(offset){
+        UINT n;
+        if(f_read(&stream,block,SECTOR,&n)!=FR_OK||n!=SECTOR){fail(E_FILE);return;}
+        pico_sha256_update_blocking(&rolling,block,SECTOR);
+    }else{
+        sha256_result_t d;pico_sha256_finish(&rolling,&d);hashing=false;
+        opened=false;
+        if(f_close(&stream)!=FR_OK||memcmp(d.bytes,expected,32)){fail(E_HASH);return;}
+    }
+#else
+    uint8_t *payload=image+offset;
+#endif
     if(offset && flash_op(CFLASH_OP_VALUE_ERASE,target+offset,NULL)!=0) { fail(E_FLASH); return; }
-    if(flash_op(CFLASH_OP_VALUE_PROGRAM,target+offset,image+offset)!=0) { fail(E_FLASH); return; }
+    if(flash_op(CFLASH_OP_VALUE_PROGRAM,target+offset,payload)!=0) { fail(E_FLASH); return; }
     if(flash_op(CFLASH_OP_VALUE_READ,target+offset,verify)!=0 ||
-        memcmp(verify,image+offset,SECTOR)!=0) { fail(E_VERIFY); return; }
+        memcmp(verify,payload,SECTOR)!=0) { fail(E_VERIFY); return; }
     done+=SECTOR;
     if(offset==0) {
         state=STAGED;

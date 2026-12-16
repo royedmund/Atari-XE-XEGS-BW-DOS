@@ -22,7 +22,13 @@
 #include <stdio.h>
 
 #define PC uart1
+#ifdef ATARI_WIFI
+#define UPDATE_MAX (1024u*1024u+48u)
+static char *network_reply;
+static bool network_owns, network_updates;
+#else
 #define UPDATE_MAX (256u*1024u+48u)
+#endif
 #define STR1(x) #x
 #define STR(x) STR1(x)
 #define MAX_BYTES 8388480u
@@ -167,7 +173,12 @@ static const char *sync_status(void){
     default:return "SYNC OFF\n";
     }
 }
-static void say(const char *s){uart_puts(PC,s);}
+static void say(const char *s){
+#ifdef ATARI_WIFI
+    if(network_reply){snprintf(network_reply,544,"%s",s);return;}
+#endif
+    uart_puts(PC,s);
+}
 static void touch(void){deadline=time_us_64()+10000000u;}
 static uint32_t crc_add(uint32_t v,const uint8_t *p,unsigned n){
     while(n--){v^=*p++;for(unsigned i=0;i<8;i++)v=(v>>1)^((v&1)?0xedb88320u:0);}
@@ -350,6 +361,9 @@ static void command(bool allowed){
         if(!xfer_name(raw,safe)||!strcmp(safe,"SERPART.BAK")){say("ERR NAME\n");return;}
         const char *dir=NULL;
         updating=!strcmp(a,"UPDATE");
+#ifdef ATARI_WIFI
+        if(updating&&network_reply&&!network_updates){say("ERR DISABLED\n");return;}
+#endif
         hd_patch_upload=!strcmp(a,"HDPATCH");
         if(hd_patch_upload){
             if(!patch_handoff||strcmp(op,"PUT")||strcmp(safe,"HDWRITE.PND")||len<672u||len>148u+512u*524u||
@@ -446,6 +460,12 @@ void pc_serial_poll(bool allowed){
     }
 #endif
     if((active||hd_unit)&&time_us_64()>=deadline){hd_unit=0;cancel();used=0;discard=false;}
+#ifdef ATARI_WIFI
+    if(network_owns){
+        pc_rx_tail=pc_rx_head;
+        return;
+    }
+#endif
     /* Bounded receive polling. The PC waits for a response to each line.
      * FatFs calls may still block: use only with the Atari idle. */
     for(unsigned i=0;i<64&&gpio_get(2)&&pc_rx_tail!=pc_rx_head;i++){
@@ -463,3 +483,26 @@ void pc_serial_poll(bool allowed){
         if(!discard)line[used++]=ch;
     }
 }
+
+#ifdef ATARI_WIFI
+void pc_network_end(void){
+    if(network_owns){
+        if(active)cancel();
+        hd_unit=0;network_owns=false;used=0;discard=false;
+    }
+}
+void pc_network(char *cmd,char *reply,bool allowed,bool updates){
+    strcpy(reply,"ERR BUSY");
+    if(!allowed||strlen(cmd)>=sizeof line)return;
+#ifdef ATARI_PC_TERMINAL
+    if(!term_parser_allowed(&terminal))return;
+#endif
+    if(!network_owns&&(active||hd_unit||used||discard))return;
+    network_updates=updates;
+    network_reply=reply;
+    strcpy(line,cmd);
+    command(allowed);
+    network_reply=NULL;
+    network_owns=active||hd_unit;
+}
+#endif
