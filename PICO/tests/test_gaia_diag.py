@@ -3,7 +3,7 @@ import struct
 from test_midimon import CPU as MonitorCPU
 from build_gaia_diag import build, BASE, CH, REPLY
 class CPU(MonitorCPU):
-    def __init__(self, fail=False, fail_common=False, slow=False,dump=False,partial=False):
+    def __init__(self, fail=False, fail_common=False, slow=False,dump=False,partial=False,repaired=False):
         super().__init__(fail=fail)
         self.m=bytearray(65536);self.pc=BASE
         data=build(dump);p=2
@@ -12,7 +12,7 @@ class CPU(MonitorCPU):
             self.m[s:e+1]=data[p:p+n];p+=n
         self.m[CH]=255
         for p,v in zip(self.regs,self.saved):self.m[p]=v
-        self.op=0;self.polled=0;self.fail_common=fail_common;self.slow=slow;self.dump=dump;self.partial=partial
+        self.op=0;self.polled=0;self.fail_common=fail_common;self.slow=slow;self.dump=dump;self.partial=partial;self.repaired=repaired
     def sio(self):
         m=self.m;op=m[0x30a];self.commands.append(op)
         assert m[0x300:0x304]==bytes([0x6d,1,0x6c,0x40])
@@ -23,9 +23,10 @@ class CPU(MonitorCPU):
         r=bytearray(76);r[:5]=b'GSH!\x01';r[5]=2 if op or self.polled<(100 if self.slow and self.op==2 else 1) else (4 if self.fail_common and self.op==2 else 3)
         if not op:self.polled+=1
         r[6]=0x10;r[7]=self.op
-        if self.op==6:
-            if r[5]==3 and self.partial:r[5]=4
-            r[8]=56;r[10]=1 if self.partial else 25;r[11]=25;r[12]=2;r[13]=1 if self.partial else 0
+        if self.op in (6,11):
+            partial=self.partial or (self.repaired and self.op==6)
+            if r[5]==3 and partial:r[5]=4
+            r[8]=56;r[10]=1 if partial else 25;r[11]=25;r[12]=2;r[13]=1 if partial else 0
             r[14:16]=bytes([0x34,0x12]);r[16:41]=bytes([61]+[62]*3+[129]+[81]*3+[8]+[66]*16);r[41:66]=bytes(range(25))
         elif self.op in (2,7):r[8]=61;r[10:22]=b'TEST GAIA   '
         elif self.op>=3:r[8]=62;r[10]=self.op;r[22]=0x60;r[25]=0x30;r[31]=0x70
@@ -65,4 +66,7 @@ if __name__=='__main__':
     c.m[CH]=28;c.run_to();assert c.exited
     c=CPU(dump=True,partial=True);c.until('PARTIAL DUMP',21)
     assert 'REASON: 01' in c.line(5) and c.line(19)[32:38]=='!01/04'
+    assert [x for x in c.commands if x]==[1,6,11,7,8,9,10]
+    c=CPU(dump=True,repaired=True);c.until('COMPLETE PATCH CACHED',21)
+    assert [x for x in c.commands if x]==[1,6,11,7,8,9,10]
     print('PASS GAIADIAG mocked SIO, discovery, 3 tone displays, failure, exit')

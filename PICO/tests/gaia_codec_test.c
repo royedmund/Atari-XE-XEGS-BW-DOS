@@ -14,4 +14,14 @@ int main(void){uint8_t b[280],usb[376],data[62],dev=0;gaia_rx rx={0};
   for(size_t i=0;i<count;i++){uint8_t rt[]={0x1f,0xfe,0,0};assert(!gaia_usb_feed(&rx,rt,1));assert(gaia_usb_feed(&rx,usb+i*4,1)==(i+1==count));}
   assert(rx.len==n&&!memcmp(rx.bytes,b,n));assert(gaia_decode_block(rx.bytes,rx.len,dev,block,data,sizeof data));assert(data[s[3]-1]==s[3]-1);b[n-2]^=1;assert(!gaia_decode_block(b,n,dev,block,data,sizeof data));
  }
+ const uint8_t start[]={4,0xf0,0x41,0x10}, orphan[]={4,0,0,0};
+ assert(gaia_usb_feed(&rx,orphan,0)==0);
+ assert(gaia_usb_feed(&rx,start,0)==0);
+ size_t k=gaia_usb_encode(id,sizeof id,0,usb,sizeof usb);
+ assert(gaia_usb_feed(&rx,usb,0)==-1&&rx.active&&rx.len==3);
+ for(size_t i=1;i<k;i++)assert(gaia_usb_feed(&rx,usb+i*4,0)==(i+1==k));
+ assert(gaia_identity_reply(rx.bytes,rx.len,&dev));
+ assert(gaia_dump_range(128+60,2,b)==17&&b[6]==0x11&&b[9]==1&&b[10]==60&&b[14]==2);
+ assert(b[15]==gaia_checksum(b+7,8));
+ assert(!gaia_dump_range(62,1,b)&&!gaia_dump_range(128,17,b));
  const uint8_t bad[]={4,0xf0,0x41,0xf7};assert(gaia_usb_feed(&rx,bad,0)==-1);assert(!rx.active);printf("GAIA codec: identity, read requests, validated temporary edits, USB roundtrip and rejection PASS\n");return 0;}

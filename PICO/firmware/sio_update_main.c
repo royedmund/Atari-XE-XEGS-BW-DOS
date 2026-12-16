@@ -289,8 +289,10 @@ static void usb_worker(void) {
                         if(gaia_busy(&gs)){
                             uint8_t buf[64];uint16_t n=0;
                             int rc=otg_receive(buf,&n);
-                            if(rc<0)gaia_session_disconnect(&gs);
+                            if(rc<0)break;
                             else if(rc>0&&n<=sizeof buf)gaia_session_receive(&gs,buf,n);
+                            sleep_us(100);
+                            continue;
                         }
                     }else
 #endif
@@ -465,7 +467,7 @@ int main(void)
         /* GSH protocol uses previously unused 0x6c, not legacy G (updater). */
         if(frame[1]==0x6c&&frame[3]==0){
             unsigned op=frame[2];uint8_t reply[GAIA_REPLY];
-            if(op>10||fw_busy()||(op&&(!atomic_load(&rx_available)||
+            if(op>11||fw_busy()||(op&&(!atomic_load(&rx_available)||
                 atomic_load(&rx_fault)||usb_status()==USB_PLAYING||rx_lease()||piano_busy()
 #ifdef ATARI_FILE_TRANSFER
                 ||sio_xfer_active()

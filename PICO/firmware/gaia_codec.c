@@ -15,7 +15,26 @@ size_t gaia_set_tone(uint8_t d,unsigned tone,unsigned offset,unsigned value,uint
  header(out,d,0x12);out[7]=0x10;out[8]=0;out[9]=(uint8_t)tone;out[10]=(uint8_t)offset;out[11]=(uint8_t)value;out[12]=gaia_checksum(out+7,5);out[13]=0xf7;return 14;
 }
 size_t gaia_usb_encode(const uint8_t *p,size_t n,unsigned cable,uint8_t *out,size_t cap){if(cable>15||n<2||n>GAIA_MSG_MAX||p[0]!=0xf0||p[n-1]!=0xf7||!data7(p+1,n-2)||cap<4*((n+2)/3))return 0;size_t count=0;while(n){size_t k=n>3?3:n;uint8_t *q=out+4*count++;q[0]=(uint8_t)((cable<<4)|(n>3?4:4+k));q[1]=q[2]=q[3]=0;memcpy(q+1,p,k);p+=k;n-=k;}return count;}
-int gaia_usb_feed(gaia_rx *rx,const uint8_t p[4],unsigned cable){if(cable>15||(p[0]>>4)!=cable)return 0;unsigned cin=p[0]&15;if(cin==15&&p[1]>=0xf8)return 0;if(cin<4||cin>7)return 0;if(cin==5&&!rx->active&&p[1]!=0xf7)return 0;unsigned count=cin==4?3:cin-4;bool end=cin!=4;for(unsigned i=1;i<=count;i++){uint8_t b=p[i];if(b==0xf0&&!rx->active){rx->active=true;rx->len=0;}else if(!rx->active||b==0xf0||(b>=128&&!(b==0xf7&&end&&i==count)))goto bad;if(rx->len==sizeof rx->bytes)goto bad;rx->bytes[rx->len++]=b;}if(end){if(p[count]!=0xf7)goto bad;rx->active=false;return 1;}return 0;bad:rx->active=false;rx->len=0;return -1;}
+int gaia_usb_feed(gaia_rx *rx,const uint8_t p[4],unsigned cable){
+    if(cable>15||(p[0]>>4)!=cable)return 0;
+    unsigned cin=p[0]&15;
+    if(cin<4||cin>7)return 0;
+    bool abandoned=false;
+    /* A fresh F0 is a synchronization boundary, even after a lost EOX. */
+    if(p[1]==0xf0){abandoned=rx->active;rx->active=false;rx->len=0;}
+    else if(!rx->active)return 0;
+    unsigned count=cin==4?3:cin-4;bool end=cin!=4;
+    for(unsigned i=1;i<=count;i++){
+        uint8_t b=p[i];
+        if(b==0xf0&&!rx->active){rx->active=true;rx->len=0;}
+        else if(!rx->active||b==0xf0||(b>=128&&!(b==0xf7&&end&&i==count)))goto bad;
+        if(rx->len==sizeof rx->bytes)goto bad;
+        rx->bytes[rx->len++]=b;
+    }
+    if(end){if(p[count]!=0xf7)goto bad;rx->active=false;return 1;}
+    return abandoned?-1:0;
+bad:rx->active=false;rx->len=0;return -1;
+}
 
 /* Full temporary patch RQ1, independently verified against Roland's example
  * and Grauw's documented broadcast request. No DT1 is transmitted. */
@@ -59,4 +78,36 @@ void gaia_dump_summary(const gaia_dump *d,uint8_t reason,uint8_t out[GAIA_DUMP_S
     out[4]=(uint8_t)d->bytes;out[5]=(uint8_t)(d->bytes>>8);
     memcpy(out+6,d->coverage,GAIA_DUMP_BLOCKS);
     memcpy(out+31,d->checksum,GAIA_DUMP_BLOCKS);
+}
+
+/* Small RQ1 reads stay within the documented sparse patch layout. */
+bool gaia_dump_missing(const gaia_dump *d,unsigned from,unsigned *offset,unsigned *size){
+    for(unsigned b=0;b<GAIA_DUMP_BLOCKS;b++){
+        unsigned off,n;gaia_dump_layout(b,&off,&n);
+        unsigned end=off+n;
+        if(from>off)off=from;
+        while(off<end&&marked(d,off))off++;
+        if(off>=end)continue;
+        *offset=off;unsigned k=0;
+        while(off+k<end&&k<16&&!marked(d,off+k))k++;
+        *size=k;return true;
+    }
+    return false;
+}
+bool gaia_dump_covered(const gaia_dump *d,unsigned off,unsigned size){
+    if(off>=GAIA_DUMP_SPAN||size>GAIA_DUMP_SPAN-off)return false;
+    for(unsigned i=0;i<size;i++)if(!marked(d,off+i))return false;
+    return true;
+}
+size_t gaia_dump_range(unsigned off,unsigned size,uint8_t out[17]){
+    if(!size||size>16)return 0;
+    for(unsigned b=0;b<GAIA_DUMP_BLOCKS;b++){
+        unsigned start,n;gaia_dump_layout(b,&start,&n);
+        if(off<start||off>=start+n||size>start+n-off)continue;
+        header(out,0x7f,0x11);
+        const uint8_t as[]={0x10,0,(uint8_t)(off/128),(uint8_t)(off%128),0,0,0,(uint8_t)size};
+        memcpy(out+7,as,sizeof as);out[15]=gaia_checksum(as,sizeof as);out[16]=0xf7;
+        return 17;
+    }
+    return 0;
 }

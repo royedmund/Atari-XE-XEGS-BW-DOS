@@ -14,6 +14,9 @@ typedef struct {
     uint8_t complete, valid, rejected;
     uint16_t bytes;
 } gaia_dump;
+bool gaia_dump_missing(const gaia_dump *d,unsigned from,unsigned *offset,unsigned *size);
+bool gaia_dump_covered(const gaia_dump *d,unsigned off,unsigned size);
+size_t gaia_dump_range(unsigned off,unsigned size,uint8_t out[17]);
 size_t gaia_dump_request(uint8_t out[17]);
 bool gaia_dump_layout(unsigned index, unsigned *offset, unsigned *size);
 bool gaia_dump_accept(gaia_dump *dump,const uint8_t *p,size_t n,uint8_t device);
