@@ -26,7 +26,10 @@ def envelope_points(a,d,s,r):
     for v,y in ((a,15),(d,78-(s>>1))):x+=2+(v>>2);points.append((x,y))
     x+=32;points.append((x,points[-1][1]));x+=2+(r>>2);points.append((x,78));return points
 
-def build():
+EDIT_NAMES=("WAVE","CUTOFF","RESONANCE","AMP LEVEL","LFO RATE","FILTER ATTACK","FILTER DECAY","FILTER SUSTAIN","FILTER RELEASE","AMP ATTACK","AMP DECAY","AMP SUSTAIN","AMP RELEASE")
+EDIT_OFFSETS=(0,0x0c,0x0f,0x15,0x1d,0x10,0x11,0x12,0x13,0x17,0x18,0x19,0x1a)
+
+def build(edit=False):
     a=ASM(BASE);L=a.label;E=a.e;A=a.a;I=a.i;R=a.r
     counter=0
     def far(op,label):
@@ -52,14 +55,15 @@ def build():
     I(0xa2,0);I(0xa9,0);L('clear')
     for p in range(0,1024,256):A(0x9d,SCREEN+p)
     E(0xe8);R(0xd0,'clear');sb(CH,255);sb('tone',1);sb('cache',0)
-    text(0,0,'PICO MIDI STUDIO: GAIA PATCH VIEW 0.4')
+    text(0,0,'PICO MIDI STUDIO: GAIA EDIT 0.1' if edit else 'PICO MIDI STUDIO: GAIA PATCH VIEW 0.4')
     text(1,0,'PATCH: ');text(2,0,'TONE 1   WAVE:          1 2 3 SELECT')
     text(3,0,'CUT: ---  RES: ---  AMP: ---  LFO: ---')
-    text(4,0,'NORMALISED ADSR / READ ONLY')
+    text(4,0,'TEMPORARY PATCH ONLY' if edit else 'NORMALISED ADSR / READ ONLY')
     text(5,2,'FILTER ENVELOPE     AMP ENVELOPE')
     text(6,0,' A   D   S   R       A   D   S   R')
-    text(9,0,'RETURN REFRESH / ESC EXIT / NO WRITES')
+    text(9,0,'N/P FIELD +/- EDIT U UNDO R RESTORE' if edit else 'RETURN REFRESH / ESC EXIT / NO WRITES')
     L('refresh');sb('cache',0);js('clear_values')
+    if edit:sb('field',1);sb('aux',0);sb('dirty',0)
     text(8,0,'IDENTIFYING GAIA...                     ');request(1)
     text(8,0,'CAPTURING TEMPORARY PATCH...            ');request(6)
     ld('state');I(0xc9,3);far(0xf0,'capture_complete')
@@ -73,7 +77,7 @@ def build():
     request(7);sb('cache',1)
     I(0xa2,0);L('name');A(0xbd,REPLY+10);I(0xc9,32);R(0x90,'blank');I(0xc9,96);R(0x90,'convert');I(0xc9,127);R(0xb0,'blank');I(0x29,0xdf);L('convert');E(0x38);I(0xe9,32);jmp('name_store');L('blank');I(0xa9,0);L('name_store');A(0x9d,SCREEN+40+7);E(0xe8);I(0xe0,12);R(0xd0,'name')
     L('select');ld('cache');I(0xc9,1);far(0xd0,'key');text(8,0,'READING CACHED TONE...                  ');ld('tone');E(0x18);I(0x69,7);js('request');I(0xc9,1);far(0xd0,'fatal')
-    ld('tone');E(0x18);I(0x69,16);st(SCREEN+2*40+5)
+    L('render');ld('tone');E(0x18);I(0x69,16);st(SCREEN+2*40+5)
     # Wave type name: eight padded screen-code characters.
     ld(REPLY+10);I(0xc9,7);R(0x90,'waveok');I(0xa9,7);L('waveok');E(0x0a,0x0a,0x0a,0xaa)
     for i in range(8):A(0xbd,'waves',i);st(SCREEN+2*40+15+i)
@@ -93,12 +97,42 @@ def build():
                 ld(REPLY+10+off+2);E(0x4a);st('tmp');I(0xa9,78);E(0x38);A(0xed,'tmp');st('yend')
             else:sb('yend',78)
             js('line')
-    text(8,0,'CACHED 25/25 BLOCKS / 1683 BYTES        ');jmp('key')
+    if edit:
+        js('field_label')
+        ld('dirty');far(0xf0,'clean')
+        text(8,0,'TEMP EDITED / ESC LEAVES CHANGES        ');jmp('key')
+        L('clean');text(8,0,'RETURN READ / ESC EXIT / TEMP ONLY      ');jmp('key')
+    else:text(8,0,'CACHED 25/25 BLOCKS / 1683 BYTES        ');jmp('key')
     L('partial');sb('cache',0);js('clear_values');text(8,0,'INCOMPLETE PATCH - RETURN TO RETRY      ');jmp('key')
-    L('fatal');sb('cache',0);js('clear_values');text(8,0,'ERROR: SIO --- / GAIA STATE ---         ');number(0x303,8,11);number('state',8,28);jmp('key')
-    L('clear_values');js('reset_graph');text(1,0,'PATCH:                                  ');text(2,0,'TONE -   WAVE: ---      1 2 3 SELECT    ');text(3,0,'CUT: ---  RES: ---  AMP: ---  LFO: ---');text(7,0,'--- --- --- ---     --- --- --- ---     ');E(0x60)
-    L('key');ld(CH);I(0xc9,255);R(0xf0,'key');E(0x48);sb(CH,255);E(0x68);I(0xc9,28);far(0xf0,'exit');I(0xc9,12);far(0xf0,'refresh')
+    L('fatal');sb('cache',0);
+    if edit:sb('dirty',0)
+    js('clear_values');text(8,0,'ERROR: SIO --- / GAIA STATE ---         ');number(0x303,8,11);number('state',8,28);jmp('key')
+    L('clear_values');js('reset_graph');text(1,0,'PATCH:                                  ');text(2,0,'TONE -   WAVE: ---      1 2 3 SELECT    ');text(3,0,'CUT: ---  RES: ---  AMP: ---  LFO: ---');text(7,0,'--- --- --- ---     --- --- --- ---     ');
+    if edit:text(4,0,'TEMPORARY PATCH ONLY                    ')
+    E(0x60)
+    L('key');ld(CH);I(0xc9,255);R(0xf0,'key');E(0x48);sb(CH,255);E(0x68);I(0xc9,28);far(0xf0,'exit');I(0xc9,12);far(0xf0,'refresh_key' if edit else 'refresh')
     for i,k in enumerate((31,30,26),1):I(0xc9,k);R(0xd0,f'key{i}');sb('tone',i);jmp('select');L(f'key{i}')
+    if edit:
+        # N/P select an editing field, +/- change the field by one; U and R
+        # are explicit operations on the Pico's verified edit history.
+        for key,target in ((0x23,'next_field'),(0x0a,'prev_field'),(0x06,'increase'),(0x0e,'decrease'),(0x0b,'undo'),(0x28,'restore')):
+            I(0xc9,key);far(0xf0,target)
+        jmp('key')
+        L('refresh_key');ld('dirty');far(0xf0,'refresh')
+        text(8,0,'RESTORE FIRST OR ESC LEAVES EDITS       ');jmp('key')
+        L('next_field');ld('cache');I(0xc9,1);far(0xd0,'key');ld('field');E(0x18);I(0x69,1);I(0xc9,13);R(0x90,'set_field');I(0xa9,0);jmp('set_field')
+        L('prev_field');ld('cache');I(0xc9,1);far(0xd0,'key');ld('field');R(0xd0,'prev_nonzero');I(0xa9,13);L('prev_nonzero');E(0x38);I(0xe9,1)
+        L('set_field');st('field');js('field_label');jmp('key')
+        L('field_label');ld('field');E(0x0a,0x0a,0x0a,0x0a,0xaa)
+        for i in range(16):A(0xbd,'edit_names',i);st(SCREEN+4*40+6+i)
+        text(4,0,'EDIT: ');text(4,22,'= ')
+        A(0xae,'field');A(0xbd,'edit_offsets');E(0xaa);A(0xbd,REPLY+10);st('field_value');number('field_value',4,24);E(0x60)
+        L('increase');ld('cache');I(0xc9,1);far(0xd0,'key');ld('field');R(0xd0,'max127');I(0xa9,6);jmp('max_set');L('max127');I(0xa9,127);L('max_set');A(0xcd,'field_value');far(0x90,'key');far(0xf0,'key');ld('field_value');E(0x18);I(0x69,1);jmp('apply')
+        L('decrease');ld('cache');I(0xc9,1);far(0xd0,'key');ld('field_value');far(0xf0,'key');E(0x38);I(0xe9,1)
+        L('apply');st('aux');ld('tone');E(0xaa);A(0xbd,'edit_bases');E(0x18);A(0x6d,'field');st('edit_command');text(8,0,'VERIFYING TEMPORARY EDIT...             ');ld('edit_command');js('request');I(0xc9,1);far(0xd0,'edit_error');sb('dirty',1);jmp('select')
+        L('undo');ld('cache');I(0xc9,1);far(0xd0,'key');text(8,0,'VERIFYING UNDO...                       ');I(0xa9,12);js('request');I(0xc9,1);far(0xd0,'edit_error');jmp('select')
+        L('restore');ld('cache');I(0xc9,1);far(0xd0,'key');text(8,0,'RESTORING EDITED PARAMETERS...          ');I(0xa9,13);js('request');I(0xc9,1);far(0xd0,'edit_error');sb('dirty',0);jmp('select')
+        L('edit_error');sb('cache',0);sb('dirty',0);js('clear_values');text(8,0,'EDIT UNCERTAIN - CHECK GAIA / RETURN    ');jmp('key')
     jmp('key')
     L('exit');sb(0x22f,0);js('frame')
     # Same CIO E: reset as SONGTUT: bitmap/template may overwrite old editor RAM.
@@ -114,13 +148,19 @@ def build():
     ld('saved');st(0x22f);L('exit_done');sb(CH,255);js('frame');E(0x60)
     L('editor');E(*b'E:\x9b')
     L('frame');ld(RTC);L('framewait');A(0xcd,RTC);R(0xf0,'framewait');E(0x60)
-    L('request');st('op');js('query');I(0xc9,1);R(0xd0,'badreq');sb('rounds',4);sb('tries',240)
+    L('request');st('op');js('query');
+    if edit:E(0x48);sb('aux',0);E(0x68)
+    I(0xc9,1);R(0xd0,'badreq');sb('rounds',8 if edit else 4);sb('tries',240)
     L('poll');I(0xa9,0);js('query');I(0xc9,1);R(0xd0,'badreq');ld(REPLY+5);I(0xc9,3);R(0xf0,'done');I(0xc9,4);R(0xf0,'errorstate');ld(CH);I(0xc9,28);R(0xf0,'badreq');js('frame');A(0xce,'tries');R(0xd0,'poll');sb('tries',240);A(0xce,'rounds');R(0xd0,'poll');L('badreq');I(0xa9,0);E(0x60)
     # Dump and recovery operations may return a valid partial summary in ERROR.
     L('errorstate');ld('op');I(0xc9,6);R(0xf0,'done');I(0xc9,11);R(0xd0,'badreq')
-    L('done');ld(REPLY+7);A(0xcd,'op');R(0xd0,'badreq');ld('op');I(0xc9,1);R(0xd0,'notid');I(0xa9,0);jmp('checklen');L('notid');I(0xc9,7);R(0xd0,'notcommon');I(0xa9,61);jmp('checklen');L('notcommon');I(0xc9,6);R(0xf0,'isdump');I(0xc9,11);R(0xf0,'isdump');I(0xa9,62);jmp('checklen');L('isdump');I(0xa9,56);L('checklen');A(0xcd,REPLY+8);R(0xd0,'badreq');I(0xa9,1);E(0x60)
+    L('done');ld(REPLY+7);A(0xcd,'op');R(0xd0,'badreq');ld('op');
+    if edit:I(0xc9,12);R(0xb0,'edit_ack')
+    I(0xc9,1);R(0xd0,'notid');I(0xa9,0);jmp('checklen');L('notid');I(0xc9,7);R(0xd0,'notcommon');I(0xa9,61);jmp('checklen');L('notcommon');I(0xc9,6);R(0xf0,'isdump');I(0xc9,11);R(0xf0,'isdump');I(0xa9,62);jmp('checklen');L('isdump');I(0xa9,56);L('checklen');A(0xcd,REPLY+8);R(0xd0,'badreq');I(0xa9,1);E(0x60)
+    if edit:L('edit_ack');I(0xa9,0);jmp('checklen')
     L('query');st(0x30a);sb('state',255)
     for p,v in [(0x300,0x6d),(0x301,1),(0x302,0x6c),(0x303,0x40),(0x304,REPLY&255),(0x305,REPLY>>8),(0x306,2),(0x307,0),(0x308,76),(0x309,0),(0x30b,0)]:sb(p,v)
+    if edit:ld('aux');st(0x30b)
     js(0xe459);E(0xd8);ld(0x303);I(0xc9,1);R(0xd0,'bad')
     for i,v in enumerate(b'GSH!\x01'):ld(REPLY+i);I(0xc9,v);R(0xd0,'bad')
     ld(REPLY+5);st('state');I(0xa9,1);E(0x60);L('bad');I(0xa9,0);E(0x60)
@@ -141,9 +181,13 @@ def build():
     L('waves');E(*(ord(c)-32 for w in ('SAW','SQUARE','PULSE','TRI','SINE','NOISE','SUPERSAW','UNKNOWN') for c in w.ljust(8)))
     L('rowlo');E(*((BITMAP+y*STRIDE)&255 for y in range(HEIGHT)));L('rowhi');E(*((BITMAP+y*STRIDE)>>8 for y in range(HEIGHT)));L('masks');E(128,64,32,16,8,4,2,1)
     for name in ('state','op','tries','rounds','cache','tone','tmp','panel','xpos','ypos','xend','yend','dx','dy','dir','err','mask'):L(name);E(0)
+    if edit:
+        L('edit_names');E(*(ord(c)-32 for name in EDIT_NAMES for c in name.ljust(16)))
+        L('edit_offsets');E(*EDIT_OFFSETS);L('edit_bases');E(0,0x20,0x2d,0x3a)
+        for name in ('field','field_value','aux','dirty','edit_command'):L(name);E(0)
     L('saved');E(*([0]*len(regs)))
     code=a.finish();assert BASE+len(code)<=REPLY
     bottom=SCREEN+240;dl=bytes([0x70]*3+[0x42,SCREEN&255,SCREEN>>8]+[2]*5+[0x4f,BITMAP&255,BITMAP>>8]+[0x0f]*95+[0x42,bottom&255,bottom>>8]+[2]*5+[0x41,DL&255,DL>>8]);bmp=grid_bitmap()
     return b'\xff\xff'+seg(BASE,code)+seg(REPLY,bytes(76))+seg(SCREEN,bytes(1024))+seg(DL,dl)+seg(BITMAP,bmp)+seg(TEMPLATE,bmp)+seg(0x2e0,bytes([BASE&255,BASE>>8])),a.labels
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('output',type=Path,nargs='?',default=Path('GAIAVIEW.XEX'));args=p.parse_args();data,_=build();args.output.write_bytes(data);print(args.output,len(data),'bytes')
+    p=argparse.ArgumentParser();p.add_argument('output',type=Path,nargs='?',default=Path('GAIAVIEW.XEX'));p.add_argument('--edit',action='store_true');args=p.parse_args();data,_=build(args.edit);args.output.write_bytes(data);print(args.output,len(data),'bytes')

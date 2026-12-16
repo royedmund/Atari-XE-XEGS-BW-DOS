@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [gaia-studio-v01]
-    paths: ['PICO/firmware/gaia_*','PICO/tests/gaia_*','PICO/tests/test_gaia_diag.py','PICO/tools/build_gaia_diag.py','PICO/tools/build_gaia_view.py','PICO/tests/test_gaia_view.py','.github/workflows/gaia-studio.yml']
+    paths: ['PICO/firmware/gaia_*','PICO/tests/gaia_*','PICO/tests/test_gaia_diag.py','PICO/tools/build_gaia_diag.py','PICO/tools/build_gaia_view.py','PICO/tests/test_gaia_view.py','PICO/tests/test_gaia_edit.py','.github/workflows/gaia-studio.yml']
 jobs:
   host-and-atari:
     runs-on: ubuntu-latest
@@ -15,6 +15,8 @@ jobs:
           /tmp/gaia_codec_test
           cc -std=c11 -Wall -Wextra -Werror -fsanitize=undefined PICO/firmware/gaia_codec.c PICO/firmware/gaia_session.c PICO/tests/gaia_session_test.c -o /tmp/gaia_session_test
           /tmp/gaia_session_test
+          cc -std=c11 -Wall -Wextra -Werror -fsanitize=undefined PICO/firmware/gaia_codec.c PICO/firmware/gaia_session.c PICO/tests/gaia_edit_test.c -o /tmp/gaia_edit_test
+          /tmp/gaia_edit_test
       - name: Build Atari XEX
         run: |
           python3 PICO/tests/test_gaia_diag.py
@@ -22,13 +24,16 @@ jobs:
           python3 PICO/tools/build_gaia_diag.py --dump GAIADUMP.XEX
           python3 PICO/tests/test_gaia_view.py
           python3 PICO/tools/build_gaia_view.py GAIAVIEW.XEX
+          python3 PICO/tests/test_gaia_edit.py
+          python3 PICO/tools/build_gaia_view.py --edit GAIAEDIT.XEX
       - uses: actions/upload-artifact@v4
         with:
-          name: GAIA-STUDIO-XEX-062
+          name: GAIA-STUDIO-XEX-063
           path: |
             GAIADIAG.XEX
             GAIADUMP.XEX
             GAIAVIEW.XEX
+            GAIAEDIT.XEX
   pico2-firmware:
     runs-on: ubuntu-latest
     needs: host-and-atari
@@ -42,16 +47,16 @@ jobs:
           git clone https://github.com/elehobica/pico_fatfs.git "$RUNNER_TEMP/pico_fatfs"
           git -C "$RUNNER_TEMP/pico_fatfs" checkout 417fca7fa519a915a7a697e3edf7b9a183243eaa
           git -C "$RUNNER_TEMP/pico_fatfs" submodule update --init --recursive
-      - name: Compile and package GAIA read-only experimental updater
+      - name: Compile and package GAIA temporary-edit experimental updater
         run: |
           export PICO_SDK_PATH="$RUNNER_TEMP/pico-sdk"
-          cmake -S PICO/firmware -B build-gaia -G Ninja -DPICO_BOARD=pico2 -DPICO_FATFS_PATH="$RUNNER_TEMP/pico_fatfs" -DATARI_BUILD_UPDATER=ON -DATARI_UPDATE_FLASH=ON -DATARI_UPDATE_TBYB=ON -DATARI_DISK_WRITE=ON -DATARI_SD_PLAYER=ON -DATARI_TRACKER=ON -DATARI_FOUR_DRIVES=ON -DATARI_PICOHD=ON -DATARI_MIDIMON=ON -DATARI_GAIA_STUDIO=ON -DATARI_FILE_TRANSFER=ON -DATARI_PC_SERIAL=ON -DATARI_FW_MAJOR=0 -DATARI_FW_MINOR=6 -DATARI_FW_PATCH=2 -DATARI_HD_EXPERIMENTAL_WRITE=ON -DATARI_HD_ROLLBACK_TEST=OFF -DATARI_PC_TERMINAL=ON -DATARI_SMF_RAW_SYSEX=OFF
+          cmake -S PICO/firmware -B build-gaia -G Ninja -DPICO_BOARD=pico2 -DPICO_FATFS_PATH="$RUNNER_TEMP/pico_fatfs" -DATARI_BUILD_UPDATER=ON -DATARI_UPDATE_FLASH=ON -DATARI_UPDATE_TBYB=ON -DATARI_DISK_WRITE=ON -DATARI_SD_PLAYER=ON -DATARI_TRACKER=ON -DATARI_FOUR_DRIVES=ON -DATARI_PICOHD=ON -DATARI_MIDIMON=ON -DATARI_GAIA_STUDIO=ON -DATARI_FILE_TRANSFER=ON -DATARI_PC_SERIAL=ON -DATARI_FW_MAJOR=0 -DATARI_FW_MINOR=6 -DATARI_FW_PATCH=3 -DATARI_HD_EXPERIMENTAL_WRITE=ON -DATARI_HD_ROLLBACK_TEST=OFF -DATARI_PC_TERMINAL=ON -DATARI_SMF_RAW_SYSEX=OFF
           cmake --build build-gaia --target atari_sio_updater
           python3 PICO/tools/package_update.py build-gaia/atari_sio_updater.bin GAIA-UPDATE/ATARISIO.UPD
           sha256sum GAIA-UPDATE/ATARISIO.UPD
       - uses: actions/upload-artifact@v4
         with:
-          name: GAIA-PICO2-EXPERIMENTAL-062
+          name: GAIA-PICO2-EXPERIMENTAL-063
           path: |
             GAIA-UPDATE/ATARISIO.UPD
             build-gaia/atari_sio_updater.elf.map

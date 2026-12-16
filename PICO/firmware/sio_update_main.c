@@ -465,14 +465,14 @@ int main(void)
         if (!gpio_get(CMD_PIN)) continue;
 #ifdef ATARI_GAIA_STUDIO
         /* GSH protocol uses previously unused 0x6c, not legacy G (updater). */
-        if(frame[1]==0x6c&&frame[3]==0){
+        if(frame[1]==0x6c){
             unsigned op=frame[2];uint8_t reply[GAIA_REPLY];
-            if(op>11||fw_busy()||(op&&(!atomic_load(&rx_available)||
+            if((!op&&frame[3])||fw_busy()||(op&&(!atomic_load(&rx_available)||
                 atomic_load(&rx_fault)||usb_status()==USB_PLAYING||rx_lease()||piano_busy()
 #ifdef ATARI_FILE_TRANSFER
                 ||sio_xfer_active()
 #endif
-                ||!gaia_submit(&gs,op)))){send_byte(0x4e);continue;}
+                ||!gaia_submit_aux(&gs,op,frame[3])))){send_byte(0x4e);continue;}
             gaia_session_reply(&gs,reply);
             send_byte(0x41);sleep_us(1000);send_byte(0x43);sleep_us(1000);
             send_bytes(reply,sizeof reply);send_byte(checksum(reply,sizeof reply));continue;

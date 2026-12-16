@@ -1,0 +1,81 @@
+"""Instruction-level editor test with a mocked Pico; not a live SH-01."""
+import struct
+from test_gaia_view import CPU as ViewCPU
+from build_gaia_view import build,BASE,CH,REPLY,BITMAP,EDIT_OFFSETS
+from test_gaia_view import expected_graph
+
+class CPU(ViewCPU):
+    def __init__(self):
+        super().__init__()
+        self.m=bytearray(65536);self.pc=BASE
+        data,self.labels=build(True);p=2
+        while p<len(data):
+            s,e=struct.unpack_from('<HH',data,p);p+=4;n=e-s+1
+            assert e<0xa000
+            self.m[s:e+1]=data[p:p+n];p+=n
+        self.m[CH]=255
+        for p,v in zip(self.regs,self.saved):self.m[p]=v
+        self.tones=[bytearray(62) for _ in range(3)]
+        for i,t in enumerate(self.tones):
+            t[0]=i;t[12]=64;t[15]=56;t[21]=116;t[29]=46
+            t[0x10:0x14]=bytes([32,64,96,80]);t[0x17:0x1b]=bytes([(i+1)*32,48,72,96])
+        self.original=[t[:] for t in self.tones];self.undo=None
+        self.edits=[];self.fail_edit=False
+    def sio(self):
+        m=self.m;op=m[0x30a];aux=m[0x30b];self.commands.append(op)
+        assert m[0x300:0x304]==b'\x6d\x01\x6c\x40'
+        assert m[0x308:0x30a]==bytes([76,0])
+        m[0x303]=1
+        if op:
+            self.op=op;self.polled=0
+            if op==1:self.original=[t[:] for t in self.tones];self.undo=None
+            if 0x20<=op<0x47:
+                t,f=divmod(op-0x20,13);off=EDIT_OFFSETS[f]
+                assert aux<=(6 if f==0 else 127)
+                self.edits.append((t,off,aux))
+                if not self.fail_edit:
+                    self.undo=(t,off,self.tones[t][off]);self.tones[t][off]=aux
+            elif op==12:
+                assert aux==0
+                if self.undo:
+                    t,o,v=self.undo;self.tones[t][o]=v;self.undo=None
+            elif op==13:
+                assert aux==0;self.tones=[t[:] for t in self.original];self.undo=None
+            else:assert aux==0
+        else:assert aux==0;self.polled+=1
+        r=bytearray(76);r[:5]=b'GSH!\x01';r[5]=2 if op else 3;r[6]=0x10;r[7]=self.op
+        if self.op==6:r[8]=56;r[10]=25;r[14:16]=b'\x93\x06'
+        elif self.op==7:r[8]=61;r[10:22]=b'TEST GAIA   '
+        elif 8<=self.op<=10:r[8]=62;r[10:72]=self.tones[self.op-8]
+        elif self.op>=0x20 and self.fail_edit:r[5]=4 if not op else 2
+        m[REPLY:REPLY+76]=r
+    def key(self,k):
+        self.m[CH]=k;self.step();self.at_key()
+
+if __name__=='__main__':
+    c=CPU();c.at_key()
+    assert 'GAIA EDIT 0.1' in c.line(0) and 'CUTOFF' in c.line(4) and '064' in c.line(4),c.line(4)
+    assert not c.edits and [x for x in c.commands if x]==[1,6,7,8]
+    c.key(6);assert c.edits==[(0,12,65)] and '065' in c.line(4),c.line(4)
+    c.key(14);assert c.edits[-1]==(0,12,64)
+    c.key(0x0b);assert c.tones[0][12]==65
+    c.key(30);assert 'TONE 2' in c.line(2)
+    c.key(6);assert c.edits[-1]==(1,12,65)
+    c.key(0x28);assert c.tones==c.original and '064' in c.line(4)
+    c.key(0x0a);assert 'WAVE' in c.line(4)
+    for _ in range(8):c.key(6)
+    assert c.tones[1][0]==6 and c.edits[-1]==(1,0,6)
+    c.key(0x28);assert c.tones==c.original
+    # Filter attack is field 5. A changed attack must redraw the graph.
+    for _ in range(5):c.key(0x23)
+    assert 'FILTER ATTACK' in c.line(4)
+    for _ in range(4):c.key(6)
+    assert c.edits[-1]==(1,0x10,36)
+    assert '036' in c.line(4) and c.m[BITMAP:BITMAP+3840]!=expected_graph(2)
+    c.key(0x28);assert c.m[BITMAP:BITMAP+3840]==expected_graph(2)
+    c.fail_edit=True;c.key(6)
+    assert 'EDIT UNCERTAIN' in c.line(8) and not c.m[c.labels['cache']]
+    prior=c.edits[:];c.key(6);assert c.edits==prior
+    c.fail_edit=False;c.key(12);assert 'CUTOFF' in c.line(4)
+    c.m[CH]=28;c.run_to();assert c.exited and c.cio==[12,3,11]
+    print('PASS GAIAEDIT: keys, value bounds, 3-tone cache, undo, restore, graph redraw, uncertain edit lockout, refresh, exit')

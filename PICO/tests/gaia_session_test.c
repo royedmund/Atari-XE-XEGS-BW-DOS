@@ -27,6 +27,7 @@ static void dump_test(void){
     fragment(&s,120,1,false,false);assert(s.dump.rejected==3);
     for(int b=24;b>=1;b--){unsigned o,n;assert(gaia_dump_layout(b,&o,&n));fragment(&s,o,n,false,false);}
     gaia_session_reply(&s,r);assert(r[5]==GS_DONE&&r[8]==GAIA_DUMP_SUMMARY&&r[10]==25&&r[12]==3&&r[13]==0);
+    assert(s.edit_valid&&s.original[1]==12&&s.original[13+1]==12);
     assert(gaia_submit(&s,7));gaia_session_tick(&s,2,send_ok);gaia_session_reply(&s,r);
     assert(r[5]==GS_DONE&&r[8]==61&&r[10]==0&&r[70]==60);
     assert(gaia_submit(&s,6));gaia_session_tick(&s,10,send_ok);
