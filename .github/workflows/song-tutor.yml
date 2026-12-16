@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
     paths:
+      - 'PICO/tools/pico_keyboard.py'
       - 'PICO/tools/build_song_tutor.py'
       - 'PICO/tests/test_song_tutor.py'
       - 'PICO/tools/build_piano_tutor.py'
@@ -25,6 +26,6 @@ jobs:
       - run: python PICO/tools/build_song_tutor.py build/ATARI/SONGTUT.XEX --demos build/MIDI/SONGTUT
       - uses: actions/upload-artifact@v4
         with:
-          name: Song-Tutor-V03
+          name: Song-Tutor-V04
           path: build/
           if-no-files-found: error

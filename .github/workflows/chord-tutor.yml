@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
     paths:
+      - 'PICO/tools/pico_keyboard.py'
       - 'PICO/tools/build_chord_tutor.py'
       - 'PICO/tools/build_song_tutor.py'
       - 'PICO/tests/test_chord_tutor.py'
@@ -24,9 +25,9 @@ jobs:
       - run: python PICO/tests/test_chord_tutor.py
       - run: python PICO/tests/test_song_tutor.py
       - run: python PICO/tests/test_piano_tutor.py
-      - run: python PICO/tools/build_chord_tutor.py build/ATARI/CHORDTUT.XEX --demos build/MIDI/CHORDTUT
+      - run: python PICO/tools/build_chord_tutor.py build/ATARI/CHORDTUT.XEX --demos build/TUTOR
       - uses: actions/upload-artifact@v4
         with:
-          name: Chord-Tutor-V01
+          name: Chord-Tutor-V02
           path: build/
           if-no-files-found: error

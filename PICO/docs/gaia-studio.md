@@ -1,5 +1,7 @@
 # PICO MIDI Studio — GAIA Edition / V0.1 development checkpoint
 
+Press K in GAIAVIEW, GAIAEDIT, GAIALIB or GAIASTUD to switch between the envelope graphs and the 61-key C2–C7 reference keyboard. This is a visual reference only. The SH-01 hardware profile still has 37 keys. The two ANTIC lists share the same title, controls and patch state.
+
 Dedicated SH-01 instrument profile; no GM or SC-55 changes. Native 64 KiB XEGS user interface, Pico-authoritative scheduling, SD-backed projects and parameter cache. Reference: Roland SH-01 MIDI Implementation v1.01 (2010-09-01), pp. 3–8, 11–12, 20; user-supplied reference, not redistributed.
 
 ## First milestone: read-only discovery
@@ -105,6 +107,6 @@ From repository root on Windows (PowerShell):
 
     powershell -ExecutionPolicy Bypass -File .\PICO\tools\build_gaia.ps1
 
-This runs the five mocked Atari Python test suites and creates all six XEX binaries under build-gaia-xex. Add `-Firmware` to use installed Pico SDK 2.3.0, CMake, Ninja, ARM compiler and the pinned pico_fatfs checkout (417fca7fa519a915a7a697e3edf7b9a183243eaa). Set PICO_SDK_PATH and PICO_FATFS_PATH before running. It reproduces the V0.6.7 experimental commissioning profile and packages the updater; it never flashes hardware. Add `-Sync` only on a clean `main` or `gaia-studio-v01` checkout to pull fast-forward before building, and push committed changes after success. It never commits unreviewed changes, force-pushes, or switches branches. The GitHub workflow runs host C regressions, the shared Python build/test command and the established Pico SDK firmware job.
+This runs the five mocked Atari Python test suites and creates all six XEX binaries under build-gaia-xex. Add `-Firmware` to use installed Pico SDK 2.3.0, CMake, Ninja, ARM compiler and the pinned pico_fatfs checkout (417fca7fa519a915a7a697e3edf7b9a183243eaa). Set PICO_SDK_PATH and PICO_FATFS_PATH before running. It reproduces the V0.6.8 experimental commissioning profile and packages the updater; it never flashes hardware. Add `-Sync` only on a clean `main` or `gaia-studio-v01` checkout to pull fast-forward before building, and push committed changes after success. It never commits unreviewed changes, force-pushes, or switches branches. The GitHub workflow runs host C regressions, the shared Python build/test command and the established Pico SDK firmware job.
 
 Local validation: mocked 6502 tests, including selective redraws, inverse highlight, backup/restore, archive corruption, file/IOCB failure, input navigation and write lockout; host codec/session/edit C tests with undefined-behaviour sanitizer. RP2350 compilation and Windows PowerShell execution require the toolchain/CI; real GAIA DT1 edit, D4 CIO and mouse hardware commissioning remains pending.

@@ -4,6 +4,9 @@ import argparse
 from pathlib import Path
 import pico_ui as ui
 import pico_bus
+from pico_keyboard import keyboard_bitmap
+KEY_DL=0x8480
+KEY_BITMAP=0x8500
 from asm6502 import ASM, seg
 BASE=0x4000; REPLY=0x6000; EDIT_REPLY=0x6c00; SCREEN=0x8000; DL=0x8400; BITMAP=0x9000; TEMPLATE=0x7000
 CH=0x2fc; RTC=0x14; WIDTH=320; HEIGHT=96; STRIDE=40
@@ -72,13 +75,15 @@ def build(edit=False, library=False, studio=False):
     text(9,0,ui.options('N/P FIELD +/- EDIT U UNDO R RESTORE' if edit else 'RETURN REFRESH / ESC EXIT / NO WRITES'))
     if studio:text(10,0,ui.options('B BACKUP L LOAD / M MOUSE OFF / STICK'))
     elif library:text(10,0,ui.options('B BACKUP / L LOAD D4:GAIA.BAK'))
+    text(12,4,'61 KEYS    C2 - C7    MIDDLE C4')
+    text(13,8,ui.options('K RETURN TO ENVELOPES'))
     L('refresh');sb('cache',0);js('clear_values')
     if edit:
         sb('field',1);sb('aux',0);sb('dirty',0)
         I(0xa9,14);js('query');I(0xc9,1);far(0xd0,'fw_required')
         for addr,v in ((REPLY+5,3),(REPLY+7,14),(REPLY+8,4),(REPLY+10,0),(REPLY+11,6),(REPLY+13,1)):
             ld(addr);I(0xc9,v);far(0xd0,'fw_required')
-        ld(REPLY+12);I(0xc9,5);R(0xf0,'fw_ok');I(0xc9,6);R(0xf0,'fw_ok');I(0xc9,7);far(0xd0,'fw_required');L('fw_ok')
+        ld(REPLY+12);I(0xc9,5);R(0xf0,'fw_ok');I(0xc9,6);R(0xf0,'fw_ok');I(0xc9,7);R(0xf0,'fw_ok');I(0xc9,8);far(0xd0,'fw_required');L('fw_ok')
     text(8,0,'IDENTIFYING GAIA...                     ');request(1)
     text(8,0,'CAPTURING TEMPORARY PATCH...            ');request(6)
     ld('state');I(0xc9,3);far(0xf0,'capture_complete')
@@ -135,7 +140,7 @@ def build(edit=False, library=False, studio=False):
         L('clean');text(8,0,'RETURN READ / ESC EXIT / TEMP ONLY      ');jmp('key')
     else:text(8,0,'CACHED 25/25 BLOCKS / 1683 BYTES        ');jmp('key')
     if edit:
-        L('fw_required');text(8,0,'FW 0.6.5 TO 0.6.7 REQUIRED             ');jmp('key')
+        L('fw_required');text(8,0,'FW 0.6.5 TO 0.6.8 REQUIRED             ');jmp('key')
     L('partial');sb('cache',0);js('clear_values');text(8,0,'INCOMPLETE PATCH - RETURN TO RETRY      ');jmp('key')
     L('fatal');sb('cache',0);
     if edit:sb('dirty',0)
@@ -143,7 +148,7 @@ def build(edit=False, library=False, studio=False):
     L('clear_values');js('reset_graph');
     if edit:sb('graph_valid',0)
     if library:text(11,0,' '*40)
-    text(1,0,'PATCH:                                  ');text(2,0,'TONE -   WAVE: ---      1 2 3 SELECT    ');text(3,0,'CUT: ---  RES: ---  AMP: ---  LFO: ---');text(7,0,'--- --- --- ---     --- --- --- ---     ');
+    text(1,0,'PATCH:                 ');text(1,23,ui.options('K 61 KEYS'));text(2,0,'TONE -   WAVE: ---      1 2 3 SELECT    ');text(3,0,'CUT: ---  RES: ---  AMP: ---  LFO: ---');text(7,0,'--- --- --- ---     --- --- --- ---     ');
     if edit:text(4,0,'TEMPORARY PATCH ONLY                    ')
     E(0x60)
     L('key');ld(CH);I(0xc9,255);
@@ -153,6 +158,9 @@ def build(edit=False, library=False, studio=False):
     if library:
         E(0x48);ld('lib_pending');R(0xf0,'lib_not_pending');E(0x68);jmp('lib_confirm');L('lib_not_pending');E(0x68)
         I(0xc9,0x15);far(0xf0,'lib_backup_prompt');I(0xc9,0x00);far(0xf0,'lib_load_prompt')
+    I(0xc9,5);R(0xd0,'no_keys')
+    ld(0x230);I(0x49,128);st(0x230);jmp('key')
+    L('no_keys')
     if studio:I(0xc9,0x25);far(0xf0,'studio_toggle')
     I(0xc9,28);far(0xf0,'exit');I(0xc9,12);far(0xf0,'refresh_key' if edit else 'refresh')
     for i,k in enumerate((31,30,26),1):I(0xc9,k);R(0xd0,f'key{i}');sb('tone',i);jmp('select');L(f'key{i}')
@@ -281,6 +289,19 @@ def build(edit=False, library=False, studio=False):
     L('saved');E(*([0]*len(regs)))
     code=panel_ui.finish();assert base+len(code)<=REPLY
     dl=ui.display(SCREEN, DL, BITMAP, 6, HEIGHT);bmp=grid_bitmap()
-    return b'\xff\xff'+seg(base,code)+seg(REPLY,bytes(76))+seg(SCREEN,bytes(1024))+seg(DL,dl)+seg(BITMAP,bmp)+seg(TEMPLATE,bmp)+seg(0x2e0,bytes([base&255,base>>8])),a.labels
+    # Both lists are in page $84. One low-byte store switches the OS
+    # shadow at VBL. Keep graph and keyboard resident and disjoint.
+    source=keyboard_bitmap()
+    keys=b''.join(source[y*40:y*40+40] for y in range(4,84) if y%5)
+    textrows=SCREEN+12*40
+    keydl=bytes([0x70]*3+[0x42,0,0x80]+[2]*4+
+                [0x42,textrows&255,textrows>>8]+[0x70]*2+
+                [0x4f,0,KEY_BITMAP>>8]+[15]*63+[0x70]*2+
+                [0x42,(textrows+40)&255,(textrows+40)>>8]+
+                [0x42,(SCREEN+280)&255,(SCREEN+280)>>8]+[2]*4+
+                [0x41,KEY_DL&255,KEY_DL>>8])
+    assert DL+len(dl)<=KEY_DL and KEY_DL+len(keydl)<=KEY_BITMAP
+    assert len(keys)==64*40 and KEY_BITMAP+len(keys)<=BITMAP
+    return b'\xff\xff'+seg(KEY_DL,keydl)+seg(KEY_BITMAP,keys)+seg(base,code)+seg(REPLY,bytes(76))+seg(SCREEN,bytes(1024))+seg(DL,dl)+seg(BITMAP,bmp)+seg(TEMPLATE,bmp)+seg(0x2e0,bytes([base&255,base>>8])),a.labels
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('output',type=Path,nargs='?',default=Path('GAIAVIEW.XEX'));p.add_argument('--edit',action='store_true');p.add_argument('--library',action='store_true');p.add_argument('--studio',action='store_true');args=p.parse_args();data,_=build(args.edit,args.library,args.studio);args.output.write_bytes(data);print(args.output,len(data),'bytes')

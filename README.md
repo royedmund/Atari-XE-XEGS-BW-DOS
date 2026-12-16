@@ -44,7 +44,7 @@ The shared 6502 UI library covers 15 full-screen tools and three DOS transfer pr
 
 [GAIA development and commissioning guide](PICO/docs/gaia-studio.md) · [GAIA build workflow](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/gaia-studio.yml?query=branch%3Amain)
 
-GAIAEDIT V0.4 adds active control highlighting and selective ADSR redraw; GAIALIB V0.1 archives/restores the 39 supported temporary parameters on SD-backed D4:; GAIASTUDIO V0.1 integrates these with keyboard, joystick and experimental mouse focus navigation. All require the verified 0.6.5, 0.6.6 or 0.6.7 capability reply for edits. Full patch/user-memory restore and physical mouse testing are not yet supported. Build with `powershell -ExecutionPolicy Bypass -File .\\PICO\\tools\\build_gaia.ps1` (optional `-Firmware` or `-Sync`). Development now continues on `main`.
+GAIAEDIT V0.4 adds active control highlighting and selective ADSR redraw; GAIALIB V0.1 archives/restores the 39 supported temporary parameters on SD-backed D4:; GAIASTUDIO V0.1 integrates these with keyboard, joystick and experimental mouse focus navigation. All require the verified 0.6.5 through 0.6.8 capability reply for edits. Full patch/user-memory restore and physical mouse testing are not yet supported. Build with `powershell -ExecutionPolicy Bypass -File .\\PICO\\tools\\build_gaia.ps1` (optional `-Firmware` or `-Sync`). Development now continues on `main`.
 
 ## Hardware and circuit diagram
 
@@ -182,19 +182,27 @@ This deliberately enables experimental D4 writes and raw serial terminal for the
 
 The Windows two-pane File Manager adds SD MIDI (`0:/MIDI/`) for direct .MID upload/download and listing, with existing CRC, overwrite and storage safeguards. No PICOHD rebuild. V0.5.10 required for the new remote listing/download; legacy TRANSFER and D1–D4/D8 behaviour unchanged. [Serial documentation](PICO/docs/pc-serial.md#v0510--file-manager-v046--sd-midi-exchange). Physical commissioning pending.
 
-## Pico Song Tutor V0.3
+## Tutor installation and GAIA keyboard
 
-[SONGTUT.XEX](PICO/docs/song-tutor.md) — beginner public-domain melodies in a single octave (C3–A3), whole-song and phrase demonstrations, 320-pixel high-resolution 37-key keyboard, finger guidance and wait-for-note practice. Uses existing AXIOM transport, with separate demo MIDI files. V0.3 adds an A AUTO toggle (on by default) and a CIO-based DOS text-screen reset on ESC; hardware retest pending. **Real-hardware milestone, 15 December 2026:** SONGTUT V0.2 running on the Atari XEGS, showing the full labelled 37-key keyboard and completion of Ode to Joy, phrase 2 of 4 (step 7/7).
+Download the [PICO UI suite](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/pico-ui.yml) and use the matching [experimental 0.6.8 Pico 2 firmware](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/gaia-studio.yml). Copy the included **TUTOR** directory to the SD root, preserving existing recordings. The Atari programs go in D2:>TOOLS.
 
-## Pico Chord Tutor V0.1
+- **/TUTOR** holds PTDEMO.MID and 13 CHD*.MID files. Piano Tutor uses D to play the demo from an empty take and S to save a new TAKE####.MID here. Chord Tutor uses D for the set and L for one chord.
+- **/MIDI** remains the location for Jukebox, AXIOM and Song Tutor. Existing files are not moved automatically.
+- **K** toggles a high-resolution 61-key C2–C7 reference in GAIAVIEW, GAIAEDIT, GAIALIB and GAIASTUD. The SH-01 hardware configuration remains 37 keys. The tutor views share the same five-octave layout.
 
-[CHORDTUT.XEX](PICO/docs/chord-tutor.md) — shares SONGTUT's high-resolution 37-key keyboard, automatic advancement, demonstration playback and clean DOS exit. Six white-key triads within C3–B3, three practice sets including C–G–Am–F, exact three-note hold/release scoring and right-hand fingering. No firmware changes. Hardware testing pending.
+## Pico Song Tutor V0.4
+
+[SONGTUT.XEX](PICO/docs/song-tutor.md) — beginner public-domain melodies in a single octave (C3–A3), whole-song and phrase demonstrations, 320-pixel high-resolution 61-key keyboard, finger guidance and wait-for-note practice. Uses existing AXIOM transport, with separate demo MIDI files. V0.3 adds an A AUTO toggle (on by default) and a CIO-based DOS text-screen reset on ESC; hardware retest pending. **Real-hardware milestone, 15 December 2026:** SONGTUT V0.2 running on the Atari XEGS, showing the full labelled 37-key keyboard and completion of Ode to Joy, phrase 2 of 4 (step 7/7).
+
+## Pico Chord Tutor V0.2
+
+[CHORDTUT.XEX](PICO/docs/chord-tutor.md) — shares SONGTUT's high-resolution 61-key keyboard, automatic advancement, demonstration playback and clean DOS exit. Six white-key triads within C3–B3, three practice sets including C–G–Am–F, exact three-note hold/release scoring and right-hand fingering. Demo loading uses firmware 0.6.8. Hardware testing pending.
 
 **15 December 2026 build checkpoint:** [Chord Tutor V0.1 build](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/runs/49525638693) and all four related workflows (Song Tutor, MIDI Jukebox, PicoSIO serial suite and PICOHD offline consolidation) passed at source revision `ac610e8`. Existing PIANOTUT tests also passed in the tutor build. [Compiled CHORDTUT and MIDI demonstrations](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/runs/49525638693/artifacts/16870444491). Hardware commissioning remains separate from automated tests.
 
-## Pico Piano Tutor V0.2
+## Pico Piano Tutor V0.3
 
-[PIANOTUT.XEX](PICO/docs/piano-tutor.md) — six beginner root-position chords, five-line treble staff, keyboard/finger positions, live channel-1 note matching with wrong-note names and octaves, record/replay/stop and new MIDI save using the existing AXIOM service. No firmware changes. Original chord demo MIDI is optional. Candidate pending real-hardware commissioning.
+[PIANOTUT.XEX](PICO/docs/piano-tutor.md) — six beginner root-position chords, five-line treble staff, keyboard/finger positions, live channel-1 note matching with wrong-note names and octaves, record/replay/stop and new MIDI save using the AXIOM service with /TUTOR support in firmware 0.6.8. Candidate pending real-hardware commissioning.
 
 ## Consolidated PICOHD image v002
 

@@ -39,7 +39,11 @@ class Machine:
             r[:6]=b"AXS!\x02"+bytes([self.state]);struct.pack_into("<I",r,8,self.elapsed)
         elif cmd==0x5a:
             assert n==40;r[:4]=b"AXF!"
-            if op==0:
+            if op in (4,5,6):
+                name=f"CHD{chr(65+op-4)}{aux:02}.MID"
+                assert name in self.files
+                self.opened.append(name);self.state=2
+            elif op==0:
                 r[5]=len(self.files);r[7]=self.truncated
                 if aux:
                     b=self.files[aux-1].encode();r[8:8+len(b)]=b
@@ -86,9 +90,9 @@ class Machine:
     def tap(self,n):self.notes((9,0x90,n,90),(9,0x90,n,0))
 def test():
     assert len(PHRASES)==14 and len(demo_files())==17
-    assert len(WHITE_KEYS)==22 and len(BLACK_KEYS)==15
-    assert set(WHITE_KEYS)|set(BLACK_KEYS)==set(range(36,73))
-    assert KEY_X[36]==6 and KEY_X[72]==300
+    assert len(WHITE_KEYS)==36 and len(BLACK_KEYS)==25
+    assert set(WHITE_KEYS)|set(BLACK_KEYS)==set(range(36,97))
+    assert KEY_X[36]==16 and KEY_X[96]==296
     normal=keyboard_bitmap();assert len(normal)==3840
     patches=keyboard_patches();assert len(patches)==18
     for i,n in enumerate(PITCH.values()):
@@ -164,5 +168,5 @@ def test():
     f.m[CH]=28;f.run("exit_return",True);assert f.ops[-1]==(0x52,2,0) and f.cio_ops==[12,3,11]
     g=Machine();g.run("main");g.editor_fail=True;g.m[CH]=28;g.run("exit_return",True)
     assert g.cio_ops==[12,3] and g.m[0x230:0x232]==[0x20,0x9c] and g.get("editor_status")==146
-    print("PASS 37-key bitmap, XOR cue changes, mixed display list, demo timing, all MIDI demos, one octave, note/release scoring, wrong octave, extra notes, full/phrase playback, stop, whole song, loss, missing files, auto-next/manual, final phrase, CIO editor reset and error exits")
+    print("PASS 61-key bitmap, XOR cue changes, mixed display list, demo timing, all MIDI demos, one octave, note/release scoring, wrong octave, extra notes, full/phrase playback, stop, whole song, loss, missing files, auto-next/manual, final phrase, CIO editor reset and error exits")
 if __name__=="__main__":test()

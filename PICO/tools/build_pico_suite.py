@@ -23,6 +23,12 @@ def main():
     for name,stem in APPS.items():
         run(TOOLS/f'build_{name}.py',out/(stem+'.XEX'))
     run(TRANSFER/'build_transfer.py',out)
+    from build_piano_tutor import demo_midi
+    from build_chord_tutor import demo_files
+    lessons=out/'TUTOR'
+    lessons.mkdir(exist_ok=True)
+    for name,data in dict(demo_files(), **{'PTDEMO.MID':demo_midi()}).items():
+        (lessons/name).write_bytes(data)
     files=[out/n for _,_,n in APP_COMMANDS]+[out/(n+'.XEX') for n in APPS.values()]
     files.extend(out/(n+'.XEX') for n in ('IMPORT2','EXPORT2','XFERSYNC'))
     for path in files:

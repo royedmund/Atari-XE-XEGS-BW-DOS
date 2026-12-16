@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SONGTUT V0.3: one-octave beginner melody lessons, existing AXIOM ABI."""
+"""SONGTUT V0.4: one-octave beginner melody lessons, existing AXIOM ABI."""
 import argparse,struct
 from pathlib import Path
 import pico_ui as ui
@@ -8,8 +8,7 @@ from asm6502 import ASM,seg
 from build_piano_tutor import note_name,screen_code
 BASE=0x4000; REPLY=0x7000; SEQ=0x7040; FILE=0x7050
 SCREEN=0x8000; DL=0x8400; HELD=0x8c00; BITMAP=0x9000
-WIDTH=320; HEIGHT=96; STRIDE=40
-KEY_FIRST=36; KEY_LAST=72 # C2 through C5: exactly 37 keys
+from pico_keyboard import WIDTH, HEIGHT, STRIDE, KEY_FIRST, KEY_LAST, WHITE_KEYS, BLACK_KEYS, KEY_X, keyboard_bitmap
 CH=0x2fc; RTC=0x14
 PITCH=dict(C=48,D=50,E=52,F=53,G=55,A=57)
 FINGERS=dict(C=1,D=2,E=3,F=4,G=5,A=5)
@@ -60,54 +59,6 @@ def demo_files():
     return out
 
 # One octave of seven white-key positions and five black-key positions.
-WHITE_KEYS=tuple(n for n in range(KEY_FIRST,KEY_LAST+1) if n%12 in (0,2,4,5,7,9,11))
-BLACK_KEYS=tuple(n for n in range(KEY_FIRST,KEY_LAST+1) if n not in WHITE_KEYS)
-KEY_X={n:6+14*i for i,n in enumerate(WHITE_KEYS)}
-BLACK_X={n:KEY_X[n+1]-4 for n in BLACK_KEYS}
-SMALL={
- "A":("010","101","111","101","101"),"B":("110","101","110","101","110"),
- "C":("111","100","100","100","111"),"D":("110","101","101","101","110"),
- "E":("111","100","110","100","111"),"F":("111","100","110","100","100"),
- "G":("111","100","101","101","111"),"2":("110","001","010","100","111"),
- "3":("110","001","010","001","110"),"4":("101","101","111","001","001"),
- "5":("111","100","110","001","110"),
-}
-def keyboard_bitmap(target=None):
-    """320x96, MSB first. All 37 keys, white-key names and high-contrast cue.
-    Draw only actual visible white-key faces; black keys always occlude them.
-    """
-    p=bytearray(WIDTH*HEIGHT)
-    def rect(x,y,w,h,v):
-        assert 0<=x<=WIDTH-w and 0<=y<=HEIGHT-h
-        for j in range(y,y+h):p[j*WIDTH+x:j*WIDTH+x+w]=bytes([v])*w
-    def small(x,y,label):
-        for i,c in enumerate(label):
-            for j,line in enumerate(SMALL[c]):
-                for k,b in enumerate(line):
-                    if b=="1":p[(y+j)*WIDTH+x+4*i+k]=1
-    for n,x in KEY_X.items():
-        rect(x+1,4,13,72,1)
-        # bevel at lower edge, black divider, strong light face
-        rect(x+2,74,11,1,0)
-        small(x+4,78,note_name(n))
-        if n==target:
-            # dark outlined face, bright inset border and diagonal hatch.
-            rect(x+2,5,11,68,0)
-            rect(x+3,6,9,66,1)
-            for y in range(8,71):
-                for xx in range(x+4,x+11):
-                    p[y*WIDTH+xx]=int((xx+y)%6<2)
-            # Solid upward arrow below label, in the same physical key column.
-            for j in range(5):
-                rect(x+7-j,85+j,2*j+1,1,1)
-            rect(x+5,90,5,5,1)
-    for n,x in BLACK_X.items():
-        rect(x,4,8,44,0)
-        rect(x+1,5,6,42,1)
-        rect(x+2,5,4,40,0)
-        rect(x+1,47,6,1,0)
-    return bytes(sum(p[y*WIDTH+x+i]<<(7-i) for i in range(8))
-                 for y in range(HEIGHT) for x in range(0,WIDTH,8))
 def keyboard_patches(pitches=None):
     """XOR masks for each teaching key, at most three bytes per scanline."""
     normal=keyboard_bitmap();out=[]
@@ -219,25 +170,29 @@ def build(chord_mode=False):
     A(0xae,"song");A(0xbd,"song_letters");A(0x8d,"wanted",3)
     load("listen_no");E(0x18);I(0x69,48);A(0x8d,"wanted",5)
     jsr("show_demo_header");I(0xa9,255);jsr("render_target");jsr("msg_scan")
-    file(0,0);success();load(FILE+4);R(0xd0,"file_error")
-    load(FILE+5);I(0xc9,65);R(0xb0,"file_error");store("files")
-    load(FILE+7);store("truncated");setb("fileindex",1)
-    L("find_loop");load("files");A(0xcd,"fileindex");R(0x90,"not_found")
-    query(4);success();load(REPLY+5);I(0x29,37);I(0xc9,33);R(0xd0,"fatal")
-    load(CH);I(0xc9,28);R(0xf0,"exit");I(0xc9,33);R(0xf0,"cancel_scan")
-    load("fileindex");I(0xa2,0);jsr("filequery");success()
-    load(FILE+4);R(0xd0,"file_error");load(FILE+18);R(0xd0,"next_file")
-    I(0xa2,0);L("compare_name");A(0xbd,FILE+8)
-    I(0xc9,97);R(0x90,"cmp_char");I(0xc9,123);R(0xb0,"cmp_char");I(0x29,0xdf)
-    L("cmp_char");A(0xdd,"wanted");R(0xd0,"next_file")
-    E(0xe8);I(0xe0,10);R(0xd0,"compare_name")
-    load("fileindex");I(0xa2,1);jsr("filequery");success()
+    if chord_mode:
+        load("song");E(0x18);I(0x69,4);E(0xaa);load("listen_no");jsr("filequery");success()
+    else:
+        file(0,0);success();load(FILE+4);R(0xd0,"file_error")
+        load(FILE+5);I(0xc9,65);R(0xb0,"file_error");store("files")
+        load(FILE+7);store("truncated");setb("fileindex",1)
+        L("find_loop");load("files");A(0xcd,"fileindex");R(0x90,"not_found")
+        query(4);success();load(REPLY+5);I(0x29,37);I(0xc9,33);R(0xd0,"fatal")
+        load(CH);I(0xc9,28);R(0xf0,"exit");I(0xc9,33);R(0xf0,"cancel_scan")
+        load("fileindex");I(0xa2,0);jsr("filequery");success()
+        load(FILE+4);R(0xd0,"file_error");load(FILE+18);R(0xd0,"next_file")
+        I(0xa2,0);L("compare_name");A(0xbd,FILE+8)
+        I(0xc9,97);R(0x90,"cmp_char");I(0xc9,123);R(0xb0,"cmp_char");I(0x29,0xdf)
+        L("cmp_char");A(0xdd,"wanted");R(0xd0,"next_file")
+        E(0xe8);I(0xe0,10);R(0xd0,"compare_name")
+        load("fileindex");I(0xa2,1);jsr("filequery");success()
     load(FILE+4);R(0xd0,"file_error")
     setb("owned",1);setb("demo",1);setb("wait",60);jmp("poll")
-    L("next_file");A(0xee,"fileindex");jmp("find_loop")
-    L("not_found");load("truncated");R(0xd0,"truncated_error")
-    jsr("msg_missing");jmp("notice_error")
-    L("truncated_error");jsr("msg_truncated");jmp("notice_error")
+    if not chord_mode:
+        L("next_file");A(0xee,"fileindex");jmp("find_loop")
+        L("not_found");load("truncated");R(0xd0,"truncated_error")
+        jsr("msg_missing");jmp("notice_error")
+        L("truncated_error");jsr("msg_truncated");jmp("notice_error")
     L("file_error");jsr("msg_fileerror");jmp("notice_error")
     L("external_take");jsr("msg_external")
     L("notice_error");setb("notice",2);jsr("show_step");jsr("frame");jmp("main")
@@ -469,7 +424,7 @@ def build(chord_mode=False):
               "fileerror":"DEMO FILE / PLAY ERROR","external":"STOP OTHER TAKE / LOOP",
               "demo":"LISTENING... SPACE STOPS","done":"YOUR TURN - PLAY THE NOTE",
               "complete":"PHRASE COMPLETE! N NEXT","songcomplete":"SONG COMPLETE! T AGAIN"}
-    if chord_mode:messages.update(play="PLAY ALL THREE NOTES",release="CORRECT - RELEASE ALL KEYS",complete="CHORD COMPLETE! N NEXT",songcomplete="LESSON COMPLETE! T AGAIN",done="YOUR TURN - PLAY CHORD")
+    if chord_mode:messages.update(fileerror="CHECK /TUTOR OR FW 0.6.8",play="PLAY ALL THREE NOTES",release="CORRECT - RELEASE ALL KEYS",complete="CHORD COMPLETE! N NEXT",songcomplete="LESSON COMPLETE! T AGAIN",done="YOUR TURN - PLAY CHORD")
     for name,t in messages.items():
         L("msg_"+name);I(0xa2,0);L("msg_"+name+"_copy")
         A(0xbd,"msg_"+name+"_text");A(0x9d,SCREEN+18*40+10);E(0xe8);I(0xe0,29);R(0xd0,"msg_"+name+"_copy");E(0x60)
@@ -531,17 +486,17 @@ def build(chord_mode=False):
     common=bytearray(1024)
     def common_text(row,col,t):
         assert col+len(t)<=40
-        if row==0:common[:40]=ui.title("CHORD TUTOR" if chord_mode else "SONG TUTOR","0.1" if chord_mode else "0.3")
+        if row==0:common[:40]=ui.title("CHORD TUTOR" if chord_mode else "SONG TUTOR","0.2" if chord_mode else "0.4")
         else:common[row*40+col:row*40+col+len(t)]=ui.options(t) if row>=20 else ui.codes(t)
-    for row,col,t in [(0,7,"PICO SONG TUTOR V0.3"),(3,2,"PHRASE 0/0"),
+    for row,col,t in [(0,7,"PICO SONG TUTOR V0.4"),(3,2,"PHRASE 0/0"),
         (4,2,"STEP: 0/0"),(5,2,"NEXT:      FINGER:  "),(18,2,"STATUS: "),
         (20,2,"1 MARY  2 ODE  3 TWINKLE"),(21,2,"D SONG DEMO  L PHRASE DEMO"),
         (22,2,"N/B PHRASE  W WHOLE  T RETRY"),(23,2,"A AUTO  SPACE STOP  ESC EXIT")]:common_text(row,col,t)
     if chord_mode:
         common=bytearray(1024)
-        for row,col,t in [(0,7,"PICO CHORD TUTOR V0.1"),(3,2,"CHORD 0/0"),
+        for row,col,t in [(0,7,"PICO CHORD TUTOR V0.2"),(3,2,"CHORD 0/0"),
           (4,2,"HELD: 0/3"),(18,2,"STATUS: "),(20,2,"1 MAJOR  2 MINOR  3 PROGRESSION"),
-          (21,2,"D SET DEMO  L CHORD DEMO"),(22,2,"N/B CHORD  W ALL  T RETRY"),
+          (21,2,"D SET DEMO  L CHORD DEMO  /TUTOR"),(22,2,"N/B CHORD  W ALL  T RETRY"),
           (23,2,"A AUTO  SPACE STOP  ESC EXIT")]:common_text(row,col,t)
     L("common");E(*common)
     code=panel_ui.finish();assert BASE+len(code)<=REPLY,hex(BASE+len(code))

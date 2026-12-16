@@ -66,3 +66,7 @@ The Pico handles USB timing, buffering, MIDI scheduling and GAIA validation. The
 ## Build and checks
 
 Run `python PICO/tools/build_pico_suite.py` with py65 installed or `powershell -File .\PICO\tools\build_gaia.ps1 -Suite`. The targeted regression is `python PICO/tests/test_pico_bus.py`. The mock executes generated code on py65 and replaces the OS SIO vector. Physical SIO timing, USB disconnect, UART throughput and synthesiser behaviour require hardware verification.
+
+## Tutor files in firmware 0.6.8
+
+Z ($5A) returns the existing AXF! 40-byte reply. Operations 0–3 continue using /MIDI. Tutor operations use /TUTOR on the SD root and the same exclusive take gate. AUX2 4, 5 and 6 open chord groups A, B and C respectively. AUX1 zero loads the whole group. Indices 1–3 select individual chords, with 4 also valid for group C. AUX2 7 with AUX1 zero opens PTDEMO.MID. AUX2 8 with AUX1 zero saves the ready take under the next free TAKE####.MID. Create the directory first. Check error byte 4 before using the returned filename at byte 8. These calls never fall back to /MIDI.

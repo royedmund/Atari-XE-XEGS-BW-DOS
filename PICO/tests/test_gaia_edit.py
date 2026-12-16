@@ -77,6 +77,10 @@ class CPU(ViewCPU):
 
 if __name__=='__main__':
     c=CPU();c.at_key()
+    before=bytes(c.m[BITMAP:BITMAP+3840]);commands=list(c.commands)
+    c.key(5);assert c.m[0x230:0x232]==bytes([128,132])
+    c.key(5);assert c.m[0x230:0x232]==bytes([0,132])
+    assert c.commands==commands and bytes(c.m[BITMAP:BITMAP+3840])==before
     assert 'GAIA EDIT' in c.line(0) and '0.4' in c.line(0) and 'CUTOFF' in c.line(4) and '064' in c.line(4),c.line(4)
     from build_gaia_view import SCREEN
     assert c.panel_redraws==[0,20]
@@ -115,7 +119,7 @@ if __name__=='__main__':
     c.fail_edit=False;c.key(12);assert 'CUTOFF' in c.line(4)
     c.m[CH]=28;c.run_to();assert c.exited and c.cio==[12,3,11]
     c=CPU();c.old_fw=True;c.at_key()
-    assert 'FW 0.6.5 TO 0.6.7 REQUIRED' in c.line(8) and c.commands==[14]
+    assert 'FW 0.6.5 TO 0.6.8 REQUIRED' in c.line(8) and c.commands==[14]
     c.key(6);assert not c.edits
     c.old_fw=False;c.key(12);assert 'CUTOFF' in c.line(4)
     c.reject_edit=True;c.key(6)
@@ -131,5 +135,6 @@ if __name__=='__main__':
     assert len(c.edits)==1
     c=CPU();c.patch=6;c.at_key();assert c.m[c.labels['cache']]
     c=CPU();c.patch=7;c.at_key();assert c.m[c.labels["cache"]]
-    c=CPU();c.patch=8;c.at_key();assert not c.m[c.labels['cache']]
+    c=CPU();c.patch=8;c.at_key();assert c.m[c.labels["cache"]]
+    c=CPU();c.patch=9;c.at_key();assert not c.m[c.labels['cache']]
     print('PASS GAIAEDIT: keys, value bounds, 3-tone cache, undo, restore, graph redraw, uncertain edit lockout, refresh, exit')

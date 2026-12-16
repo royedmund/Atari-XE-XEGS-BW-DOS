@@ -1,8 +1,8 @@
-# Pico Piano Tutor V0.2
+# Pico Piano Tutor V0.3
 
-Native 64K XL/XE/XEGS program for the existing PicoSIO V0.5.9 AXIOM service (no firmware change). Use OPTION cold boot, D2:>TOOLS, stop other MIDI applications first. A fresh AXIOM session discards any previous volatile take. Save that take before leaving the previous application.
+Native 64K XL/XE/XEGS program for the PicoSIO V0.6.8 AXIOM service. Use OPTION cold boot, D2:>TOOLS, stop other MIDI applications first. A fresh AXIOM session discards any previous volatile take. Save that take before leaving the previous application.
 
-Six root-position natural-note triads, C4=60: C major, D minor, E minor, F major, G major, A minor. Right-hand 1 (thumb), 3 (middle), 5 (little finger). Treble staff with hollow whole-note heads, labelled G4 line and C4 ledger line; whole-note heads indicate the chord shape, not a timed exercise. Native 40x24 blue display with ROM font copied into RAM and additional staff glyphs. Keyboard spans C4–E5, inverse target note letters, black-key markers and finger numbers. No claim of measuring fingers, hand technique, sustain or rhythm. Channel 1 exact MIDI note numbers only. Other channels still pass through AXIOM but are not scored. Release all keys before changing lesson or taking control; MIDI input can detect notes but not actual fingering.
+Six root-position natural-note triads, C4=60: C major, D minor, E minor, F major, G major, A minor. Right-hand 1 (thumb), 3 (middle), 5 (little finger). Treble staff with hollow whole-note heads, labelled G4 line and C4 ledger line; whole-note heads indicate the chord shape, not a timed exercise. Native 40x24 blue display with ROM font copied into RAM and additional staff glyphs. The shared 61-key display spans C2–C7 with patterned triads and inverse finger numbers. No claim of measuring fingers, hand technique, sustain or rhythm. Channel 1 exact MIDI note numbers only. Other channels still pass through AXIOM but are not scored. Release all keys before changing lesson or taking control; MIDI input can detect notes but not actual fingering.
 
 | Key | Action |
 | --- | --- |
@@ -11,18 +11,19 @@ Six root-position natural-note triads, C4=60: C major, D minor, E minor, F major
 | R | Record new RAM take (replaces previous; release keys first) |
 | P | Replay ready take |
 | SPACE | Stop recording/playback |
-| S | Save stopped ready take to a new TAKE####.MID in SD /MIDI; no overwrite |
+| D | Load and play /TUTOR/PTDEMO.MID with an empty take. Use P to replay. |
+| S | Save stopped ready take to a new TAKE####.MID in SD /TUTOR; no overwrite |
 | ESC | Release AXIOM lease, discard volatile take and restore display |
 
-The Pico schedules timestamped MIDI, forwards live input and handles note cleanup. The Atari consumes six RX events per batch using R/4, polls AXS! v2, posts Y/6, Y/2, Y/1 and uses Z/2 for explicit Save New. Note-off and note-on velocity zero release notes; CC120/123 clear held state. A chord is correct only when exactly the three expected notes are held; V0.2 names wrong held notes explicitly (e.g. WRONG: F#4 C5), using scientific pitch notation with MIDI 60 = C4. Up to four wrong held notes are listed in ascending pitch order; + indicates more. If no wrong notes are held and the chord is incomplete, LAST WRONG shows the most recent wrong note-on until the next correct note-on, lesson change, tracker reset or transport reset. This preserves feedback for a short wrong tap. Correct chords take priority after releasing extras. Sharps are used for black-key names; pitch labels cover all 128 MIDI notes, C-1 through G9. Target note marks and exact-pitch matching are unchanged. Dropped/malformed counter changes disable feedback until release/reset. No scoring during replay. Playback is of the recorded performance; an optional original PTDEMO.MID can be played separately with JUKEBOX or MIDIPICO, avoiding replacement of a RAM take. No automatic advance, accompaniment, inversions, left-hand mode, sharp/flat chord lessons or persistent progress in V0.2. The demo uses six original elementary triads, not existing commercial songs.
+The Pico schedules timestamped MIDI, forwards live input and handles note cleanup. The Atari consumes six RX events per batch using R/4, polls AXS! v2, posts Y/6, Y/2, Y/1 and uses Z/7 for demo and Z/8 for explicit Save New. Note-off and note-on velocity zero release notes; CC120/123 clear held state. A chord is correct only when exactly the three expected notes are held; V0.2 names wrong held notes explicitly (e.g. WRONG: F#4 C5), using scientific pitch notation with MIDI 60 = C4. Up to four wrong held notes are listed in ascending pitch order; + indicates more. If no wrong notes are held and the chord is incomplete, LAST WRONG shows the most recent wrong note-on until the next correct note-on, lesson change, tracker reset or transport reset. This preserves feedback for a short wrong tap. Correct chords take priority after releasing extras. Sharps are used for black-key names; pitch labels cover all 128 MIDI notes, C-1 through G9. Target note marks and exact-pitch matching are unchanged. Dropped/malformed counter changes disable feedback until release/reset. No scoring during replay. Playback is of the recorded performance; an optional original PTDEMO.MID can be played separately with JUKEBOX or MIDIPICO, avoiding replacement of a RAM take. No automatic advance, accompaniment, inversions, left-hand mode, sharp/flat chord lessons or persistent progress in V0.2. The demo uses six original elementary triads, not existing commercial songs.
 
 Build from the repository root:
 
-    python PICO/tools/build_piano_tutor.py build/ATARI/PIANOTUT.XEX --demo build/MIDI/PTDEMO.MID
+    python PICO/tools/build_piano_tutor.py build/ATARI/PIANOTUT.XEX --demo build/TUTOR/PTDEMO.MID
 
-Transfer PIANOTUT.XEX into D2:>TOOLS using PCSYNC and File Manager. Copy PTDEMO.MID into FAT32 /MIDI if desired. No image rebuild needed for existing PICOHD v002. Included in future build_atari_suite.py output. Do not use concurrent MIDI/storage operations. AXIOM limits: 4096 channel events, 10 minutes; saved file uses existing safe create-new path; error status should be investigated without deleting recovery files. No D1 writes.
+Transfer PIANOTUT.XEX into D2:>TOOLS using PCSYNC and File Manager. Create /TUTOR at the root of the SD card before saving. Copy PTDEMO.MID into it for D. No image rebuild needed for existing PICOHD v002. Included in future build_atari_suite.py output. Do not use concurrent MIDI/storage operations. AXIOM limits: 4096 channel events, 10 minutes; saved file uses existing safe create-new path; error status should be investigated without deleting recovery files. No D1 writes.
 
-Instruction-level tests use mocked SIO and VBI; actual USB, display raster, DOS loading, finger visibility on CRT and SD saving require physical commissioning. No firmware or previous application modifications.
+Instruction-level tests use mocked SIO and VBI; actual USB, display raster, DOS loading, finger visibility on CRT and SD saving require physical commissioning.
 
 ## Roland GAIA SH-01 setup — selected controller
 

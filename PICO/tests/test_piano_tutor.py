@@ -36,7 +36,8 @@ class Machine:
             if aux in (1,2,6):self.state={1:2,2:3,6:1}[aux]
             r=bytearray(16);r[:6]=b"AXS!\x02"+bytes([self.state])
         elif cmd==0x5a:
-            assert n==40 and op==2 and aux==0
+            assert n==40 and op in (7,8) and aux==0
+            if op==7:self.state=2
             r=bytearray(40);r[:4]=b"AXF!";r[8:20]=b"TAKE0001.MID"
         else:raise AssertionError(cmd)
         m[dst:dst+n]=r
@@ -58,6 +59,8 @@ class Machine:
 def test():
     screens,glyphs=lesson_screens()
     assert len(screens)==6 and len(glyphs)<=64
+    d=Machine();d.run("main");d.key(58);assert (0x5a,0,7) in d.ops and d.state==3
+    d.key(33);d.key(58);assert d.ops.count((0x5a,0,7))==1
     assert check(demo_midi())[0]==0
     assert [note_name(n) for n in (0,1,12,60,61,66,72,127)]==["C-1","C#-1","C0","C4","C#4","F#4","C5","G9"]
     c=Machine();c.run("main")
@@ -98,8 +101,8 @@ def test():
     c.key(45);assert not c.get("lost")
     c.key(40);assert c.state==1 and "RECORD" in c.line(19)
     c.key(33);assert c.state==2 and "READY" in c.line(19)
-    c.key(10);assert c.state==3 and "PLAYING YOUR" in c.line(18)
-    c.key(33);c.key(62);assert (0x5a,0,2) in c.ops and "TAKE0001.MID" in c.line(23)
+    c.key(10);assert c.state==3 and "PLAYING MIDI" in c.line(18)
+    c.key(33);c.key(62);assert (0x5a,0,8) in c.ops and "TAKE0001.MID" in c.line(23)
     c.m[CH]=28;c.run("restore",True);assert c.ops[-1]==(0x52,2,0)
     print("PASS six lessons, font, exact triads, note releases, wrong note names, fast taps, multiple pitches, octave extremes, loss/reset, record/replay, save-new and exit cleanup")
 if __name__=="__main__":test()

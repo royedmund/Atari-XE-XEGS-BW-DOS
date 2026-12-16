@@ -27,5 +27,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: PICO-UI-Atari-XEX
-          path: build-gaia-xex/suite/*.XEX
+          path: |
+            build-gaia-xex/suite/*.XEX
+            build-gaia-xex/suite/TUTOR/*.MID
           if-no-files-found: error

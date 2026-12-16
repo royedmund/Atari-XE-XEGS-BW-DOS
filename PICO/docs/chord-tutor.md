@@ -1,6 +1,6 @@
-# Pico Chord Tutor V0.1
+# Pico Chord Tutor V0.2
 
-Native Atari XEGS / XL / XE 64K, using the same SONGTUT V0.3 ANTIC F 320×96 keyboard bitmap and mixed 40-column text, incremental key XOR patches, AXIOM transport and CIO E: exit restoration. Existing SONGTUT and PIANOTUT applications retain their modes. No firmware update or PICOHD image rebuild. Use channel 1, GAIA leftmost key C2 (MIDI 36), OPTION cold boot, arpeggiator and hold off.
+Native Atari XEGS / XL / XE 64K, using the same SONGTUT V0.4 ANTIC F 320×96 keyboard bitmap and mixed 40-column text, incremental key XOR patches, AXIOM transport and CIO E: exit restoration. Existing SONGTUT and PIANOTUT applications retain their modes. Firmware 0.6.8 adds direct /TUTOR access. The shared 61-key keyboard spans C2–C7. Use channel 1, GAIA leftmost key C2 (MIDI 36), OPTION cold boot, arpeggiator and hold off.
 
 ## Lessons
 All chords within C3–B3 (MIDI 48–59). Right-hand fingering (1 thumb, 2 index, 3 middle, 5 little). C major C3 E3 G3 (1-3-5); D minor D3 F3 A3 (1-3-5); E minor E3 G3 B3 (1-3-5); F major second inversion C3 F3 A3 (1-2-5); G major second inversion D3 G3 B3 (1-2-5); A minor first inversion C3 E3 A3 (1-2-5). Inversions chosen to avoid crossing octaves. No timing or physical fingering assessment.
@@ -9,9 +9,9 @@ All chords within C3–B3 (MIDI 48–59). Right-hand fingering (1 thumb, 2 index
 
 ## Build
 
-    python PICO/tools/build_chord_tutor.py build/ATARI/CHORDTUT.XEX --demos build/MIDI/CHORDTUT
+    python PICO/tools/build_chord_tutor.py build/ATARI/CHORDTUT.XEX --demos build/TUTOR
 
-Install XEX in D2:>TOOLS and optional 13 CHD*.MID demos into SD /MIDI. The latter are original simultaneous triad demonstrations; each chord lasts three beats at 90 BPM with a release gap. Approximate highlights use AXIOM elapsed telemetry. The existing 64-entry MIDI snapshot limit applies; if library is full, back up and temporarily move other files off SD. Practice doesn't require demos. Don't overwrite an unrelated file. No recording in this companion; PIANOTUT retains recording/save. Save previous volatile takes before starting any tutor.
+Install XEX in D2:>TOOLS and optional 13 CHD*.MID demos into SD /TUTOR. The latter are original simultaneous triad demonstrations; each chord lasts three beats at 90 BPM with a release gap. Approximate highlights use AXIOM elapsed telemetry. Files are opened by name without scanning the music directory. Practice doesn't require demos. Don't overwrite an unrelated file. No recording in this companion; PIANOTUT retains recording/save. Save previous volatile takes before starting any tutor.
 
 The shared builder is exercised by both SONGTUT and CHORDTUT regression tests; tests simulate 6502, SIO, and CIO, not real hardware. Physical display, live USB and DOS return still need commissioning.
 

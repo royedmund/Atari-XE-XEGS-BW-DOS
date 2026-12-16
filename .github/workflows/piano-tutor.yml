@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
     paths:
+      - 'PICO/tools/pico_keyboard.py'
       - 'PICO/tools/build_piano_tutor.py'
       - 'PICO/tests/test_piano_tutor.py'
       - 'PICO/tools/asm6502.py'
@@ -21,10 +22,10 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install py65
       - run: python PICO/tests/test_piano_tutor.py
-      - run: python PICO/tools/build_piano_tutor.py build/ATARI/PIANOTUT.XEX --demo build/MIDI/PTDEMO.MID
-      - run: python PICO/tools/check_midi.py build/MIDI/PTDEMO.MID
+      - run: python PICO/tools/build_piano_tutor.py build/ATARI/PIANOTUT.XEX --demo build/TUTOR/PTDEMO.MID
+      - run: python PICO/tools/check_midi.py build/TUTOR/PTDEMO.MID
       - uses: actions/upload-artifact@v4
         with:
-          name: Piano-Tutor-V02
+          name: Piano-Tutor-V03
           path: build/
           if-no-files-found: error

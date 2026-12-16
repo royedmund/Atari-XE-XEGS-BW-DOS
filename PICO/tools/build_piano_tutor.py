@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""PIANOTUT V0.2: native chord tutor for the existing AXIOM MIDI service."""
+"""PIANOTUT V0.3: native chord tutor for the existing AXIOM MIDI service."""
 from pathlib import Path
 import argparse
 import pico_ui as ui
 import pico_bus
+from pico_keyboard import WHITE_KEYS, KEY_X, keyboard_bitmap
 from asm6502 import ASM,seg
 
 BASE=0x4000; REPLY=0x7000; SEQ=0x7040; FILE=0x7050
@@ -39,7 +40,7 @@ def lesson_screens():
                 return
             assert col+len(t)<=40
             for j,c in enumerate(t):s[row*40+col+j]=(64 if c=='|' else screen_code(c))|(128 if inv else 0)
-        s[:40]=ui.title("PIANO TUTOR","0.2")
+        s[:40]=ui.title("PIANO TUTOR","0.3")
         put(2,3,name,True);put(2,23,"RH 1-3-5")
         put(3,4,"TREBLE STAFF")
         put(8,0,"G4")
@@ -68,22 +69,28 @@ def lesson_screens():
                 if bits not in glyphs:glyphs.append(bits)
                 assert len(glyphs)<=64
                 s[(4+row)*40+4+col]=64+glyphs.index(bits)
-        put(12,2,"PIANO: C4 TO E5   INVERSE = TARGET")
-        for j,n in enumerate(WHITE):
-            col=5+j*3
-            put(14,col,"|")
-            put(15,col,"|"+labels[notes.index(n)][0] if n in notes else "|"+("CDEFGABCDE"[j]))
-            if n in notes:
-                put(15,col+1,labels[notes.index(n)][0],True)
-                put(16,col+1,str((1,3,5)[notes.index(n)]))
-            if j in (0,1,3,4,5,7,8):put(14,col+2,"#")
-        put(14,35,"|");put(15,35,"|")
+        # Sample the shared bitmap into four 8x8 character rows. Reuse
+        # identical key tiles in the existing RAM font alongside the staff.
+        normal=keyboard_bitmap()
+        bitmap=bytearray(normal)
+        for n in notes:
+            for i,v in enumerate(keyboard_bitmap(n)):bitmap[i]^=normal[i]^v
+        for col in range(2,38):
+            for row in range(4):
+                tile=bytes(bitmap[(4+2*(row*8+j))*40+col] for j in range(8))
+                if tile not in glyphs:glyphs.append(tile)
+                assert len(glyphs)<=64
+                s[(12+row)*40+col]=64+glyphs.index(tile)
+        for n in WHITE_KEYS:
+            col=KEY_X[n]//8
+            if n in notes:put(16,col,str((1,3,5)[notes.index(n)]),True)
+            elif n%12==0:put(16,col,note_name(n))
         put(17,2,"HELD: "+ "   ".join(n+" -" for n in labels))
         put(18,2,"STATUS: WAITING FOR MIDI")
         put(19,2,"TAKE: EMPTY")
         put(20,2,"N NEXT B PREV T RESET NOTES")
         put(21,2,"R NEW REC P PLAY SPACE STOP")
-        put(22,2,"S SAVE NEW MIDI   ESC EXIT")
+        put(22,2,"D DEMO   S SAVE /TUTOR   ESC EXIT")
         put(23,2,"RELEASE KEYS BEFORE CHANGING LESSON")
         screens.append(bytes(s))
     return screens,glyphs
@@ -131,7 +138,7 @@ def build():
     L("main");load(CH);I(0xc9,255);R(0xf0,"poll")
     E(0x48);setb(CH,255);E(0x68)
     for k,label in [(28,"exit"),(35,"next"),(21,"prev"),(45,"reset"),(40,"record"),
-                    (10,"play"),(33,"stop"),(62,"save")]:
+                    (10,"play"),(33,"stop"),(62,"save"),(58,"demo")]:
         I(0xc9,k);R(0xf0,label)
     jmp("poll")
     L("next");load("lesson");E(0x18);I(0x69,1);I(0xc9,len(LESSONS));R(0x90,"choose")
@@ -142,6 +149,13 @@ def build():
     L("reset");setb("lost",0);jsr("clear_held");setb("resync",1);jmp("poll")
     L("record");load("active");R(0xf0,"poll");load("state");I(0xc9,1);R(0xf0,"poll");I(0xc9,3);R(0xf0,"poll")
     seq(6);I(0xc9,1);R(0xd0,"fatal");jsr("clear_held");jmp("poll")
+    # Never replace a recording. Replay a loaded demo with P.
+    L("demo");load("active");R(0xf0,"poll");load("state");R(0xd0,"demo_busy")
+    jsr("demoquery");I(0xc9,1);R(0xd0,"demo_bad")
+    load(FILE+4);R(0xd0,"demo_bad");seq(2);I(0xc9,1);R(0xd0,"fatal")
+    text(23,2,"/TUTOR/PTDEMO.MID - P TO REPLAY     ");jsr("clear_held");jmp("poll")
+    L("demo_busy");text(23,2,"TAKE IN USE - P REPLAY OR R RECORD  ");jmp("poll")
+    L("demo_bad");text(23,2,"CHECK /TUTOR/PTDEMO.MID AND FW 0.6.8");jmp("poll")
     L("play");load("active");R(0xf0,"poll");load("state");I(0xc9,2);R(0xd0,"poll")
     seq(2);I(0xc9,1);R(0xd0,"fatal");jsr("clear_held");jmp("poll")
     L("stop");load("active");R(0xf0,"poll");seq(1);I(0xc9,1);R(0xd0,"fatal");jsr("clear_held");jmp("poll")
@@ -152,7 +166,7 @@ def build():
     I(0xa2,0);L("savename");A(0xbd,FILE+8);I(0xc9,0);R(0xf0,"saveend")
     E(0x38);I(0xe9,32);A(0x9d,SCREEN+23*40+9);E(0xe8);I(0xe0,12);R(0xd0,"savename")
     L("saveend");jsr("clear_held");jmp("poll")
-    L("savebad");text(23,2,"SAVE FAILED - CHECK SD / AXSTUDIO")
+    L("savebad");text(23,2,"SAVE FAILED - CHECK /TUTOR OR FW   ")
     jsr("clear_held");jmp("poll")
     L("poll");query(4);I(0xc9,1);R(0xd0,"fatal")
     load(REPLY+5);I(0x29,5);I(0xc9,1);R(0xd0,"fatal")
@@ -254,7 +268,7 @@ def build():
     E(0x60)
     for name,t in [("msg_connect","CONNECTING MIDI"),("msg_wait","PLAY THE TARGET NOTES"),
                    ("msg_correct","CORRECT! ALL THREE NOTES"),("msg_wrong","WRONG: "),("msg_last","LAST WRONG: "),
-                   ("msg_lost","RELEASE KEYS, T TO RESET"),("msg_play","PLAYING YOUR RECORDING")]:
+                   ("msg_lost","RELEASE KEYS, T TO RESET"),("msg_play","PLAYING MIDI TAKE")]:
         L(name);I(0xa2,0);L(name+"_copy");A(0xbd,name+"_text");A(0x9d,SCREEN+18*40+10);E(0xe8);I(0xe0,29);R(0xd0,name+"_copy");E(0x60)
         L(name+"_text");E(*(screen_code(c) for c in t.ljust(29)))
     L("fatal");query(2);text(18,2,"MIDI/SIO ERROR - ESC EXIT           ")
@@ -266,7 +280,8 @@ def build():
     panel_ui.frame(RTC)
     pico_bus.emit(a,'query','midi',REPLY)
     pico_bus.emit(a,'seqquery','seq',SEQ,high=1)
-    pico_bus.emit(a,'savequery','file',FILE,low=0,high=2)
+    pico_bus.emit(a,'savequery','file',FILE,low=0,high=8)
+    pico_bus.emit(a,'demoquery','file',FILE,low=0,high=7)
     for j in range(3):
         L(f"notes{j}");E(*(notes[j] for _,notes,_ in LESSONS))
     for j in range(4):

@@ -164,12 +164,16 @@ static void seq_file_release(void){
  * shares the existing MIDI browser. Never mutate a file without a gate. */
 static void seq_file_reply(unsigned op,unsigned index,uint8_t reply[40]){
     memset(reply,0,40);memcpy(reply,"AXF!",4);
-    if(op>3||index>64||(op==2&&index)||((op==1||op==3)&&!index)){
+    if(op>8||index>64||(op==2&&index)||((op==1||op==3)&&!index)){
         reply[4]=AXF_NAME;return;
     }
     if(op==0&&index){mp_directory_reply(index,reply);memcpy(reply,"AXF!",4);if(reply[4])reply[4]=AXF_DIR;return;}
     if(!seq_file_acquire()){reply[4]=AXF_BUSY;return;}
-    if(op==0){
+    if(op>=4){
+        char path[24]={0};
+        reply[4]=(uint8_t)axfile_tutor(&take,op,index,path);
+        if(!reply[4])memcpy(reply+8,path+9,strlen(path+9));
+    }else if(op==0){
         mp_directory_refresh();mp_directory_reply(0,reply);memcpy(reply,"AXF!",4);
         if(reply[4])reply[4]=AXF_DIR;
     }else{
