@@ -3,8 +3,8 @@ import struct
 from test_gaia_diag import CPU as DiagnosticCPU
 from build_gaia_view import build,grid_bitmap,envelope_points,BASE,CH,REPLY,BITMAP,STRIDE
 class CPU(DiagnosticCPU):
-    def __init__(self,fail=False):
-        super().__init__(fail);self.m=bytearray(65536);self.pc=BASE
+    def __init__(self,fail=False,partial=False,repaired=False,bad_count=False):
+        super().__init__(fail,partial=partial,repaired=repaired);self.m=bytearray(65536);self.pc=BASE
         data,self.labels=build();p=2
         while p<len(data):
             ls,le=struct.unpack_from('<HH',data,p);p+=4;n=le-ls+1
@@ -13,11 +13,17 @@ class CPU(DiagnosticCPU):
         self.m[0xa000:0xc000]=bytes([0xab])*8192
         self.m[CH]=255
         for p,v in zip(self.regs,self.saved):self.m[p]=v
-        self.cio=[];self.graph_tone=0
+        self.cio=[];self.graph_tone=0;self.bad_count=bad_count;self.fail_tone=False;self.slow_repair=False
     def sio(self):
         super().sio()
-        if self.op>=3 and not self.fail:
-            self.graph_tone=self.op-2;v=REPLY+10
+        if self.fail:return
+        if self.op in (6,11):
+            if self.m[REPLY+5]==3:
+                self.m[REPLY+14:REPLY+16]=bytes([0x92 if self.bad_count else 0x93,0x06])
+            if self.slow_repair and self.op==11 and self.polled<300:self.m[REPLY+5]=2
+        if self.op in (8,9,10):
+            if self.fail_tone and self.m[REPLY+5]==3:self.m[REPLY+5]=4
+            self.graph_tone=self.op-7;v=REPLY+10
             self.m[v]=self.graph_tone-1
             self.m[v+0x10:v+0x14]=bytes([32,64,96,80])
             self.m[v+0x17:v+0x1b]=bytes([self.graph_tone*32,48,72,96])
@@ -63,9 +69,28 @@ def expected_graph(tone):
                 while err>=dx:err-=dx;y+=direction;dot(panel+x,y)
     return bytes(b)
 if __name__=='__main__':
-    c=CPU();c.at_key();assert 'TEST GAIA' in c.line(1);assert 'TONE 1' in c.line(2) and 'SAW' in c.line(2);assert '127' in c.line(3);assert c.m[BITMAP:BITMAP+3840]==expected_graph(1)
+    c=CPU();c.at_key()
+    assert 'TEST GAIA' in c.line(1);assert 'TONE 1' in c.line(2) and 'SAW' in c.line(2)
+    assert '127' in c.line(3);assert c.m[BITMAP:BITMAP+3840]==expected_graph(1)
+    assert 'CACHED 25/25 BLOCKS / 1683 BYTES' in c.line(8)
+    assert [x for x in c.commands if x]==[1,6,7,8]
     for k,tone in ((30,2),(26,3),(31,1)):
         c.m[CH]=k;c.step();c.at_key();assert f'TONE {tone}' in c.line(2);assert c.m[BITMAP:BITMAP+3840]==expected_graph(tone)
+    assert [x for x in c.commands if x]==[1,6,7,8,9,10,8]
+    c.m[CH]=12;c.step();c.at_key()
+    assert [x for x in c.commands if x][-4:]==[1,6,7,8]
     c.m[CH]=28;c.run_to();assert c.exited and c.cio==[12,3,11]
     c=CPU(True);c.at_key();assert 'SIO 139' in c.line(8) and 'STATE 255' in c.line(8),c.line(8);assert c.m[BITMAP:BITMAP+3840]==grid_bitmap();c.m[CH]=28;c.run_to();assert c.exited
-    print('PASS GAIA VIEW: patch, tone keys, decimal values, exact dual ADSR bitmap, failure and CIO exit')
+    c=CPU(repaired=True);c.slow_repair=True;c.at_key()
+    assert [x for x in c.commands if x]==[1,6,11,7,8] and c.commands.count(0)>300
+    assert c.m[BITMAP:BITMAP+3840]==expected_graph(1)
+    for c in (CPU(partial=True),CPU(bad_count=True)):
+        c.at_key();assert 'INCOMPLETE PATCH' in c.line(8)
+        assert 'TEST GAIA' not in c.line(1) and c.m[BITMAP:BITMAP+3840]==grid_bitmap()
+        commands=c.commands[:];c.m[CH]=30;c.step();c.at_key();assert c.commands==commands
+        c.partial=False;c.bad_count=False;c.m[CH]=12;c.step();c.at_key()
+        assert 'TONE 2' in c.line(2) and c.m[BITMAP:BITMAP+3840]==expected_graph(2)
+    c=CPU();c.at_key();c.fail_tone=True;c.m[CH]=30;c.step();c.at_key()
+    assert 'GAIA STATE 004' in c.line(8) and 'TEST GAIA' not in c.line(1)
+    assert c.m[BITMAP:BITMAP+3840]==grid_bitmap()
+    print('PASS GAIA VIEW: full capture, cache-only tone keys, repair >240 polls, refresh, incomplete/invalid cache, exact dual ADSR, error and CIO exit')
