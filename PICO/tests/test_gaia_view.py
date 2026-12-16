@@ -8,7 +8,9 @@ class CPU(DiagnosticCPU):
         data,self.labels=build();p=2
         while p<len(data):
             ls,le=struct.unpack_from('<HH',data,p);p+=4;n=le-ls+1
+            assert le<0xa000, "XEX segment enters BASIC ROM"
             self.m[ls:le+1]=data[p:p+n];p+=n
+        self.m[0xa000:0xc000]=bytes([0xab])*8192
         self.m[CH]=255
         for p,v in zip(self.regs,self.saved):self.m[p]=v
         self.cio=[];self.graph_tone=0
@@ -65,5 +67,5 @@ if __name__=='__main__':
     for k,tone in ((30,2),(26,3),(31,1)):
         c.m[CH]=k;c.step();c.at_key();assert f'TONE {tone}' in c.line(2);assert c.m[BITMAP:BITMAP+3840]==expected_graph(tone)
     c.m[CH]=28;c.run_to();assert c.exited and c.cio==[12,3,11]
-    c=CPU(True);c.at_key();assert 'ERROR' in c.line(8);assert c.m[BITMAP:BITMAP+3840]==grid_bitmap();c.m[CH]=28;c.run_to();assert c.exited
+    c=CPU(True);c.at_key();assert 'SIO 139' in c.line(8) and 'STATE 255' in c.line(8),c.line(8);assert c.m[BITMAP:BITMAP+3840]==grid_bitmap();c.m[CH]=28;c.run_to();assert c.exited
     print('PASS GAIA VIEW: patch, tone keys, decimal values, exact dual ADSR bitmap, failure and CIO exit')
