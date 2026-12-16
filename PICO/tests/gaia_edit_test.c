@@ -63,6 +63,27 @@ static void detail(unsigned reason,unsigned stage,unsigned block,unsigned off,un
 }
 int main(void){
     setup();
+    uint8_t reply[GAIA_REPLY];
+    gaia_capability_reply(0,6,5,reply);
+    assert(reply[5]==GS_DONE&&reply[7]==14&&reply[8]==4&&reply[12]==5&&reply[13]==1);
+    assert(gaia_admit_reason(&s,0x3e,98,0)==0);
+    assert(gaia_admit_reason(&s,0x3e,98,GG_FW)==GE_GATE_FW);
+    assert(gaia_admit_reason(&s,0x3e,98,GG_RX)==GE_GATE_RX);
+    assert(gaia_admit_reason(&s,0x3e,98,GG_FAULT)==GE_GATE_FAULT);
+    assert(gaia_admit_reason(&s,0x3e,98,GG_PLAY)==GE_GATE_PLAY);
+    assert(gaia_admit_reason(&s,0x3e,98,GG_LEASE)==GE_GATE_LEASE);
+    assert(gaia_admit_reason(&s,0x3e,98,GG_LIVE)==GE_GATE_LIVE);
+    assert(gaia_admit_reason(&s,0x3e,98,GG_XFER)==GE_GATE_XFER);
+    assert(gaia_admit_reason(&s,0x3e,128,0)==GE_GATE_VALUE);
+    assert(gaia_admit_reason(&s,0x47,0,0)==GE_GATE_COMMAND);
+    assert(gaia_submit_aux(&s,0x3e,98));
+    assert(gaia_admit_reason(&s,0x3e,98,0)==GE_GATE_BUSY);
+    gaia_admission_reply(0x3e,98,GE_GATE_BUSY,reply);
+    assert(reply[5]==GS_ERROR&&reply[7]==0x3e&&reply[10]==GE_GATE_BUSY&&reply[11]==255&&reply[12]==0x3e&&reply[13]==98&&reply[16]==2);
+    assert(gaia_busy(&s)&&!writes);
+    setup();atomic_store(&s.device,0);assert(gaia_admit_reason(&s,0x3e,98,0)==GE_GATE_DEVICE);
+
+    setup();
     assert(!gaia_submit_aux(&s,0x20,7));assert(!gaia_submit_aux(&s,0x21,128));
     assert(!gaia_submit_aux(&s,0x47,0));assert(!gaia_submit_aux(&s,1,1));assert(!gaia_submit_aux(&s,14,0));
     assert(gaia_submit_aux(&s,0x21,65));run();

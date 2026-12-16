@@ -8,12 +8,42 @@ bool gaia_edit_field(unsigned index,unsigned *tone,unsigned *offset,unsigned *ma
     return true;
 }
 static bool edit_op(unsigned op){return op==12||op==13||(op>=GAIA_EDIT_BASE&&op<GAIA_EDIT_BASE+GAIA_EDIT_COUNT);}
-bool gaia_submit_aux(gaia_session *s,unsigned op,unsigned value){
+unsigned gaia_admit_reason(const gaia_session *s,unsigned op,unsigned value,unsigned gates){
+    if(gates&GG_FW)return GE_GATE_FW;
+    if(gates&GG_RX)return GE_GATE_RX;
+    if(gates&GG_FAULT)return GE_GATE_FAULT;
+    if(gates&GG_PLAY)return GE_GATE_PLAY;
+    if(gates&GG_LEASE)return GE_GATE_LEASE;
+    if(gates&GG_LIVE)return GE_GATE_LIVE;
+    if(gates&GG_XFER)return GE_GATE_XFER;
+    if(gaia_busy(s))return GE_GATE_BUSY;
+    if(op>1&&!atomic_load(&s->device))return GE_GATE_DEVICE;
     unsigned tone,off,max;
     if(op>=GAIA_EDIT_BASE){
-        if(!gaia_edit_field(op-GAIA_EDIT_BASE,&tone,&off,&max)||value>max)return false;
-    }else if(op<1||op>13||value)return false;
-    if(gaia_busy(s)||(op>1&&!atomic_load(&s->device)))return false;
+        if(!gaia_edit_field(op-GAIA_EDIT_BASE,&tone,&off,&max))return GE_GATE_COMMAND;
+        if(value>max)return GE_GATE_VALUE;
+    }else{
+        if(op<1||op>13)return GE_GATE_COMMAND;
+        if(value)return GE_GATE_VALUE;
+    }
+    return 0;
+}
+static void reply_header(uint8_t out[GAIA_REPLY],unsigned state,unsigned op){
+    memset(out,0,GAIA_REPLY);memcpy(out,"GSH!",4);out[4]=1;out[5]=state;out[7]=op;
+}
+void gaia_admission_reply(unsigned op,unsigned value,unsigned reason,uint8_t out[GAIA_REPLY]){
+    reply_header(out,GS_ERROR,op);out[8]=GAIA_EDIT_ERROR_LEN;
+    out[10]=reason;out[11]=255;out[12]=op;out[13]=value;
+    /* No new DT1 was queued, but a previous SIO retry could already have
+       submitted this operation. Do not claim the synth is unchanged. */
+    out[16]=2;
+}
+void gaia_capability_reply(unsigned major,unsigned minor,unsigned patch,uint8_t out[GAIA_REPLY]){
+    reply_header(out,GS_DONE,GAIA_CAP_OP);out[8]=4;
+    out[10]=major;out[11]=minor;out[12]=patch;out[13]=1;
+}
+bool gaia_submit_aux(gaia_session *s,unsigned op,unsigned value){
+    if(gaia_admit_reason(s,op,value,0))return false;
     s->op=op;s->aux=(uint8_t)value;atomic_store(&s->state,GS_QUEUED);return true;
 }
 bool gaia_submit(gaia_session *s,unsigned op){return gaia_submit_aux(s,op,0);}

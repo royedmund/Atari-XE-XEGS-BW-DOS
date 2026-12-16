@@ -3,7 +3,7 @@
 import argparse
 from pathlib import Path
 from asm6502 import ASM, seg
-BASE=0x4000; REPLY=0x6000; EDIT_REPLY=0x6800; SCREEN=0x8000; DL=0x8400; BITMAP=0x9000; TEMPLATE=0x7000
+BASE=0x4000; REPLY=0x6000; EDIT_REPLY=0x6c00; SCREEN=0x8000; DL=0x8400; BITMAP=0x9000; TEMPLATE=0x7000
 CH=0x2fc; RTC=0x14; WIDTH=320; HEIGHT=96; STRIDE=40
 
 def grid_bitmap():
@@ -56,7 +56,7 @@ def build(edit=False):
     I(0xa2,0);I(0xa9,0);L('clear')
     for p in range(0,1024,256):A(0x9d,SCREEN+p)
     E(0xe8);R(0xd0,'clear');sb(CH,255);sb('tone',1);sb('cache',0)
-    text(0,0,'PICO MIDI STUDIO: GAIA EDIT 0.2' if edit else 'PICO MIDI STUDIO: GAIA PATCH VIEW 0.4')
+    text(0,0,'PICO MIDI STUDIO: GAIA EDIT 0.3' if edit else 'PICO MIDI STUDIO: GAIA PATCH VIEW 0.4')
     text(1,0,'PATCH: ');text(2,0,'TONE 1   WAVE:          1 2 3 SELECT')
     text(3,0,'CUT: ---  RES: ---  AMP: ---  LFO: ---')
     text(4,0,'TEMPORARY PATCH ONLY' if edit else 'NORMALISED ADSR / READ ONLY')
@@ -64,7 +64,11 @@ def build(edit=False):
     text(6,0,' A   D   S   R       A   D   S   R')
     text(9,0,'N/P FIELD +/- EDIT U UNDO R RESTORE' if edit else 'RETURN REFRESH / ESC EXIT / NO WRITES')
     L('refresh');sb('cache',0);js('clear_values')
-    if edit:sb('field',1);sb('aux',0);sb('dirty',0)
+    if edit:
+        sb('field',1);sb('aux',0);sb('dirty',0)
+        I(0xa9,14);js('query');I(0xc9,1);far(0xd0,'fw_required')
+        for addr,v in ((REPLY+5,3),(REPLY+7,14),(REPLY+8,4),(REPLY+10,0),(REPLY+11,6),(REPLY+12,5),(REPLY+13,1)):
+            ld(addr);I(0xc9,v);far(0xd0,'fw_required')
     text(8,0,'IDENTIFYING GAIA...                     ');request(1)
     text(8,0,'CAPTURING TEMPORARY PATCH...            ');request(6)
     ld('state');I(0xc9,3);far(0xf0,'capture_complete')
@@ -104,6 +108,8 @@ def build(edit=False):
         text(8,0,'TEMP EDITED / ESC LEAVES CHANGES        ');jmp('key')
         L('clean');text(8,0,'RETURN READ / ESC EXIT / TEMP ONLY      ');jmp('key')
     else:text(8,0,'CACHED 25/25 BLOCKS / 1683 BYTES        ');jmp('key')
+    if edit:
+        L('fw_required');text(8,0,'FW 0.6.5 REQUIRED - CHECK PICO UPDATE   ');jmp('key')
     L('partial');sb('cache',0);js('clear_values');text(8,0,'INCOMPLETE PATCH - RETURN TO RETRY      ');jmp('key')
     L('fatal');sb('cache',0);
     if edit:sb('dirty',0)
@@ -142,10 +148,13 @@ def build(edit=False):
         text(1,0,'REASON --- STAGE ---                    ');number(REPLY+10,1,7);number(REPLY+11,1,17)
         text(2,0,'BLOCK --- OFFSET ---                    ');number(REPLY+12,2,6);number(REPLY+13,2,17)
         text(3,0,'EXPECTED --- ACTUAL ---                 ');number(REPLY+14,3,9);number(REPLY+15,3,20)
-        ld(REPLY+16);far(0xd0,'attempted_edit')
+        ld(REPLY+16);I(0xc9,2);far(0xf0,'rejected_edit');I(0xc9,0);far(0xd0,'attempted_edit')
         text(4,0,'NO DT1 WRITE ATTEMPTED                  ');jmp('key')
+        L('rejected_edit');text(2,0,'REQUEST OP --- VALUE ---                ');number(REPLY+12,2,11);number(REPLY+13,2,21)
+        text(4,0,'REQUEST REJECTED - CHECK GAIA           ');jmp('key')
         L('attempted_edit');text(4,0,'DT1 MAY HAVE REACHED GAIA               ');jmp('key')
-        L('unknown_edit');text(4,0,'WRITE STATUS UNKNOWN - CHECK GAIA      ');jmp('key')
+        L('unknown_edit');text(2,0,'OP --- VALUE --- PHASE ---              ');number('op',2,3);number('sent_aux',2,13);number('phase',2,23)
+        text(4,0,'WRITE STATUS UNKNOWN - CHECK GAIA      ');jmp('key')
     jmp('key')
     L('exit');sb(0x22f,0);js('frame')
     # Same CIO E: reset as SONGTUT: bitmap/template may overwrite old editor RAM.
@@ -161,10 +170,20 @@ def build(edit=False):
     ld('saved');st(0x22f);L('exit_done');sb(CH,255);js('frame');E(0x60)
     L('editor');E(*b'E:\x9b')
     L('frame');ld(RTC);L('framewait');A(0xcd,RTC);R(0xf0,'framewait');E(0x60)
-    L('request');st('op');js('query');
-    if edit:E(0x48);sb('aux',0);E(0x68)
+    L('request');st('op')
+    if edit:
+        sb('phase',0);ld('aux');st('sent_aux');ld('op')
+    js('query')
+    if edit:
+        E(0x48);sb('aux',0);E(0x68)
+        I(0xc9,1);far(0xd0,'badreq')
+        ld('op');I(0xc9,12);R(0x90,'initial_ok')
+        ld('state');I(0xc9,4);far(0xf0,'badreq')
+        L('initial_ok');I(0xa9,1)
     I(0xc9,1);R(0xd0,'badreq');sb('rounds',8 if edit else 4);sb('tries',240)
-    L('poll');I(0xa9,0);js('query');I(0xc9,1);R(0xd0,'badreq');ld(REPLY+5);I(0xc9,3);R(0xf0,'done');I(0xc9,4);R(0xf0,'errorstate');ld(CH);I(0xc9,28);R(0xf0,'badreq');js('frame');A(0xce,'tries');R(0xd0,'poll');sb('tries',240);A(0xce,'rounds');R(0xd0,'poll');L('badreq');I(0xa9,0);E(0x60)
+    L('poll');
+    if edit:sb('phase',1)
+    I(0xa9,0);js('query');I(0xc9,1);R(0xd0,'badreq');ld(REPLY+5);I(0xc9,3);R(0xf0,'done');I(0xc9,4);R(0xf0,'errorstate');ld(CH);I(0xc9,28);R(0xf0,'badreq');js('frame');A(0xce,'tries');R(0xd0,'poll');sb('tries',240);A(0xce,'rounds');R(0xd0,'poll');L('badreq');I(0xa9,0);E(0x60)
     # Dump and recovery operations may return a valid partial summary in ERROR.
     L('errorstate');ld('op');I(0xc9,6);R(0xf0,'done');I(0xc9,11);R(0xd0,'badreq')
     L('done');ld(REPLY+7);A(0xcd,'op');R(0xd0,'badreq');ld('op');
@@ -197,7 +216,7 @@ def build(edit=False):
     if edit:
         L('edit_names');E(*(ord(c)-32 for name in EDIT_NAMES for c in name.ljust(16)))
         L('edit_offsets');E(*EDIT_OFFSETS);L('edit_bases');E(0,0x20,0x2d,0x3a)
-        for name in ('field','field_value','aux','dirty','edit_command'):L(name);E(0)
+        for name in ('field','field_value','aux','dirty','edit_command','sent_aux','phase'):L(name);E(0)
     L('saved');E(*([0]*len(regs)))
     code=a.finish();assert BASE+len(code)<=REPLY
     bottom=SCREEN+240;dl=bytes([0x70]*3+[0x42,SCREEN&255,SCREEN>>8]+[2]*5+[0x4f,BITMAP&255,BITMAP>>8]+[0x0f]*95+[0x42,bottom&255,bottom>>8]+[2]*5+[0x41,DL&255,DL>>8]);bmp=grid_bitmap()

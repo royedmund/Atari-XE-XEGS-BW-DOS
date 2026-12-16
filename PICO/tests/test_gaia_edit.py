@@ -20,12 +20,22 @@ class CPU(ViewCPU):
             t[0]=i;t[12]=64;t[15]=56;t[21]=116;t[29]=46
             t[0x10:0x14]=bytes([32,64,96,80]);t[0x17:0x1b]=bytes([(i+1)*32,48,72,96])
         self.original=[t[:] for t in self.tones];self.undo=None
-        self.edits=[];self.fail_edit=False
+        self.edits=[];self.fail_edit=False;self.old_fw=False;self.reject_edit=False;self.nak_edit=False;self.nak_poll=False
     def sio(self):
         m=self.m;op=m[0x30a];aux=m[0x30b];self.commands.append(op)
         assert m[0x300:0x304]==b'\x6d\x01\x6c\x40'
         assert m[0x308:0x30a]==bytes([76,0])
         m[0x303]=1
+        if op==14:
+            assert aux==0
+            if self.old_fw:m[0x303]=139;return
+            r=bytearray(76);r[:5]=b'GSH!\x01';r[5]=3;r[7]=14;r[8]=4;r[10:14]=bytes([0,6,5,1])
+            m[REPLY:REPLY+76]=r;return
+        if 0x20<=op<0x47 and self.nak_edit:m[0x303]=139;return
+        if 0x20<=op<0x47 and self.reject_edit:
+            r=bytearray(76);r[:5]=b'GSH!\x01';r[5]=4;r[7]=op;r[8]=7;r[10:17]=bytes([19,255,op,aux,0,0,2])
+            m[REPLY:REPLY+76]=r;return
+        if op==0 and self.op>=0x20 and self.nak_poll:m[0x303]=139;return
         if op:
             self.op=op;self.polled=0
             if op==1:self.original=[t[:] for t in self.tones];self.undo=None
@@ -55,8 +65,8 @@ class CPU(ViewCPU):
 
 if __name__=='__main__':
     c=CPU();c.at_key()
-    assert 'GAIA EDIT 0.2' in c.line(0) and 'CUTOFF' in c.line(4) and '064' in c.line(4),c.line(4)
-    assert not c.edits and [x for x in c.commands if x]==[1,6,7,8]
+    assert 'GAIA EDIT 0.3' in c.line(0) and 'CUTOFF' in c.line(4) and '064' in c.line(4),c.line(4)
+    assert not c.edits and [x for x in c.commands if x]==[14,1,6,7,8]
     c.key(6);assert c.edits==[(0,12,65)] and '065' in c.line(4),c.line(4)
     c.key(14);assert c.edits[-1]==(0,12,64)
     c.key(0x0b);assert c.tones[0][12]==65
@@ -83,4 +93,19 @@ if __name__=='__main__':
     prior=c.edits[:];c.key(6);assert c.edits==prior
     c.fail_edit=False;c.key(12);assert 'CUTOFF' in c.line(4)
     c.m[CH]=28;c.run_to();assert c.exited and c.cio==[12,3,11]
+    c=CPU();c.old_fw=True;c.at_key()
+    assert 'FW 0.6.5 REQUIRED' in c.line(8) and c.commands==[14]
+    c.key(6);assert not c.edits
+    c.old_fw=False;c.key(12);assert 'CUTOFF' in c.line(4)
+    c.reject_edit=True;c.key(6)
+    assert 'REASON 019 STAGE 255' in c.line(1),c.line(1)
+    assert 'REQUEST OP 033 VALUE 065' in c.line(2),c.line(2)
+    assert 'REQUEST REJECTED' in c.line(4) and not c.edits
+    c=CPU();c.at_key();c.nak_edit=True;c.key(6)
+    assert 'SIO 139 STATE 255' in c.line(1),c.line(1)
+    assert 'OP 033 VALUE 065 PHASE 000' in c.line(2),c.line(2)
+    assert not c.edits
+    c=CPU();c.at_key();c.nak_poll=True;c.key(6)
+    assert 'OP 033 VALUE 065 PHASE 001' in c.line(2),c.line(2)
+    assert len(c.edits)==1
     print('PASS GAIAEDIT: keys, value bounds, 3-tone cache, undo, restore, graph redraw, uncertain edit lockout, refresh, exit')

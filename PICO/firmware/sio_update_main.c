@@ -467,13 +467,27 @@ int main(void)
         /* GSH protocol uses previously unused 0x6c, not legacy G (updater). */
         if(frame[1]==0x6c){
             unsigned op=frame[2];uint8_t reply[GAIA_REPLY];
-            if((!op&&frame[3])||fw_busy()||(op&&(!atomic_load(&rx_available)||
-                atomic_load(&rx_fault)||usb_status()==USB_PLAYING||rx_lease()||piano_busy()
+            if(op==GAIA_CAP_OP&&!frame[3]&&!fw_busy()){
+                gaia_capability_reply(ATARI_FW_MAJOR,ATARI_FW_MINOR,ATARI_FW_PATCH,reply);
+            }else if(!op){
+                if(frame[3]||fw_busy()){send_byte(0x4e);continue;}
+                gaia_session_reply(&gs,reply);
+            }else{
+                unsigned gates=(fw_busy()?GG_FW:0)|(!atomic_load(&rx_available)?GG_RX:0)|
+                    (atomic_load(&rx_fault)?GG_FAULT:0)|(usb_status()==USB_PLAYING?GG_PLAY:0)|
+                    (rx_lease()?GG_LEASE:0)|
+                    ((atomic_load(&live_requested)||atomic_load(&live_active))?GG_LIVE:0);
 #ifdef ATARI_FILE_TRANSFER
-                ||sio_xfer_active()
+                if(sio_xfer_active())gates|=GG_XFER;
 #endif
-                ||!gaia_submit_aux(&gs,op,frame[3])))){send_byte(0x4e);continue;}
-            gaia_session_reply(&gs,reply);
+                unsigned reason=gaia_admit_reason(&gs,op,frame[3],gates);
+                if(!reason&&!gaia_submit_aux(&gs,op,frame[3])){reason=gaia_admit_reason(&gs,op,frame[3],gates);if(!reason)reason=GE_GATE_BUSY;}
+                if(reason){
+                    if(op==12||op==13||(op>=GAIA_EDIT_BASE&&op<GAIA_EDIT_BASE+GAIA_EDIT_COUNT))
+                        gaia_admission_reply(op,frame[3],reason,reply);
+                    else{send_byte(0x4e);continue;}
+                }else gaia_session_reply(&gs,reply);
+            }
             send_byte(0x41);sleep_us(1000);send_byte(0x43);sleep_us(1000);
             send_bytes(reply,sizeof reply);send_byte(checksum(reply,sizeof reply));continue;
         }
