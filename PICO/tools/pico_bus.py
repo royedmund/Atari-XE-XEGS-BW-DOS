@@ -10,6 +10,7 @@ class Wire(NamedTuple):
 
 
 WIRES = {
+    'wifi': Wire(0x71,48,b'WF1',6),
     'id': Wire(0x49,8,b'MIDI'),
     'usb': Wire(0x55,8,b'USB!'),
     'scale': Wire(0x43,8,b'SCAL'),

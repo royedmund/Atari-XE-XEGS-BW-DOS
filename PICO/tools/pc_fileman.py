@@ -2,6 +2,8 @@
 import pathlib,queue,threading,tkinter as tk
 from tkinter import ttk,filedialog,messagebox
 import serial
+from wifi_port import WifiPort
+import secrets
 from serial.tools import list_ports
 from pc_upload import exchange,update_selection
 from pc_download import safe_name,sd_area,transfer_sd
@@ -11,14 +13,25 @@ from pc_backup import backup
 from pc_sync import status as sync_status,install as sync_install
 
 def main():
-    root=tk.Tk();root.title("PicoSIO File Manager 0.4.7 — SD UPDATE / PCSYNC");root.geometry("900x520")
+    root=tk.Tk();root.title("PicoSIO File Manager 0.7 — Serial / Wi-Fi");root.geometry("900x520")
     port=tk.StringVar(value="COM12");folder=tk.StringVar(value=str(pathlib.Path.cwd()/"TRANSFER"))
     status=tk.StringVar(value="Keep Atari idle during PC transfers.");progress=tk.DoubleVar()
     auto_sync=tk.BooleanVar(value=True)
     events=queue.Queue();busy=False;drag=None
     top=ttk.Frame(root,padding=8);top.pack(fill="x")
-    ttk.Label(top,text="Serial port").pack(side="left")
-    ttk.Combobox(top,textvariable=port,values=[p.device for p in list_ports.comports()],width=12).pack(side="left",padx=8)
+    ttk.Label(top,text="COM or Pico IP").pack(side="left")
+    ttk.Combobox(top,textvariable=port,values=[p.device for p in list_ports.comports()],width=16).pack(side="left",padx=8)
+    auth=tk.StringVar()
+    keybar=ttk.Frame(root,padding=(8,0,8,8));keybar.pack(fill="x")
+    ttk.Label(keybar,text="Wi-Fi FILE_KEY").pack(side="left")
+    ttk.Entry(keybar,textvariable=auth,show="*",width=35).pack(side="left",padx=8)
+    def new_key():
+        if auth.get() and not messagebox.askyesno("New key","Replace the key in this window?",default="no"):return
+        auth.set(secrets.token_hex(32))
+        root.clipboard_clear();root.clipboard_append(auth.get())
+        messagebox.showinfo("Key copied","Paste after FILE_KEY= in WIFI.CFG. Set FILE_MANAGER=YES. Keep the key private.")
+    ttk.Button(keybar,text="Generate and copy key",command=new_key).pack(side="left")
+    ttk.Label(keybar,text="   Trusted LAN only  /  WIFI.COM then F").pack(side="left")
     panes=ttk.Panedwindow(root,orient="horizontal");panes.pack(fill="both",expand=True,padx=8)
     left=ttk.Frame(panes);right=ttk.Frame(panes);panes.add(left,weight=1);panes.add(right,weight=1)
     ttk.Label(left,text="Local PC").pack(anchor="w")
@@ -99,11 +112,14 @@ def main():
         if direction=="up" and hd:
             if not messagebox.askyesno(f"Experimental {selected_drive} maintenance",f"Confirm a verified {selected_drive} backup exists and all Atari files are closed. If PCSYNC is running, automatic installation and Atari cold boot can be requested. Otherwise cold restart BOTH devices after staging. Continue?",default="no"):return
         d=pathlib.Path(folder.get());com=port.get();current_parts=tuple(parts)
-        auto=auto_sync.get()
+        com=com.strip()
+        key=auth.get().strip()
+        wireless='.' in com
+        auto=auto_sync.get() and not wireless
         busy=True;progress.set(0);status.set("Communicating...");controls(False)
         def worker():
             try:
-                with serial.Serial(com,115200,timeout=5,write_timeout=5,xonxoff=False,rtscts=False,dsrdtr=False) as s:
+                with (WifiPort(com,key) if wireless else serial.Serial(com,115200,timeout=5,write_timeout=5,xonxoff=False,rtscts=False,dsrdtr=False)) as s:
                     exchange(s,"PING",b"PICO-PC 2");fw=exchange(s,"INFO",None).decode()
                     cap=writable_drives(exchange(s,"HDCAPS",None))
                     if exchange(s,"HDLOCKCAP",None)!=b"HD LOCK HANDOFF":cap=frozenset()
@@ -239,4 +255,3 @@ def main():
         if not busy:root.destroy()
     root.protocol("WM_DELETE_WINDOW",close);local_refresh();controls(True);poll();root.mainloop()
 if __name__=="__main__":main()
-

@@ -1,0 +1,29 @@
+name: Wi-Fi Windows and Atari clients
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, wifi-on-demand]
+    paths:
+      - 'PICO/tools/wifi_port.py'
+      - 'PICO/tools/pc_fileman.py'
+      - 'PICO/tools/build_wifi.py'
+      - '.github/workflows/wifi-client.yml'
+permissions:
+  contents: read
+jobs:
+  clients:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pyserial pyinstaller
+      - run: python -m PyInstaller --noconfirm --onefile --windowed --name PicoSIO-WiFi PICO/tools/pc_fileman.py
+      - run: |
+          New-Item -ItemType Directory dist/COMMS
+          python PICO/tools/build_wifi.py dist/COMMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WiFi-Clients
+          path: dist/

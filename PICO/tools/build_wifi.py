@@ -1,0 +1,104 @@
+"""Native PICO UI Wi-Fi clients, using one 40-column ANTIC 2 screen."""
+from pathlib import Path
+import sys
+import pico_bus as bus
+import pico_ui as ui
+from asm6502 import ASM,seg
+
+BASE,BUF,SCREEN,DL,CH=0x4000,0x6000,0x8000,0x8400,0x2fc
+APPS={'WIFI':5,'WIFITERM':4,'NETTIME':6}
+
+def build(name):
+    op=APPS[name]
+    term=op==4
+    a=ASM(BASE)
+    E,L,I,R,A=a.e,a.label,a.i,a.r,a.a
+    panel=ui.UI(a,SCREEN)
+    def put(p,v):
+        I(0xa9,v);A(0x8d,p)
+    def js(s):A(0x20,s)
+    def j(s):A(0x4c,s)
+    def far(branch,s):
+        E(branch^0x20,3);j(s)
+    def cio(command):
+        put(0x352,command);I(0xa2,16);js(0xe456)
+    regs=(0x22f,0x230,0x231,0x2f3,0x2f4,0x2c5,0x2c6,0x2c8,0x26f)
+    E(0xd8)
+    A(0xad,0x350);I(0xc9,255);R(0xf0,'open');E(0x60)
+    L('open')
+    for i in range(2):
+        a.lo(0xa9,'keyboard',bool(i));A(0x8d,0x354+i)
+    put(0x35a,4);put(0x35b,0);cio(3)
+    A(0xad,0x353);I(0xc9,1);R(0xf0,'start');E(0x60)
+    L('start')
+    for i,p in enumerate(regs):
+        A(0xad,p);A(0x8d,'saved',i)
+    put(0x22f,0);js('frame');js('menu')
+    for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,0xe0),*ui.PALETTE,(0x26f,0),(0x22f,0x22)]:
+        put(p,v)
+    put(CH,255);put('action',op);put('tag',0x58)
+    L('loop')
+    js('frame')
+    A(0xad,0xd01f);I(0x29,2);far(0xf0,'exit')
+    A(0xad,CH);I(0xc9,255);R(0xf0,'send')
+    put(0x358,0);put(0x359,0);cio(7)
+    A(0x8d,'key');A(0xad,0x353);I(0xc9,1);far(0xd0,'exit')
+    A(0xad,'key')
+    if term:
+        A(0x8d,'action');A(0xad,'tag');I(9,2);A(0x8d,'tag')
+    else:
+        I(0xc9,27);far(0xf0,'exit')
+        I(0x29,223);I(0xc9,ord('R'));R(0xd0,'other')
+        put('action',1);j('send')
+        L('other');I(0xc9,ord('F' if op==5 else 'S'));R(0xd0,'send')
+        put('action',7 if op==5 else 3)
+    L('send')
+    A(0xad,'action');js('transfer');far(0xf0,'error')
+    put('action',0)
+    A(0xad,'tag');I(0x29,0xfd);I(0x49,1);A(0x8d,'tag')
+    if term:
+        A(0xad,BUF+4);A(0xcd,'live');R(0xf0,'row')
+        A(0x8d,'live');I(0xc9,0);R(0xf0,'disconnected')
+        js('clear');j('row')
+        L('disconnected');js('menu')
+    L('row')
+    A(0xae,BUF+5);I(0xe0,24);far(0xb0,'loop')
+    for i,label in enumerate(('low','high')):
+        A(0xbd,label);A(0x8d,'store',1+i)
+    I(0xa2,39);L('copy');A(0xbd,BUF+8)
+    L('store');A(0x9d,SCREEN);E(0xca);R(0x10,'copy');j('loop')
+    L('error')
+    js('clear');panel.text(9,3,'NO WI-FI RESPONSE / PICO 2 W')
+    panel.text(12,3,'PRESS ANY KEY TO EXIT')
+    L('wait');A(0xad,CH);I(0xc9,255);R(0xf0,'wait');j('restore')
+    L('exit');put('tag',0x58);I(0xa9,2);js('transfer')
+    L('restore');cio(12);put(0x22f,0);js('frame')
+    for i,p in enumerate(regs[1:],1):
+        A(0xad,'saved',i);A(0x8d,p)
+    A(0xad,'saved');A(0x8d,0x22f);put(CH,255);js('frame');E(0x60)
+    L('clear');I(0xa2,0);I(0xa9,0);L('blank')
+    for i in range(4):A(0x9d,SCREEN+256*i)
+    E(0xe8);R(0xd0,'blank');E(0x60)
+    L('menu');js('clear')
+    panel.text(0,0,ui.title({4:'TELNET  /  40 X 24',5:'WI-FI',6:'NETWORK TIME'}[op],'0.7'))
+    if term:
+        panel.text(11,0,'BBS HOST:PORT    OR RETURN FOR DEFAULT')
+        panel.text(20,0,'ESC CLEAR     SELECT DISCONNECT / EXIT')
+        panel.text(22,0,'TELNET IS PLAIN TEXT')
+    else:
+        panel.text(19,0,'EXIT TURNS WI-FI OFF')
+        panel.text(22,0,ui.options('R RETRY   '+('F FILES ON/OFF' if op==5 else 'S SYNC NOW')+'   ESC EXIT'))
+    E(0x60);panel.frame(0x14)
+    bus.emit(a,'transfer','wifi',BUF,high='tag')
+    for shift,label in ((0,'low'),(8,'high')):
+        L(label);E(*[((SCREEN+40*i)>>shift)&255 for i in range(24)])
+    L('keyboard');E(75,58,155)
+    L('saved');E(*bytes(len(regs)))
+    for label in ('tag','action','live','key'):L(label);E(0)
+    code=panel.finish()
+    assert BASE+len(code)<BUF
+    return b'\xff\xff'+seg(BASE,code)+seg(DL,ui.display(SCREEN,DL))+seg(0x2e0,bytes([0,BASE>>8]))
+
+if __name__=='__main__':
+    for app in APPS:
+        (Path(sys.argv[1])/(app+'.COM')).write_bytes(build(app))

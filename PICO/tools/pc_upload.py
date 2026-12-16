@@ -27,14 +27,14 @@ def exchange(port, command, expected=b"OK"):
         raise RuntimeError(f"{command.split()[0]}: {reply.decode('ascii', 'replace') or 'timeout'}")
     return reply
 
-def check_package(data, installed):
+def check_package(data, installed, wireless=False):
     if len(data)<48 or data[:8]!=b"ATUP2350" or data[11]!=1:
         raise ValueError("Not an Atari RP2350 update package")
     size=struct.unpack_from("<I",data,12)[0]
     body=data[48:]
-    if not size or size>262144 or size%4096 or size!=len(body) or hashlib.sha256(body).digest()!=data[16:48]:
+    if not size or size>(1048576 if wireless else 262144) or size%4096 or size!=len(body) or hashlib.sha256(body).digest()!=data[16:48]:
         raise ValueError("Invalid package size or SHA256")
-    tag=b"ATARISIO-RP23"
+    tag=b"ATARISIO-W235" if wireless else b"ATARISIO-RP23"
     if body.count(tag)!=1 or body[body.index(tag)+len(tag):body.index(tag)+len(tag)+3]!=data[8:11]:
         raise ValueError("Invalid embedded project/version marker")
     if tuple(data[8:11])<=installed:
@@ -69,7 +69,7 @@ def upload(port, path, name, area="TRANSFER", overwrite=False, progress=None):
         match=re.fullmatch(rb"FW (\d+)\.(\d+)\.(\d+)",response)
         if not match:
             raise RuntimeError("Cannot establish installed firmware version")
-        version=check_package(data,tuple(map(int,match.groups())))
+        version=check_package(data,tuple(map(int,match.groups())),getattr(port,"wireless",False) is True)
         print("Validated update %d.%d.%d (upload only, no flash)" % version)
     started=False
     try:
@@ -121,4 +121,3 @@ def main():
 
 if __name__=="__main__":
     raise SystemExit(main())
-

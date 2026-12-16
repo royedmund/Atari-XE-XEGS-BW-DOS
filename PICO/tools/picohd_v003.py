@@ -15,7 +15,7 @@ from pc_download import safe_name
 FOLDERS = ('MUSIC', 'COMMS', 'TOOLS')
 MUSIC = ('MIDI', 'AXIOM', 'AXREC', 'AXSTUD', 'GAIA', 'PIANO', 'CHORD', 'SONG',
          'JUKEBOX', 'RMT', 'SYNTH', 'SC55', 'RD6', 'FB01', 'EMT10')
-COMMS = ('ICE', 'TERM', 'RS232', 'SERIAL', 'PCTERM', 'PCSTAT', 'PCSYNC', 'TELNET', 'MODEM')
+COMMS = ('WIFI', 'NETTIME', 'ICE', 'TERM', 'RS232', 'SERIAL', 'PCTERM', 'PCSTAT', 'PCSYNC', 'TELNET', 'MODEM')
 
 
 def category(stem):
