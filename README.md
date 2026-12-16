@@ -8,6 +8,12 @@
 
 > Main now contains the experimental integration. Hardware-tested features and source-only candidates are distinguished below. Experimental write and terminal capabilities remain opt-in build options; this is not a production-certified release.
 
+## GAIA SH-01 workstation (experimental branch)
+
+[GAIA development and commissioning guide](PICO/docs/gaia-studio.md) · [GAIA build workflow](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/gaia-studio.yml?query=branch%3Agaia-studio-v01)
+
+GAIAEDIT V0.4 adds active control highlighting and selective ADSR redraw; GAIALIB V0.1 archives/restores the 39 supported temporary parameters on SD-backed D4:; GAIASTUDIO V0.1 integrates these with keyboard, joystick and experimental mouse focus navigation. All require the verified 0.6.5 capability reply for edits. Full patch/user-memory restore and physical mouse testing are not yet supported. Build with `powershell -ExecutionPolicy Bypass -File .\\PICO\\tools\\build_gaia.ps1` (optional `-Firmware` or `-Sync`). The stable main branch is not changed by this work.
+
 ## Hardware and circuit diagram
 
 ![Atari XEGS Pico 2 SIO, MAX3232, microSD and USB-MIDI wiring](PICO/docs/images/pico-sio-rs232-wiring.svg)

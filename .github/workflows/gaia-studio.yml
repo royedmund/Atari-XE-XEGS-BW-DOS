@@ -1,9 +1,17 @@
-name: GAIA Studio diagnostic
+name: GAIA Studio build and test
 on:
   workflow_dispatch:
   push:
     branches: [gaia-studio-v01]
-    paths: ['PICO/firmware/gaia_*','PICO/tests/gaia_*','PICO/tests/test_gaia_diag.py','PICO/tools/build_gaia_diag.py','PICO/tools/build_gaia_view.py','PICO/tests/test_gaia_view.py','PICO/tests/test_gaia_edit.py','.github/workflows/gaia-studio.yml']
+    paths:
+      - 'PICO/firmware/gaia_*'
+      - 'PICO/tests/gaia_*'
+      - 'PICO/tests/test_gaia_*.py'
+      - 'PICO/tools/build_gaia*.py'
+      - 'PICO/tools/build_gaia.ps1'
+      - 'PICO/tools/gaia_*.py'
+      - 'PICO/docs/gaia-studio.md'
+      - '.github/workflows/gaia-studio.yml'
 jobs:
   host-and-atari:
     runs-on: ubuntu-latest
@@ -17,23 +25,13 @@ jobs:
           /tmp/gaia_session_test
           cc -std=c11 -Wall -Wextra -Werror -fsanitize=undefined PICO/firmware/gaia_codec.c PICO/firmware/gaia_session.c PICO/tests/gaia_edit_test.c -o /tmp/gaia_edit_test
           /tmp/gaia_edit_test
-      - name: Build Atari XEX
-        run: |
-          python3 PICO/tests/test_gaia_diag.py
-          python3 PICO/tools/build_gaia_diag.py GAIADIAG.XEX
-          python3 PICO/tools/build_gaia_diag.py --dump GAIADUMP.XEX
-          python3 PICO/tests/test_gaia_view.py
-          python3 PICO/tools/build_gaia_view.py GAIAVIEW.XEX
-          python3 PICO/tests/test_gaia_edit.py
-          python3 PICO/tools/build_gaia_view.py --edit GAIAEDIT.XEX
+      - name: Build and test all six native Atari applications
+        run: python3 PICO/tools/build_gaia.py --output build-gaia-xex
       - uses: actions/upload-artifact@v4
         with:
-          name: GAIA-STUDIO-XEX-065
-          path: |
-            GAIADIAG.XEX
-            GAIADUMP.XEX
-            GAIAVIEW.XEX
-            GAIAEDIT.XEX
+          name: GAIA-STUDIO-XEX-EDIT04-LIB01
+          path: build-gaia-xex/*.XEX
+          if-no-files-found: error
   pico2-firmware:
     runs-on: ubuntu-latest
     needs: host-and-atari

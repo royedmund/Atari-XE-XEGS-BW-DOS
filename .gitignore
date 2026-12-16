@@ -1,0 +1,4 @@
+/build-gaia/
+/build-gaia-xex/
+__pycache__/
+*.pyc

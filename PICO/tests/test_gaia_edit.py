@@ -5,10 +5,10 @@ from build_gaia_view import build,BASE,CH,EDIT_REPLY as REPLY,BITMAP,EDIT_OFFSET
 from test_gaia_view import expected_graph
 
 class CPU(ViewCPU):
-    def __init__(self):
+    def __init__(self,library=False,studio=False):
         super().__init__()
-        self.m=bytearray(65536);self.pc=BASE
-        data,self.labels=build(True);p=2
+        self.m=bytearray(65536);self.pc=0x3000 if library or studio else BASE
+        data,self.labels=build(True,library,studio);p=2
         while p<len(data):
             s,e=struct.unpack_from('<HH',data,p);p+=4;n=e-s+1
             assert e<0xa000

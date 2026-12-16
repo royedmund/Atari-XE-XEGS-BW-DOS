@@ -29,9 +29,12 @@ def envelope_points(a,d,s,r):
 EDIT_NAMES=("WAVE","CUTOFF","RESONANCE","AMP LEVEL","LFO RATE","FILTER ATTACK","FILTER DECAY","FILTER SUSTAIN","FILTER RELEASE","AMP ATTACK","AMP DECAY","AMP SUSTAIN","AMP RELEASE")
 EDIT_OFFSETS=(0,0x0c,0x0f,0x15,0x1d,0x10,0x11,0x12,0x13,0x17,0x18,0x19,0x1a)
 
-def build(edit=False):
+def build(edit=False, library=False, studio=False):
+    library=library or studio
+    edit=edit or library
+    base=0x3000 if library or studio else BASE
     REPLY=EDIT_REPLY if edit else 0x6000
-    a=ASM(BASE);L=a.label;E=a.e;A=a.a;I=a.i;R=a.r
+    a=ASM(base);L=a.label;E=a.e;A=a.a;I=a.i;R=a.r
     counter=0
     def far(op,label):
         nonlocal counter
@@ -56,13 +59,15 @@ def build(edit=False):
     I(0xa2,0);I(0xa9,0);L('clear')
     for p in range(0,1024,256):A(0x9d,SCREEN+p)
     E(0xe8);R(0xd0,'clear');sb(CH,255);sb('tone',1);sb('cache',0)
-    text(0,0,'PICO MIDI STUDIO: GAIA EDIT 0.4' if edit else 'PICO MIDI STUDIO: GAIA PATCH VIEW 0.4')
+    text(0,0,'PICO MIDI STUDIO: GAIASTUDIO 0.1' if studio else 'PICO MIDI STUDIO: GAIALIB 0.1' if library else 'PICO MIDI STUDIO: GAIA EDIT 0.4' if edit else 'PICO MIDI STUDIO: GAIA PATCH VIEW 0.4')
     text(1,0,'PATCH: ');text(2,0,'TONE 1   WAVE:          1 2 3 SELECT')
     text(3,0,'CUT: ---  RES: ---  AMP: ---  LFO: ---')
     text(4,0,'TEMPORARY PATCH ONLY' if edit else 'NORMALISED ADSR / READ ONLY')
     text(5,2,'FILTER ENVELOPE     AMP ENVELOPE')
     text(6,0,' A   D   S   R       A   D   S   R')
     text(9,0,'N/P FIELD +/- EDIT U UNDO R RESTORE' if edit else 'RETURN REFRESH / ESC EXIT / NO WRITES')
+    if studio:text(10,0,'B BACKUP L LOAD / M MOUSE OFF / STICK')
+    elif library:text(10,0,'B BACKUP / L LOAD D4:GAIA.BAK')
     L('refresh');sb('cache',0);js('clear_values')
     if edit:
         sb('field',1);sb('aux',0);sb('dirty',0)
@@ -80,6 +85,8 @@ def build(edit=False):
     ld(REPLY+14);I(0xc9,0x93);far(0xd0,'partial')
     ld(REPLY+15);I(0xc9,0x06);far(0xd0,'partial')
     request(7);sb('cache',1)
+    if library:
+        for i in range(12):ld(REPLY+10+i);A(0x8d,'patch_name',i)
     I(0xa2,0);L('name');A(0xbd,REPLY+10);I(0xc9,32);R(0x90,'blank');I(0xc9,96);R(0x90,'convert');I(0xc9,127);R(0xb0,'blank');I(0x29,0xdf);L('convert');E(0x38);I(0xe9,32);jmp('name_store');L('blank');I(0xa9,0);L('name_store');A(0x9d,SCREEN+40+7);E(0xe8);I(0xe0,12);R(0xd0,'name')
     L('select');ld('cache');I(0xc9,1);far(0xd0,'key');text(8,0,'READING CACHED TONE...                  ');ld('tone');E(0x18);I(0x69,7);js('request');I(0xc9,1);far(0xd0,'fatal')
     L('render');ld('tone');E(0x18);I(0x69,16);st(SCREEN+2*40+5)
@@ -113,6 +120,11 @@ def build(edit=False):
         if edit:L(f'graph_done{panel}')
     if edit:
         sb('graph_valid',1);js('field_label')
+        if library:
+            ld('lib_note');far(0xf0,'lib_normal')
+            for i,msg in enumerate(('BACKUP VERIFIED ON D4:GAIA.BAK','TEMP CONTROLS RESTORED / R REVERTS','FILE ERROR OR INVALID BACKUP','CANCELLED - NO FILE OR MIDI WRITE'),1):
+                I(0xc9,i);far(0xd0,f'libmsg{i}');sb('lib_note',0);text(8,0,msg.ljust(40));jmp('key');L(f'libmsg{i}')
+            L('lib_normal')
         ld('dirty');far(0xf0,'clean')
         text(8,0,'TEMP EDITED / ESC LEAVES CHANGES        ');jmp('key')
         L('clean');text(8,0,'RETURN READ / ESC EXIT / TEMP ONLY      ');jmp('key')
@@ -128,7 +140,15 @@ def build(edit=False):
     text(1,0,'PATCH:                                  ');text(2,0,'TONE -   WAVE: ---      1 2 3 SELECT    ');text(3,0,'CUT: ---  RES: ---  AMP: ---  LFO: ---');text(7,0,'--- --- --- ---     --- --- --- ---     ');
     if edit:text(4,0,'TEMPORARY PATCH ONLY                    ')
     E(0x60)
-    L('key');ld(CH);I(0xc9,255);R(0xf0,'key');E(0x48);sb(CH,255);E(0x68);I(0xc9,28);far(0xf0,'exit');I(0xc9,12);far(0xf0,'refresh_key' if edit else 'refresh')
+    L('key');ld(CH);I(0xc9,255);
+    if studio:
+        R(0xd0,'got_key');js('studio_poll');I(0xc9,255);L('got_key')
+    R(0xf0,'key');E(0x48);sb(CH,255);E(0x68);
+    if library:
+        E(0x48);ld('lib_pending');R(0xf0,'lib_not_pending');E(0x68);jmp('lib_confirm');L('lib_not_pending');E(0x68)
+        I(0xc9,0x15);far(0xf0,'lib_backup_prompt');I(0xc9,0x00);far(0xf0,'lib_load_prompt')
+    if studio:I(0xc9,0x25);far(0xf0,'studio_toggle')
+    I(0xc9,28);far(0xf0,'exit');I(0xc9,12);far(0xf0,'refresh_key' if edit else 'refresh')
     for i,k in enumerate((31,30,26),1):I(0xc9,k);R(0xd0,f'key{i}');sb('tone',i);jmp('select');L(f'key{i}')
     if edit:
         # N/P select an editing field, +/- change the field by one; U and R
@@ -176,6 +196,12 @@ def build(edit=False):
         L('attempted_edit');text(4,0,'DT1 MAY HAVE REACHED GAIA               ');jmp('key')
         L('unknown_edit');text(2,0,'OP --- VALUE --- PHASE ---              ');number('op',2,3);number('sent_aux',2,13);number('phase',2,23)
         text(4,0,'WRITE STATUS UNKNOWN - CHECK GAIA      ');jmp('key')
+    if library:
+        from gaia_library_ui import emit_library
+        emit_library(a,L,E,A,I,R,far,sb,ld,st,js,jmp,text,REPLY,EDIT_OFFSETS)
+    if studio:
+        from gaia_studio_input import emit_input
+        emit_input(L,E,A,I,R,far,sb,ld,st,js,jmp,text)
     jmp('key')
     L('exit');sb(0x22f,0);js('frame')
     # Same CIO E: reset as SONGTUT: bitmap/template may overwrite old editor RAM.
@@ -252,8 +278,8 @@ def build(edit=False):
         L('graph_previous');E(*([0]*8))
         for name in ('field','field_value','aux','dirty','edit_command','sent_aux','phase','graph_valid','panel_end','hilite','hl_len'):L(name);E(0)
     L('saved');E(*([0]*len(regs)))
-    code=a.finish();assert BASE+len(code)<=REPLY
+    code=a.finish();assert base+len(code)<=REPLY
     bottom=SCREEN+240;dl=bytes([0x70]*3+[0x42,SCREEN&255,SCREEN>>8]+[2]*5+[0x4f,BITMAP&255,BITMAP>>8]+[0x0f]*95+[0x42,bottom&255,bottom>>8]+[2]*5+[0x41,DL&255,DL>>8]);bmp=grid_bitmap()
-    return b'\xff\xff'+seg(BASE,code)+seg(REPLY,bytes(76))+seg(SCREEN,bytes(1024))+seg(DL,dl)+seg(BITMAP,bmp)+seg(TEMPLATE,bmp)+seg(0x2e0,bytes([BASE&255,BASE>>8])),a.labels
+    return b'\xff\xff'+seg(base,code)+seg(REPLY,bytes(76))+seg(SCREEN,bytes(1024))+seg(DL,dl)+seg(BITMAP,bmp)+seg(TEMPLATE,bmp)+seg(0x2e0,bytes([base&255,base>>8])),a.labels
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('output',type=Path,nargs='?',default=Path('GAIAVIEW.XEX'));p.add_argument('--edit',action='store_true');args=p.parse_args();data,_=build(args.edit);args.output.write_bytes(data);print(args.output,len(data),'bytes')
+    p=argparse.ArgumentParser();p.add_argument('output',type=Path,nargs='?',default=Path('GAIAVIEW.XEX'));p.add_argument('--edit',action='store_true');p.add_argument('--library',action='store_true');p.add_argument('--studio',action='store_true');args=p.parse_args();data,_=build(args.edit,args.library,args.studio);args.output.write_bytes(data);print(args.output,len(data),'bytes')
