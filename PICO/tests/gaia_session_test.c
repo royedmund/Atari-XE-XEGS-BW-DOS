@@ -1,0 +1,5 @@
+#include "../firmware/gaia_session.h"
+#include <assert.h>
+#include <stdio.h>
+static unsigned sent;static bool send_ok(uint8_t c,uint8_t a,uint8_t b,uint8_t d,bool v){(void)c;(void)a;(void)b;(void)d;(void)v;sent++;return true;}
+int main(void){gaia_session s={0};uint8_t reply[GAIA_REPLY],pack[112];const uint8_t id[]={0xf0,0x7e,0x10,6,2,0x41,0x41,2,0,0,0,3,0,0,0xf7};assert(!gaia_submit(&s,2));assert(gaia_submit(&s,1));assert(!gaia_submit(&s,1));gaia_session_tick(&s,10,send_ok);assert(sent==2);gaia_session_reply(&s,reply);assert(reply[5]==GS_WAIT);size_t k=gaia_usb_encode(id,sizeof id,0,pack,sizeof pack);gaia_session_receive(&s,pack,k*4);gaia_session_reply(&s,reply);assert(reply[5]==GS_DONE&&reply[6]==0x10);assert(gaia_submit(&s,2));gaia_session_tick(&s,11,send_ok);gaia_session_tick(&s,3012,send_ok);gaia_session_reply(&s,reply);assert(reply[5]==GS_ERROR);assert(gaia_submit(&s,3));gaia_session_tick(&s,3013,send_ok);gaia_session_disconnect(&s);assert(!gaia_submit(&s,2));gaia_session_reply(&s,reply);assert(reply[5]==GS_ERROR&&!reply[6]);puts("GAIA session: queue, identity, timeout, disconnect PASS");}
