@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": 4,
+  "manufacturer": "Yamaha",
+  "model": "EMT-10",
+  "label": "EMT-10",
+  "role": "module",
+  "ports": [
+    "DIN"
+  ],
+  "capabilities": [
+    "sound",
+    "program",
+    "awm"
+  ],
+  "manufacturer_hex": "43",
+  "identity": null,
+  "sysex": {
+    "protocol": "YAMAHA PANEL",
+    "detail": "Panel data including pitch and transpose. No automatic replay.",
+    "policy": "describe_only"
+  },
+  "source": "https://ru.yamaha.com/files/download/other_assets/2/320652/EMT10E.PDF"
+}

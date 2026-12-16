@@ -43,13 +43,14 @@ def test_calls():
             calls=[]
             def reply(cmd,low,high,n,timeout):
                 calls.append(cmd)
-                assert (cmd,low,high,n,timeout)==(wire.command,arg if lo is None else lo,hi,wire.length,wire.timeout)
+                assert (cmd,low,high,n,timeout)==(wire.command,arg if lo is None else lo,7 if hi is None else hi,wire.length,wire.timeout)
                 if mode=='nak':return None
                 b=bytearray(n)
                 b[:len(wire.magic)]=wire.magic
                 if mode=='bad':b[0]^=1
                 return b
             cpu.pc=0x1000
+            cpu.x=7
             cpu.a=arg
             run(cpu,0x1003,reply)
             assert cpu.a==int(mode=='valid') and len(calls)==1 and cpu.sp==255,name

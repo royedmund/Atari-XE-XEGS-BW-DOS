@@ -48,6 +48,9 @@ for prefix,service,high,names in (
         CALLS[prefix+'_'+name]=(service,op,high)
 for op,name in ((0,'status'),(1,'stop'),(2,'play'),(3,'loop'),(6,'record')):
     CALLS['seq_'+name]=('seq',op,1)
+CALLS.update(profile_discover=('gaia',15,0),profile_poll=('gaia',0,0),
+             profile_current=('gaia',16,0),profile_select=('gaia',16,None),
+             profile_clear=('gaia',16,127))
 CALLS['gaia_version']=('gaia',14,0)
 
 

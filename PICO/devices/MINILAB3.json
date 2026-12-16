@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": 6,
+  "manufacturer": "Arturia",
+  "model": "MiniLab 3",
+  "label": "MINILAB 3",
+  "role": "controller",
+  "ports": [
+    "DIN",
+    "USB"
+  ],
+  "capabilities": [
+    "keys",
+    "cc",
+    "pads",
+    "sliders"
+  ],
+  "manufacturer_hex": "00 20 6B",
+  "identity": null,
+  "sysex": {
+    "protocol": "ARTURIA",
+    "detail": "Device-specific controller configuration disabled.",
+    "policy": "describe_only"
+  },
+  "source": "https://www.arturia.com/products/hybrid-synths/minilab-3/overview",
+  "keys": 25,
+  "pads": 8,
+  "sliders": 4
+}

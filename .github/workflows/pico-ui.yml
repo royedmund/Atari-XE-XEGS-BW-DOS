@@ -4,6 +4,8 @@ on:
   push:
     branches: [gaia-studio-v01, main]
     paths:
+      - 'PICO/devices/**'
+      - 'PICO/firmware/midi_profiles.inc'
       - 'PICO/tools/**'
       - 'PICO/tests/**'
       - 'PICO/atari/bwtools/transfer/**'

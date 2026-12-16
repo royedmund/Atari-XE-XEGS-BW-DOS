@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "id": 1,
+  "manufacturer": "Roland",
+  "model": "GAIA SH-01",
+  "label": "GAIA SH-01",
+  "role": "synth",
+  "ports": [
+    "DIN",
+    "USB"
+  ],
+  "capabilities": [
+    "keys",
+    "sound",
+    "cc",
+    "program",
+    "layers"
+  ],
+  "manufacturer_hex": "41",
+  "identity": {
+    "family": "41 02",
+    "member": "00 00",
+    "address": [
+      16,
+      31
+    ]
+  },
+  "sysex": {
+    "protocol": "ROLAND RQ1 DT1",
+    "policy": "gaia_verified",
+    "model_hex": "00 00 41",
+    "read_hex": "11",
+    "data_hex": "12",
+    "checksum": "Roland 7-bit complement",
+    "temporary_base": "10 00 00 00",
+    "detail": "Existing verified temporary-tone editor only"
+  },
+  "source": "Roland SH-01 MIDI Implementation v1.01 pp. 7-12",
+  "keys": 37,
+  "tones": 3,
+  "fields": [
+    {
+      "label": "WAVE",
+      "offset": 0,
+      "maximum": 6
+    },
+    {
+      "label": "CUTOFF",
+      "offset": 12,
+      "maximum": 127
+    },
+    {
+      "label": "RESONANCE",
+      "offset": 15,
+      "maximum": 127
+    },
+    {
+      "label": "AMP LEVEL",
+      "offset": 21,
+      "maximum": 127
+    },
+    {
+      "label": "LFO RATE",
+      "offset": 29,
+      "maximum": 127
+    },
+    {
+      "label": "FILTER ATTACK",
+      "offset": 16,
+      "maximum": 127
+    },
+    {
+      "label": "FILTER DECAY",
+      "offset": 17,
+      "maximum": 127
+    },
+    {
+      "label": "FILTER SUSTAIN",
+      "offset": 18,
+      "maximum": 127
+    },
+    {
+      "label": "FILTER RELEASE",
+      "offset": 19,
+      "maximum": 127
+    },
+    {
+      "label": "AMP ATTACK",
+      "offset": 23,
+      "maximum": 127
+    },
+    {
+      "label": "AMP DECAY",
+      "offset": 24,
+      "maximum": 127
+    },
+    {
+      "label": "AMP SUSTAIN",
+      "offset": 25,
+      "maximum": 127
+    },
+    {
+      "label": "AMP RELEASE",
+      "offset": 26,
+      "maximum": 127
+    }
+  ]
+}

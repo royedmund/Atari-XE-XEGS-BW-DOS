@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": 2,
+  "manufacturer": "Roland",
+  "model": "Sound Canvas SC-55",
+  "label": "SC-55",
+  "role": "module",
+  "ports": [
+    "DIN"
+  ],
+  "capabilities": [
+    "sound",
+    "cc",
+    "program",
+    "gm",
+    "gs",
+    "drums"
+  ],
+  "manufacturer_hex": "41",
+  "identity": null,
+  "sysex": {
+    "protocol": "ROLAND GS",
+    "detail": "Model 42 GS, 45 display. No automatic reset.",
+    "policy": "describe_only"
+  },
+  "source": "https://cdn.roland.com/assets/media/pdf/SC-55_OM.pdf",
+  "parts": 16,
+  "model_ids": {
+    "GS": "42",
+    "display": "45"
+  }
+}

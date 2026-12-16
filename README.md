@@ -8,23 +8,29 @@
 
 > Main now contains the experimental integration. Hardware-tested features and source-only candidates are distinguished below. Experimental write and terminal capabilities remain opt-in build options; this is not a production-certified release.
 
+## MIDI device profiles
+
+[MIDIDEV.XEX and profile API](PICO/docs/midi-profiles.md) · [Seven device configurations](PICO/devices)
+
+Experimental firmware 0.6.6 adds shared profile selection. Use keys 1–7 for GAIA SH-01, SC-55, FB-01, EMT-10, Axiom 25, MiniLab 3 and RD-6 respectively. RETURN requests identity and replaces the GAIA session cache. Only GAIA has an automatic match so far.
+
 ## PICO Bus 1.0
 
 [6502 service reference and examples](PICO/docs/pico-bus.md) · [Native suite downloads](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/pico-ui.yml)
 
-The shared library provides 44 named SIO calls for MIDI, USB-MIDI, PC sync, RS-232 and GAIA. PICOBUS.XEX probes the services and demonstrates read-only background GAIA capture with keyboard control and validated replies. Use RETURN for capture, R for probes and ESC to leave. The capture replaces the previous GAIA session cache. Existing experimental 0.6.5 firmware is sufficient.
+The shared library provides 49 named SIO calls for MIDI, USB-MIDI, PC sync, RS-232 and GAIA. PICOBUS.XEX probes the services and demonstrates read-only background GAIA capture with keyboard control and validated replies. Use RETURN for capture, R for probes and ESC to leave. The capture replaces the previous GAIA session cache. Existing experimental 0.6.5 firmware is sufficient.
 
 ## Shared Atari interface and build tools
 
 [PICO UI developer guide](PICO/docs/pico-ui.md) · [Windows suite builds](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/pico-ui.yml)
 
-The shared 6502 UI library covers 14 full-screen tools and three DOS transfer programs. Install py65 once with `python -m pip install py65==1.2.0`, then run `powershell -File .\PICO\tools\build_gaia.ps1 -Suite` from the repository root to test and build all 17 programs.
+The shared 6502 UI library covers 15 full-screen tools and three DOS transfer programs. Install py65 once with `python -m pip install py65==1.2.0`, then run `powershell -File .\PICO\tools\build_gaia.ps1 -Suite` from the repository root to test and build all 18 programs.
 
 ## GAIA SH-01 workstation (experimental branch)
 
 [GAIA development and commissioning guide](PICO/docs/gaia-studio.md) · [GAIA build workflow](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/gaia-studio.yml?query=branch%3Agaia-studio-v01)
 
-GAIAEDIT V0.4 adds active control highlighting and selective ADSR redraw; GAIALIB V0.1 archives/restores the 39 supported temporary parameters on SD-backed D4:; GAIASTUDIO V0.1 integrates these with keyboard, joystick and experimental mouse focus navigation. All require the verified 0.6.5 capability reply for edits. Full patch/user-memory restore and physical mouse testing are not yet supported. Build with `powershell -ExecutionPolicy Bypass -File .\\PICO\\tools\\build_gaia.ps1` (optional `-Firmware` or `-Sync`). The stable main branch is not changed by this work.
+GAIAEDIT V0.4 adds active control highlighting and selective ADSR redraw; GAIALIB V0.1 archives/restores the 39 supported temporary parameters on SD-backed D4:; GAIASTUDIO V0.1 integrates these with keyboard, joystick and experimental mouse focus navigation. All require the verified 0.6.5 or 0.6.6 capability reply for edits. Full patch/user-memory restore and physical mouse testing are not yet supported. Build with `powershell -ExecutionPolicy Bypass -File .\\PICO\\tools\\build_gaia.ps1` (optional `-Firmware` or `-Sync`). The stable main branch is not changed by this work.
 
 ## Hardware and circuit diagram
 

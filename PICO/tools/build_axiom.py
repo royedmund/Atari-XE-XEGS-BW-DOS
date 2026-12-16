@@ -4,6 +4,7 @@ from pathlib import Path
 import argparse
 import pico_ui as ui
 import pico_bus
+from midi_profiles import load as load_profiles
 from asm6502 import ASM,seg
 BASE=0x4000; SCREEN=0x8000; DL=0x8400; REPLY=0x6000; CH=0x2fc; RTC=0x14
 
@@ -27,7 +28,8 @@ def build():
     for p in range(0,1024,256):A(0x9d,SCREEN+p)
     E(0xe8);R(0xd0,'clear')
     text(0,0,ui.title('AXIOM LIVE', '0.1'))
-    text(1,2,'AXIOM 25 / SC-55 / GM 16 CHANNELS')
+    devices=load_profiles()
+    text(1,2,devices['AXIOM25']['label']+' / '+devices['SC55']['label']+' / GM '+str(devices['SC55']['parts'])+' CHANNELS')
     text(3,2,'FLAGS: 00   QUEUE: 00   COUNT: 00')
     text(4,2,'DROPPED: 00000000   BAD: 00000000')
     text(6,2,'TIME (MS HEX)   CIN ST D1 D2 EVENT')

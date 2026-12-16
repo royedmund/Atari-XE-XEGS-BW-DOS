@@ -17,6 +17,7 @@ unsigned gaia_admit_reason(const gaia_session *s,unsigned op,unsigned value,unsi
     if(gates&GG_LIVE)return GE_GATE_LIVE;
     if(gates&GG_XFER)return GE_GATE_XFER;
     if(gaia_busy(s))return GE_GATE_BUSY;
+    if(op==MIDI_DISCOVER_OP)return value?GE_GATE_VALUE:0;
     if(op>1&&!atomic_load(&s->device))return GE_GATE_DEVICE;
     unsigned tone,off,max;
     if(op>=GAIA_EDIT_BASE){
@@ -31,6 +32,60 @@ unsigned gaia_admit_reason(const gaia_session *s,unsigned op,unsigned value,unsi
 static void reply_header(uint8_t out[GAIA_REPLY],unsigned state,unsigned op){
     memset(out,0,GAIA_REPLY);memcpy(out,"GSH!",4);out[4]=1;out[5]=state;out[7]=op;
 }
+/* The profile selector is advisory. It never sets the GAIA write authority. */
+typedef struct {
+    uint8_t key_len, first, last, key[7], record[58];
+} midi_profile_entry;
+#include "midi_profiles.inc"
+
+static const midi_profile_entry *profile_by_id(unsigned id){
+    for(size_t i=0;i<sizeof midi_profiles/sizeof *midi_profiles;i++)
+        if(midi_profiles[i].record[1]==id)return &midi_profiles[i];
+    return NULL;
+}
+
+static void profile_record(uint8_t *out,const midi_profile_entry *p,unsigned address){
+    memset(out,0,59);
+    if(p)memcpy(out,p->record,58);
+    out[0]=1;
+    out[58]=(uint8_t)address;
+}
+
+bool midi_profile_reply(gaia_session *s,unsigned id,uint8_t out[GAIA_REPLY]){
+    if(gaia_busy(s)||id>127)return false;
+    if(id){
+        if(id!=127&&!profile_by_id(id))return false;
+        atomic_store(&s->profile,id==127?0:id);
+    }
+    unsigned selection=atomic_load(&s->profile);
+    reply_header(out,GS_DONE,MIDI_PROFILE_OP);
+    out[8]=59;
+    profile_record(out+10,profile_by_id(selection&255),selection>>8?((selection>>8)-1):255);
+    return true;
+}
+
+static bool accept_identity(gaia_session *s,const uint8_t *p,size_t n){
+    if((n!=15&&n!=17)||p[0]!=0xf0||p[1]!=0x7e||p[2]>=127||
+       p[3]!=6||p[4]!=2||p[n-1]!=0xf7||(p[5]==0)!=(n==17)||p[5]>=0x7e)return false;
+    for(size_t i=1;i<n-1;i++)if(p[i]>127)return false;
+    const midi_profile_entry *found=NULL;
+    for(size_t i=0;i<sizeof midi_profiles/sizeof *midi_profiles;i++){
+        const midi_profile_entry *e=&midi_profiles[i];
+        if(e->key_len==n-10 && p[2]>=e->first && p[2]<=e->last &&
+           !memcmp(p+5,e->key,e->key_len)){found=e;break;}
+    }
+    profile_record(s->data,found,p[2]);
+    if(!found){
+        /* Unknown replies retain all identity bytes for future commissioning. */
+        s->data[5]=n==17?3:1;
+        memcpy(s->data+6,p+5,s->data[5]);
+        memcpy(s->data+12,p,n);
+    }
+    s->length=59;
+    atomic_store(&s->profile,found?found->record[1]|((unsigned)(p[2]+1)<<8):0);
+    return true;
+}
+
 void gaia_admission_reply(unsigned op,unsigned value,unsigned reason,uint8_t out[GAIA_REPLY]){
     reply_header(out,GS_ERROR,op);out[8]=GAIA_EDIT_ERROR_LEN;
     out[10]=reason;out[11]=255;out[12]=op;out[13]=value;
@@ -219,14 +274,15 @@ void gaia_session_tick(gaia_session *s,uint32_t ms,gaia_send_fn send){
         s->repair_cursor=0;s->repair_pending=false;s->repair_at=ms;s->start=ms;
         s->rx=(gaia_rx){0};atomic_store(&s->state,GS_WAIT);return;
     }
-    if(s->op>=7){
+    if(s->op>=7&&s->op<=10){
         unsigned b=s->op-7,off,size;gaia_dump_layout(b,&off,&size);
         if(s->dump.coverage[b]!=size){atomic_store(&s->state,GS_ERROR);return;}
         s->length=(uint8_t)size;memcpy(s->data,s->dump.data+off,size);
         atomic_store(&s->state,GS_DONE);return;
     }
     uint8_t msg[17],pack[24];size_t n;
-    if(s->op==1){s->edit_valid=false;s->undo_valid=false;atomic_store(&s->device,0);s->dump_started=false;memset(&s->dump,0,sizeof s->dump);n=gaia_identity_request(msg);}
+    if(s->op==MIDI_DISCOVER_OP)atomic_store(&s->profile,0);
+    if(s->op==1||s->op==MIDI_DISCOVER_OP){s->edit_valid=false;s->undo_valid=false;atomic_store(&s->device,0);s->dump_started=false;memset(&s->dump,0,sizeof s->dump);n=gaia_identity_request(msg);}
     else if(s->op==6){s->edit_valid=false;s->undo_valid=false;memset(&s->dump,0,sizeof s->dump);s->dump_started=true;n=gaia_dump_request(msg);}
     else n=gaia_read_block((uint8_t)atomic_load(&s->device),s->op-2,msg);
     size_t k=gaia_usb_encode(msg,n,0,pack,sizeof pack);s->rx=(gaia_rx){0};
@@ -249,7 +305,9 @@ void gaia_session_receive(gaia_session *s,const uint8_t *p,size_t n){
             if(s->dump.complete==GAIA_DUMP_BLOCKS){dump_finish(s,0);return;}
             continue;
         }
-        if(s->op==1){
+        if(s->op==MIDI_DISCOVER_OP){
+            if(!accept_identity(s,s->rx.bytes,s->rx.len))continue;
+        }else if(s->op==1){
             if(!gaia_identity_reply(s->rx.bytes,s->rx.len,&d))continue;
             atomic_store(&s->device,d);s->length=0;
         }else{
@@ -260,6 +318,7 @@ void gaia_session_receive(gaia_session *s,const uint8_t *p,size_t n){
     }
 }
 void gaia_session_disconnect(gaia_session *s){
+    atomic_store(&s->profile,0);
     atomic_store(&s->device,0);s->dump_started=false;s->edit_valid=false;s->undo_valid=false;
     unsigned st=atomic_load(&s->state);
     if((s->op==6||s->op==11)&&st==GS_WAIT)dump_finish(s,3);

@@ -28,8 +28,10 @@ def envelope_points(a,d,s,r):
     for v,y in ((a,15),(d,78-(s>>1))):x+=2+(v>>2);points.append((x,y))
     x+=32;points.append((x,points[-1][1]));x+=2+(r>>2);points.append((x,78));return points
 
-EDIT_NAMES=("WAVE","CUTOFF","RESONANCE","AMP LEVEL","LFO RATE","FILTER ATTACK","FILTER DECAY","FILTER SUSTAIN","FILTER RELEASE","AMP ATTACK","AMP DECAY","AMP SUSTAIN","AMP RELEASE")
-EDIT_OFFSETS=(0,0x0c,0x0f,0x15,0x1d,0x10,0x11,0x12,0x13,0x17,0x18,0x19,0x1a)
+from midi_profiles import load as load_profiles
+FIELDS=load_profiles()['GAIA']['fields']
+EDIT_NAMES=tuple(f['label'] for f in FIELDS)
+EDIT_OFFSETS=tuple(f['offset'] for f in FIELDS)
 
 def build(edit=False, library=False, studio=False):
     library=library or studio
@@ -74,8 +76,9 @@ def build(edit=False, library=False, studio=False):
     if edit:
         sb('field',1);sb('aux',0);sb('dirty',0)
         I(0xa9,14);js('query');I(0xc9,1);far(0xd0,'fw_required')
-        for addr,v in ((REPLY+5,3),(REPLY+7,14),(REPLY+8,4),(REPLY+10,0),(REPLY+11,6),(REPLY+12,5),(REPLY+13,1)):
+        for addr,v in ((REPLY+5,3),(REPLY+7,14),(REPLY+8,4),(REPLY+10,0),(REPLY+11,6),(REPLY+13,1)):
             ld(addr);I(0xc9,v);far(0xd0,'fw_required')
+        ld(REPLY+12);I(0xc9,5);R(0xf0,'fw_ok');I(0xc9,6);far(0xd0,'fw_required');L('fw_ok')
     text(8,0,'IDENTIFYING GAIA...                     ');request(1)
     text(8,0,'CAPTURING TEMPORARY PATCH...            ');request(6)
     ld('state');I(0xc9,3);far(0xf0,'capture_complete')
@@ -132,7 +135,7 @@ def build(edit=False, library=False, studio=False):
         L('clean');text(8,0,'RETURN READ / ESC EXIT / TEMP ONLY      ');jmp('key')
     else:text(8,0,'CACHED 25/25 BLOCKS / 1683 BYTES        ');jmp('key')
     if edit:
-        L('fw_required');text(8,0,'FW 0.6.5 REQUIRED - CHECK PICO UPDATE   ');jmp('key')
+        L('fw_required');text(8,0,'FW 0.6.5 OR 0.6.6 REQUIRED             ');jmp('key')
     L('partial');sb('cache',0);js('clear_values');text(8,0,'INCOMPLETE PATCH - RETURN TO RETRY      ');jmp('key')
     L('fatal');sb('cache',0);
     if edit:sb('dirty',0)

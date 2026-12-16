@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": 5,
+  "manufacturer": "M-Audio",
+  "model": "Axiom 25",
+  "label": "AXIOM 25",
+  "role": "controller",
+  "ports": [
+    "DIN",
+    "USB"
+  ],
+  "capabilities": [
+    "keys",
+    "cc",
+    "pads",
+    "mmc"
+  ],
+  "manufacturer_hex": "00 01 05",
+  "identity": null,
+  "sysex": {
+    "protocol": "UNIVERSAL MMC",
+    "detail": "Transport assignments depend on the active preset. MMC is universal, not manufacturer specific.",
+    "policy": "describe_only"
+  },
+  "source": "M-Audio Axiom 25/49/61 User Guide section 3.8.2",
+  "keys": 25,
+  "mmc_example": "F0 7F 7F 06 03 F7"
+}

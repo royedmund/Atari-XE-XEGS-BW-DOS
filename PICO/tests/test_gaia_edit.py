@@ -41,7 +41,7 @@ class CPU(ViewCPU):
         if op==14:
             assert aux==0
             if self.old_fw:m[0x303]=139;return
-            r=bytearray(76);r[:5]=b'GSH!\x01';r[5]=3;r[7]=14;r[8]=4;r[10:14]=bytes([0,6,5,1])
+            r=bytearray(76);r[:5]=b'GSH!\x01';r[5]=3;r[7]=14;r[8]=4;r[10:14]=bytes([0,6,getattr(self,'patch',5),1])
             m[REPLY:REPLY+76]=r;return
         if 0x20<=op<0x47 and self.nak_edit:m[0x303]=139;return
         if 0x20<=op<0x47 and self.reject_edit:
@@ -115,7 +115,7 @@ if __name__=='__main__':
     c.fail_edit=False;c.key(12);assert 'CUTOFF' in c.line(4)
     c.m[CH]=28;c.run_to();assert c.exited and c.cio==[12,3,11]
     c=CPU();c.old_fw=True;c.at_key()
-    assert 'FW 0.6.5 REQUIRED' in c.line(8) and c.commands==[14]
+    assert 'FW 0.6.5 OR 0.6.6 REQUIRED' in c.line(8) and c.commands==[14]
     c.key(6);assert not c.edits
     c.old_fw=False;c.key(12);assert 'CUTOFF' in c.line(4)
     c.reject_edit=True;c.key(6)
@@ -129,4 +129,6 @@ if __name__=='__main__':
     c=CPU();c.at_key();c.nak_poll=True;c.key(6)
     assert 'OP 033 VALUE 065 PHASE 001' in c.line(2),c.line(2)
     assert len(c.edits)==1
+    c=CPU();c.patch=6;c.at_key();assert c.m[c.labels['cache']]
+    c=CPU();c.patch=7;c.at_key();assert not c.m[c.labels['cache']]
     print('PASS GAIAEDIT: keys, value bounds, 3-tone cache, undo, restore, graph redraw, uncertain edit lockout, refresh, exit')

@@ -469,6 +469,8 @@ int main(void)
             unsigned op=frame[2];uint8_t reply[GAIA_REPLY];
             if(op==GAIA_CAP_OP&&!frame[3]&&!fw_busy()){
                 gaia_capability_reply(ATARI_FW_MAJOR,ATARI_FW_MINOR,ATARI_FW_PATCH,reply);
+            }else if(op==MIDI_PROFILE_OP){
+                if(fw_busy()||!midi_profile_reply(&gs,frame[3],reply)){send_byte(0x4e);continue;}
             }else if(!op){
                 if(frame[3]||fw_busy()){send_byte(0x4e);continue;}
                 gaia_session_reply(&gs,reply);

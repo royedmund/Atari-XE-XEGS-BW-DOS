@@ -41,6 +41,7 @@ def main():
     parser.add_argument('--output',type=Path,default=ROOT/'build-gaia-xex')
     args=parser.parse_args()
     out=args.output.resolve()
+    run(TOOLS/'midi_profiles.py','--check')
     for name in ('diag','view','edit','library','studio'):
         run(TESTS/f'test_gaia_{name}.py')
     out.mkdir(parents=True,exist_ok=True)

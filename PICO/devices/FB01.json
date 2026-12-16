@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": 3,
+  "manufacturer": "Yamaha",
+  "model": "FB-01 Sound Generator",
+  "label": "FB-01",
+  "role": "module",
+  "ports": [
+    "DIN"
+  ],
+  "capabilities": [
+    "sound",
+    "cc",
+    "program",
+    "fm"
+  ],
+  "manufacturer_hex": "43",
+  "identity": null,
+  "sysex": {
+    "protocol": "YAMAHA FB-01",
+    "detail": "Instrument messages use 43 75. System channel is configured on the unit.",
+    "policy": "describe_only"
+  },
+  "source": "https://www.synfo.nl/servicemanuals/Yamaha/YAMAHA_FB-01_SERVICE_MANUAL.pdf",
+  "parts": 8,
+  "substatus_hex": "75"
+}

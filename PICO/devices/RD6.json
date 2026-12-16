@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": 7,
+  "manufacturer": "Behringer",
+  "model": "RD-6 Analogue Drum Machine",
+  "label": "RD-6",
+  "role": "drums",
+  "ports": [
+    "DIN",
+    "USB"
+  ],
+  "capabilities": [
+    "sound",
+    "drums",
+    "clock",
+    "sequencer"
+  ],
+  "manufacturer_hex": "00 20 32",
+  "identity": null,
+  "sysex": {
+    "protocol": "BEHRINGER",
+    "detail": "Manufacturer ID only. No proprietary packets enabled.",
+    "policy": "describe_only"
+  },
+  "source": "Behringer RD-6 Quick Start Guide, Sync and MIDI",
+  "clock_sources": [
+    "internal",
+    "MIDI",
+    "USB",
+    "trigger"
+  ]
+}
