@@ -1,5 +1,4 @@
 """Exercise offline image operations using temporary files only."""
-import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,6 +12,19 @@ def sample(path):
 
 
 class FileTests(unittest.TestCase):
+    def test_large_file(self):
+        with tempfile.TemporaryDirectory() as td:
+            p=Path(td)/'PICOHD.IMG'
+            sample(p)
+            img=Image(p)
+            payload=bytes(range(256))*32768
+            img.change(2,(),'put',{'LARGE.BIN':payload,'EMPTY.TXT':b''})
+            self.assertEqual(img.read(2,(),'LARGE.BIN'),payload)
+            self.assertEqual(img.read(2,(),'EMPTY.TXT'),b'')
+            with self.assertRaisesRegex(ValueError,'Disk full'):
+                img.change(2,(),'put',{'OTHER.BIN':payload})
+            self.assertEqual(len(img.files(2,())),2)
+
     def test_cycle(self):
         with tempfile.TemporaryDirectory() as td:
             p=Path(td)/'PICOHD.IMG'

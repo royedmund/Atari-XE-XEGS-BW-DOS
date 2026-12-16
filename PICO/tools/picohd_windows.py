@@ -18,6 +18,7 @@ APP='PICOHD File Manager'
 
 def imported(files, convert):
     items={}
+    total=0
     for p in files:
         name=p.name.upper()
         if convert and name.endswith('.XEX'):
@@ -25,9 +26,11 @@ def imported(files, convert):
         name=safe_name(name)
         if name in items:
             raise ValueError('Duplicate destination '+name)
-        if p.stat().st_size>LIMIT:
+        size=p.stat().st_size
+        total+=size
+        if size>LIMIT:
             raise ValueError(p.name+' exceeds 8 MiB')
-        if sum(q.stat().st_size for q in items.values())+p.stat().st_size>16776592:
+        if total>16776592:
             raise ValueError('Batch exceeds drive capacity')
         items[name]=p
     return items
@@ -35,9 +38,13 @@ def imported(files, convert):
 
 def read_batch(items,convert):
     data={}
+    total=0
     for name,p in items.items():
         with p.open('rb') as stream:
             value=stream.read(LIMIT+1)
+        total+=len(value)
+        if total>16776592:
+            raise ValueError('Batch exceeds drive capacity')
         if len(value)>LIMIT:
             raise ValueError(p.name+' exceeds 8 MiB')
         if convert and p.suffix.upper()=='.XEX':
@@ -336,7 +343,7 @@ class Manager:
         def done(_):
             self.refresh()
             self.status.set(f'Copied {len(names)} file(s) to the PC.')
-        self.task('Copying to PC…',lambda:self.image.export(self.drive,self.folder,names,dest,bool(exists)),done)
+        self.task('Copying to PC…',lambda:self.image.export(self.drive,self.folder,names,dest,set(exists)),done)
 
     def copy(self):
         dest=simpledialog.askstring(APP,'Destination directory, for example D2:>MUSIC or D4:>TEMP')

@@ -14,7 +14,7 @@ SIZE = 67107216
 
 def check(parts):
     for i, part in enumerate(parts):
-        Writer(volume(part, i)).validate()
+        Writer(volume(part, i))  # validates the bitmap and chains on construction
 
 
 def publish(path, data, replace=False, verify=None):
@@ -57,6 +57,20 @@ def rename_entry(w, folder, name, new):
     w.finish()
 
 
+class BatchWriter(ImageWriter):
+    """Continue from the previous allocation, wrapping once for freed sectors."""
+    cursor = 4
+
+    def alloc(self):
+        for span in (range(self.cursor, self.total+1), range(4, self.cursor)):
+            for n in span:
+                if self.free(n):
+                    self.mark(n, False)
+                    self.cursor = n+1
+                    return n
+        raise ValueError('Disk full. No changes applied.')
+
+
 class Image:
     def __init__(self, path):
         self.path = Path(path).resolve(strict=True)
@@ -91,7 +105,7 @@ class Image:
         folder = tuple(folder)
         v = self.drive(i)
         expected = inventory(v)
-        w = ImageWriter(v)
+        w = BatchWriter(v)
         if not entries:
             raise ValueError('Select at least one file')
         for source, value in entries.items():
@@ -139,11 +153,12 @@ class Image:
             target = dest/safe_name(name)
             if target.is_symlink() or target.resolve()==self.path:
                 raise PermissionError('Cannot export over an image or link')
-            if target.exists() and (not replace or not target.is_file()):
+            authorised = replace is True or bool(replace and name in replace)
+            if target.exists() and (not authorised or not target.is_file()):
                 raise FileExistsError(target)
-            targets.append((name,target))
-        for name,target in targets:
-            publish(target,self.read(i,folder,name),replace=replace)
+            targets.append((name,target,authorised))
+        for name,target,authorised in targets:
+            publish(target,self.read(i,folder,name),replace=authorised)
 
     def save(self, path=None):
         target = self.path if path is None else Path(path).resolve()
