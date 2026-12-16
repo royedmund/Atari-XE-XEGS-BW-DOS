@@ -16,3 +16,47 @@ size_t gaia_set_tone(uint8_t d,unsigned tone,unsigned offset,unsigned value,uint
 }
 size_t gaia_usb_encode(const uint8_t *p,size_t n,unsigned cable,uint8_t *out,size_t cap){if(cable>15||n<2||n>GAIA_MSG_MAX||p[0]!=0xf0||p[n-1]!=0xf7||!data7(p+1,n-2)||cap<4*((n+2)/3))return 0;size_t count=0;while(n){size_t k=n>3?3:n;uint8_t *q=out+4*count++;q[0]=(uint8_t)((cable<<4)|(n>3?4:4+k));q[1]=q[2]=q[3]=0;memcpy(q+1,p,k);p+=k;n-=k;}return count;}
 int gaia_usb_feed(gaia_rx *rx,const uint8_t p[4],unsigned cable){if(cable>15||(p[0]>>4)!=cable)return 0;unsigned cin=p[0]&15;if(cin==15&&p[1]>=0xf8)return 0;if(cin<4||cin>7)return 0;if(cin==5&&!rx->active&&p[1]!=0xf7)return 0;unsigned count=cin==4?3:cin-4;bool end=cin!=4;for(unsigned i=1;i<=count;i++){uint8_t b=p[i];if(b==0xf0&&!rx->active){rx->active=true;rx->len=0;}else if(!rx->active||b==0xf0||(b>=128&&!(b==0xf7&&end&&i==count)))goto bad;if(rx->len==sizeof rx->bytes)goto bad;rx->bytes[rx->len++]=b;}if(end){if(p[count]!=0xf7)goto bad;rx->active=false;return 1;}return 0;bad:rx->active=false;rx->len=0;return -1;}
+
+/* Full temporary patch RQ1, independently verified against Roland's example
+ * and Grauw's documented broadcast request. No DT1 is transmitted. */
+size_t gaia_dump_request(uint8_t out[17]){
+    header(out,0x7f,0x11);
+    const uint8_t as[]={0x10,0,0,0,0,0,0x1d,0};
+    memcpy(out+7,as,sizeof as);out[15]=gaia_checksum(as,sizeof as);out[16]=0xf7;
+    return 17;
+}
+bool gaia_dump_layout(unsigned index,unsigned *offset,unsigned *size){
+    static const uint8_t pages[]={0,1,2,3,4,6,8,10,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28};
+    static const uint8_t sizes[]={61,62,62,62,129,81,81,81,8,66,66,66,66,66,66,66,66,66,66,66,66,66,66,66,66};
+    if(index>=GAIA_DUMP_BLOCKS)return false;
+    *offset=pages[index]*128u;*size=sizes[index];return true;
+}
+static bool marked(const gaia_dump *d,unsigned i){return (d->seen[i/8]&(1u<<(i%8)))!=0;}
+static void sat(uint8_t *p){if(*p<255)++*p;}
+bool gaia_dump_accept(gaia_dump *d,const uint8_t *p,size_t n,uint8_t device){
+    uint8_t h[7];header(h,device,0x12);
+    if(!device_valid(device)||n<14||n>269||memcmp(p,h,7)||p[7]!=0x10||p[8]!=0||
+       !data7(p+7,n-8)||p[n-1]!=0xf7||gaia_checksum(p+7,n-9)!=p[n-2])goto invalid;
+    unsigned start=p[9]*128u+p[10],len=(unsigned)n-13;
+    for(unsigned b=0;b<GAIA_DUMP_BLOCKS;b++){
+        unsigned off,size;gaia_dump_layout(b,&off,&size);
+        if(start<off||start>=off+size||len>off+size-start)continue;
+        /* Reject conflicting duplicate bytes atomically; accept identical repeats. */
+        for(unsigned i=0;i<len;i++)if(marked(d,start+i)&&d->data[start+i]!=p[11+i])goto invalid;
+        unsigned old=d->coverage[b];
+        for(unsigned i=0;i<len;i++){
+            unsigned pos=start+i;if(marked(d,pos))continue;
+            d->seen[pos/8]|=(uint8_t)(1u<<(pos%8));d->data[pos]=p[11+i];d->coverage[b]++;d->bytes++;
+        }
+        if(old<size&&d->coverage[b]==size)d->complete++;
+        d->checksum[b]=p[n-2];sat(&d->valid);return true;
+    }
+invalid:
+    sat(&d->rejected);return false;
+}
+void gaia_dump_summary(const gaia_dump *d,uint8_t reason,uint8_t out[GAIA_DUMP_SUMMARY]){
+    out[0]=d->complete;out[1]=d->valid;out[2]=d->rejected;out[3]=reason;
+    out[4]=(uint8_t)d->bytes;out[5]=(uint8_t)(d->bytes>>8);
+    memcpy(out+6,d->coverage,GAIA_DUMP_BLOCKS);
+    memcpy(out+31,d->checksum,GAIA_DUMP_BLOCKS);
+}
