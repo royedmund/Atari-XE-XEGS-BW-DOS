@@ -55,7 +55,8 @@ static void resolved(const char *name,const ip_addr_t *ip,void *arg){
     if(tcp_connect(client,ip,port,joined)!=ERR_OK)drop("CONNECT FAILED");
 }
 static void dial(void){
-    if(!online||connected||timeout)return;
+    if(!online){want=true;return;}
+    if(connected||timeout)return;
     char host[64];
     strcpy(host,*endpoint?endpoint:cfg.host);
     char *colon=strchr(host,':');
@@ -138,7 +139,7 @@ static void wifi_start(void){
     memset(data,0,sizeof data);
     if(!valid)return;
     state="RADIO ERROR";
-    if(cyw43_arch_init_with_country(CYW43_COUNTRY_AU))return;
+    if(cyw43_arch_init_with_country(CYW43_COUNTRY_AUSTRALIA))return;
     cyw43_arch_enable_sta_mode();
     cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN,1);
     ready=true;want=cfg.automatic;state="OFFLINE";
@@ -186,18 +187,25 @@ bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
         if((tag&2)||(arg!=4&&arg!=5&&arg!=6))return false;
         wifi_start();wifi_active=true;last_tag=0;
     }
+    if(!(tag&2)&&arg>=4&&arg<=6&&tag!=last_tag){
+        serve=false;
+        wifi_files(false,false,NULL,false);
+    }
     lease=time_us_64()+3000000;
     if(tag==last_tag&&arg==last_arg){memcpy(out,cache,48);return true;}
     last_tag=tag;last_arg=arg;
     memset(out,0,48);memcpy(out,"WF1",3);
-    if(tag&2)key(arg);
+    if(tag&2){if(mode==1)key(arg);}
     else if(arg==1){want=true;retry=0;}
     else if(arg==2){wifi_stop();mode=0;}
-    else if(arg==7&&mode==0)serve=cfg.files&&!serve;
-    else if(arg==6){mode=2;cfg.sync=true;ntp_due=0;want=true;}
-    else if(arg==3&&mode==2){cfg.sync=true;ntp_due=0;}
-    else if(arg==4){drop("RETURN CONNECT");mode=1;editing=false;length=0;endpoint[0]=0;want=true;}
-    else if(arg==5){mode=0;want=true;}
+    else if(arg==7&&mode==0){
+        serve=cfg.files&&!serve;
+        if(!serve)wifi_files(false,false,NULL,false);
+    }
+    else if(arg==6){mode=2;ntp_due=0;}
+    else if(arg==3&&mode==2){want=true;cfg.sync=true;ntp_due=0;}
+    else if(arg==4){drop("RETURN CONNECT");mode=1;editing=false;length=0;endpoint[0]=0;}
+    else if(arg==5){mode=0;}
     out[3]=online;out[4]=connected;
     if(connected)out[5]=console_row(out+8);
     else{

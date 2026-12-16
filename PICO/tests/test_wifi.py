@@ -1,0 +1,69 @@
+from pathlib import Path
+import sys,struct,unittest,socket,threading,hmac
+from unittest.mock import patch
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
+from py65.devices.mpu6502 import MPU
+from build_wifi import APPS,build,CH,BUF,SCREEN
+from wifi_port import WifiPort
+from package_wifi import package
+from pc_upload import check_package
+
+class Tests(unittest.TestCase):
+    def test_apps(self):
+        for app,op in APPS.items():
+            cpu=MPU()
+            m=cpu.memory
+            data=build(app)[2:]
+            while data:
+                start,end=struct.unpack('<HH',data[:4])
+                m[start:end+1]=data[4:5+end-start]
+                data=data[5+end-start:]
+            m[0x350]=255;m[0xd01f]=7;m[0x22f]=34
+            m[0x1000:0x1003]=[32,0,64];cpu.pc=0x1000
+            calls=[]
+            for i in range(50000):
+                if i%16==0:m[20]=(m[20]+1)&255
+                if cpu.pc==0xe456:
+                    m[0x353]=1;m[0xe456]=96
+                    if m[0x352]==7:
+                        cpu.a={4:155,5:70,6:83}[op];m[CH]=255
+                if cpu.pc==0xe459:
+                    self.assertEqual((m[0x302],m[0x308]),(0x71,48))
+                    calls.append((m[0x30a],m[0x30b]))
+                    m[0x303]=1;m[0xe459]=96
+                    m[BUF:BUF+48]=list(b'WF1')+[1,0,6,0,0]+[17]*40
+                    if len(calls)==1:m[CH]=1
+                    if len(calls)==3:m[0xd01f]=5
+                cpu.step()
+                if cpu.pc==0x1003:break
+            self.assertEqual(cpu.pc,0x1003)
+            self.assertEqual(calls,[(op,88),({4:155,5:7,6:3}[op],91 if op==4 else 89),(0,88),(2,88)])
+            self.assertEqual(m[SCREEN+240:SCREEN+280],[17]*40)
+            self.assertEqual(m[0x22f],34)
+
+    def test_package(self):
+        blob=package(b'ATARISIO-W235'+bytes([0,7,1])+bytes(450000))
+        self.assertEqual(check_package(blob,(0,7,0),True),(0,7,1))
+        for bad in [blob[:-1],blob[:-1]+b'X']:
+            with self.assertRaises(ValueError):check_package(bad,(0,7,0),True)
+        with self.assertRaises(ValueError):check_package(blob,(0,7,0))
+        with self.assertRaises(ValueError):check_package(blob,(0,7,1),True)
+
+    def test_auth(self):
+        key='ab'*32
+        nonce=b'0123456789abcdef'*2
+        a,b=socket.socketpair()
+        b.settimeout(2);a.settimeout(2)
+        b.sendall(b'WF1 '+nonce+b'\n')
+        with b,patch('socket.create_connection',return_value=a),patch.object(socket.socket,'setsockopt'):
+            with WifiPort('192.168.1.2',key) as port:
+                port.write(b'PING\n')
+                def mac(text):
+                    return hmac.digest(key.encode(),nonce+text,'sha256').hex().encode()
+                self.assertEqual(b.recv(100),mac(b':Q:00000000:PING')+b' PING\n')
+                response=mac(b':R:00000000:PICO-PC 2')+b' PICO-PC 2\n'
+                b.sendall(response*2)
+                self.assertEqual(port.readline(),b'PICO-PC 2\n')
+                with self.assertRaises(OSError):port.readline()
+
+if __name__=='__main__':unittest.main()

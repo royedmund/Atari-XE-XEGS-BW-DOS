@@ -456,8 +456,12 @@ int main(void)
             uint8_t row[48];
             sleep_us(1000);
             if(!gpio_get(CMD_PIN))continue;
-            if(fw_busy()||(!wifi_active&&pc_serial_active())||!wifi_reply(frame[2],frame[3],row)){send_byte(0x4e);continue;}
-            send_byte(0x41);sleep_us(1000);send_byte(0x43);sleep_us(1000);
+            if(fw_busy()||sio_xfer_active()||usb_status()==USB_PLAYING||
+               (!wifi_active&&pc_serial_active())){send_byte(0x4e);continue;}
+            // ACK promptly. Radio initialisation may take longer than T2.
+            send_byte(0x41);sleep_us(1000);
+            if(!wifi_reply(frame[2],frame[3],row)){send_byte(0x45);continue;}
+            send_byte(0x43);sleep_us(1000);
             send_bytes(row,48);send_byte(checksum(row,48));continue;
         }
         if(wifi_active)wifi_stop();
