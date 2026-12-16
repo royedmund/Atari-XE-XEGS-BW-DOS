@@ -2,6 +2,7 @@
 """GAIAVIEW: native 320x96 dual ADSR graphs from the validated SH-01 patch cache."""
 import argparse
 from pathlib import Path
+import pico_ui as ui
 from asm6502 import ASM, seg
 BASE=0x4000; REPLY=0x6000; EDIT_REPLY=0x6c00; SCREEN=0x8000; DL=0x8400; BITMAP=0x9000; TEMPLATE=0x7000
 CH=0x2fc; RTC=0x14; WIDTH=320; HEIGHT=96; STRIDE=40
@@ -44,9 +45,8 @@ def build(edit=False, library=False, studio=False):
     def st(p):A(0x8d,p)
     def js(p):A(0x20,p)
     def jmp(p):A(0x4c,p)
-    def text(row,col,s):
-        assert col+len(s)<=40,(row,col,s)
-        for i,c in enumerate(s):sb(SCREEN+row*40+col+i,ord(c)-32)
+    panel_ui = ui.UI(a, SCREEN)
+    text = panel_ui.text
     def number(p,row,col):
         ld(p);js('dec');st(SCREEN+row*40+col+2);E(0x8a);st(SCREEN+row*40+col+1);E(0x98);st(SCREEN+row*40+col)
     def request(op):
@@ -55,19 +55,20 @@ def build(edit=False, library=False, studio=False):
     L('start');E(0xd8)
     for i,p in enumerate(regs):ld(p);A(0x8d,'saved',i)
     sb(0x22f,0);js('frame');js('reset_graph')
-    for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,0xe0),(0x2c5,0x0e),(0x2c6,0x02),(0x2c8,0x02),(0x26f,0),(0x22f,0x22)]:sb(p,v)
+    for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,0xe0),*ui.PALETTE,(0x26f,0),(0x22f,0x22)]:sb(p,v)
     I(0xa2,0);I(0xa9,0);L('clear')
     for p in range(0,1024,256):A(0x9d,SCREEN+p)
     E(0xe8);R(0xd0,'clear');sb(CH,255);sb('tone',1);sb('cache',0)
-    text(0,0,'PICO MIDI STUDIO: GAIASTUDIO 0.1' if studio else 'PICO MIDI STUDIO: GAIALIB 0.1' if library else 'PICO MIDI STUDIO: GAIA EDIT 0.4' if edit else 'PICO MIDI STUDIO: GAIA PATCH VIEW 0.4')
+    name, version = ('GAIASTUDIO','0.1') if studio else ('GAIALIB','0.1') if library else ('GAIA EDIT','0.4') if edit else ('GAIA PATCH VIEW','0.4')
+    text(0,0,ui.title(name,version))
     text(1,0,'PATCH: ');text(2,0,'TONE 1   WAVE:          1 2 3 SELECT')
     text(3,0,'CUT: ---  RES: ---  AMP: ---  LFO: ---')
     text(4,0,'TEMPORARY PATCH ONLY' if edit else 'NORMALISED ADSR / READ ONLY')
     text(5,2,'FILTER ENVELOPE     AMP ENVELOPE')
     text(6,0,' A   D   S   R       A   D   S   R')
-    text(9,0,'N/P FIELD +/- EDIT U UNDO R RESTORE' if edit else 'RETURN REFRESH / ESC EXIT / NO WRITES')
-    if studio:text(10,0,'B BACKUP L LOAD / M MOUSE OFF / STICK')
-    elif library:text(10,0,'B BACKUP / L LOAD D4:GAIA.BAK')
+    text(9,0,ui.options('N/P FIELD +/- EDIT U UNDO R RESTORE' if edit else 'RETURN REFRESH / ESC EXIT / NO WRITES'))
+    if studio:text(10,0,ui.options('B BACKUP L LOAD / M MOUSE OFF / STICK'))
+    elif library:text(10,0,ui.options('B BACKUP / L LOAD D4:GAIA.BAK'))
     L('refresh');sb('cache',0);js('clear_values')
     if edit:
         sb('field',1);sb('aux',0);sb('dirty',0)
@@ -137,6 +138,7 @@ def build(edit=False, library=False, studio=False):
     js('clear_values');text(8,0,'ERROR: SIO --- / GAIA STATE ---         ');number(0x303,8,11);number('state',8,28);jmp('key')
     L('clear_values');js('reset_graph');
     if edit:sb('graph_valid',0)
+    if library:text(11,0,' '*40)
     text(1,0,'PATCH:                                  ');text(2,0,'TONE -   WAVE: ---      1 2 3 SELECT    ');text(3,0,'CUT: ---  RES: ---  AMP: ---  LFO: ---');text(7,0,'--- --- --- ---     --- --- --- ---     ');
     if edit:text(4,0,'TEMPORARY PATCH ONLY                    ')
     E(0x60)
@@ -198,7 +200,7 @@ def build(edit=False, library=False, studio=False):
         text(4,0,'WRITE STATUS UNKNOWN - CHECK GAIA      ');jmp('key')
     if library:
         from gaia_library_ui import emit_library
-        emit_library(a,L,E,A,I,R,far,sb,ld,st,js,jmp,text,REPLY,EDIT_OFFSETS)
+        emit_library(a,L,E,A,I,R,far,sb,ld,st,js,jmp,text,REPLY,EDIT_OFFSETS,panel_ui)
     if studio:
         from gaia_studio_input import emit_input
         emit_input(L,E,A,I,R,far,sb,ld,st,js,jmp,text)
@@ -216,7 +218,7 @@ def build(edit=False, library=False, studio=False):
     for i,p in enumerate(regs[1:],1):ld('saved',i);st(p)
     ld('saved');st(0x22f);L('exit_done');sb(CH,255);js('frame');E(0x60)
     L('editor');E(*b'E:\x9b')
-    L('frame');ld(RTC);L('framewait');A(0xcd,RTC);R(0xf0,'framewait');E(0x60)
+    panel_ui.frame(RTC)
     L('request');st('op')
     if edit:
         sb('phase',0);ld('aux');st('sent_aux');ld('op')
@@ -274,12 +276,12 @@ def build(edit=False, library=False, studio=False):
         coords=[(2,15),(3,5),(3,15),(3,25),(3,35)]+[(7,p*20+i*4) for p in range(2) for i in range(4)]
         L('hilite_lo');E(*((SCREEN+r*40+c)&255 for r,c in coords))
         L('hilite_hi');E(*((SCREEN+r*40+c)>>8 for r,c in coords))
-        L('meter_limits');E(*(round(127*(i+1)/10) for i in range(10)))
+        L('meter_limits');E(*ui.thresholds(10,127))
         L('graph_previous');E(*([0]*8))
         for name in ('field','field_value','aux','dirty','edit_command','sent_aux','phase','graph_valid','panel_end','hilite','hl_len'):L(name);E(0)
     L('saved');E(*([0]*len(regs)))
-    code=a.finish();assert base+len(code)<=REPLY
-    bottom=SCREEN+240;dl=bytes([0x70]*3+[0x42,SCREEN&255,SCREEN>>8]+[2]*5+[0x4f,BITMAP&255,BITMAP>>8]+[0x0f]*95+[0x42,bottom&255,bottom>>8]+[2]*5+[0x41,DL&255,DL>>8]);bmp=grid_bitmap()
+    code=panel_ui.finish();assert base+len(code)<=REPLY
+    dl=ui.display(SCREEN, DL, BITMAP, 6, HEIGHT);bmp=grid_bitmap()
     return b'\xff\xff'+seg(base,code)+seg(REPLY,bytes(76))+seg(SCREEN,bytes(1024))+seg(DL,dl)+seg(BITMAP,bmp)+seg(TEMPLATE,bmp)+seg(0x2e0,bytes([base&255,base>>8])),a.labels
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('output',type=Path,nargs='?',default=Path('GAIAVIEW.XEX'));p.add_argument('--edit',action='store_true');p.add_argument('--library',action='store_true');p.add_argument('--studio',action='store_true');args=p.parse_args();data,_=build(args.edit,args.library,args.studio);args.output.write_bytes(data);print(args.output,len(data),'bytes')

@@ -3,6 +3,9 @@
 from pathlib import Path
 import argparse
 from asm6502 import ASM,seg
+import sys
+sys.path.append(str(Path(__file__).resolve().parents[3]/"tools"))
+import pico_ui as ui
 BASE=0x4000; CIO=0xe456; SIO=0xe459; I=0x350; D=0x300
 
 def build(export=False,sync=False):
@@ -29,7 +32,7 @@ def build(export=False,sync=False):
         addr(0x344,label);word(0x348,length);setb(0x342,11);M(0xa2,0);jsr(CIO);E(0xd8)
     # Protocol v1 has no total size. Show a cycling activity marker, not a
     # misleading percentage. The seven decimal digits count accepted bytes.
-    line_template=b'COPY [................] 0000000 B'
+    line_template=ui.console_progress()
     line_length=len(line_template)
     def get_line():
         addr(0x344,'line');word(0x348,32);setb(0x342,5);M(0xa2,0);jsr(CIO);E(0xd8,0x98);store('status');require()
@@ -43,9 +46,10 @@ def build(export=False,sync=False):
     for p in ['opened','session','block','status','count','created','progress_active']:setb(p,0)
     setb('block',0,1);setb('marker',15)
     for i in range(7):setb('digits',ord('0'),i)
-    for i in range(16):setb('bar',ord('.'),i)
+    jsr('reset_bar')
     for i,v in enumerate(b'COPY'):setb('progress_line',v,i)
-    say('\nMiDi PICO '+('EXPORT2' if export else 'IMPORT2')+(' V0.4\n' if interactive_import else ' V0.2\n' if export else ' V0.3\n')+('BW-DOS -> SD /TRANSFER' if export else 'SD /TRANSFER -> BW-DOS')+'\n')
+    banner=ui.console_title('EXPORT2' if export else 'XFERSYNC' if sync else 'IMPORT2', '0.4' if interactive_import else '0.2' if export else '0.3')
+    say('\n'+banner+'\n'+('BW-DOS -> SD /TRANSFER' if export else 'SD /TRANSFER -> BW-DOS')+'\n')
     load(I);eq(255,'channel_ok');say('IOCB 1 busy. Return to DOS.\n');E(0x60)
     L('channel_ok');xfer(0x60,8,'ident');require()
     for j,v in enumerate(b'XFER\x01\x80'):load('ident',j);M(0xc9,v);branch_if(0xd0,'protocol')
@@ -116,11 +120,12 @@ def build(export=False,sync=False):
         load('created');R(0xf0,'quit');say('Destination may be incomplete.\nRestore backup before retrying.\n')
     else:say('Check TRANSFER for destination or TMP.\n')
     L('quit');E(0x60)
+    L('reset_bar');M(0xa2,0);M(0xa9,ord(ui.EMPTY));L('reset_cell');A(0x9d,'bar');E(0xe8);M(0xe0,ui.BAR_WIDTH);R(0xd0,'reset_cell');E(0x60)
     L('progress_start');setb('progress_active',1)
     if sync:
         setb('block',0);setb('block',0,1);setb('marker',15)
         for i in range(7):setb('digits',ord('0'),i)
-        for i in range(16):setb('bar',ord('.'),i)
+        jsr('reset_bar')
         for i,v in enumerate(b'COPY'):setb('progress_line',v,i)
     printbuf('progress_line',line_length);E(0x60)
     L('progress_block');load('packet');store('count')
@@ -133,10 +138,10 @@ def build(export=False,sync=False):
     if interactive_import:
         load('known');R(0xf0,'activity');jsr('scaled_progress');jmp('progress_redraw')
         L('activity')
-    load('marker');E(0xaa);M(0xa9,ord('.'));A(0x9d,'bar')
-    A(0xee,'marker');load('marker');M(0x29,15);store('marker');E(0xaa);M(0xa9,ord('#'));A(0x9d,'bar')
+    load('marker');E(0xaa);M(0xa9,ord(ui.EMPTY));A(0x9d,'bar')
+    A(0xee,'marker');load('marker');M(0x29,15);store('marker');E(0xaa);M(0xa9,ord(ui.FULL));A(0x9d,'bar')
     jmp('progress_redraw')
-    L('progress_done');M(0xa2,0);M(0xa9,ord('#'));L('fill_bar');A(0x9d,'bar');E(0xe8);M(0xe0,16);R(0xd0,'fill_bar')
+    L('progress_done');M(0xa2,0);M(0xa9,ord(ui.FULL));L('fill_bar');A(0x9d,'bar');E(0xe8);M(0xe0,16);R(0xd0,'fill_bar')
     for i,v in enumerate(b'DONE'):setb('progress_line',v,i)
     jsr('progress_redraw');say('\n');setb('progress_active',0);E(0x60)
     L('progress_redraw');printbuf('cursor_left',line_length);printbuf('progress_line',line_length);E(0x60)
@@ -175,7 +180,7 @@ def build(export=False,sync=False):
         L('scaled_fill');E(0x38)
         for i in range(3):
             load('remainder',i);A(0xed,'total',i);store('remainder',i)
-        load('filled');E(0xaa);M(0xa9,ord('#'));A(0x9d,'bar')
+        load('filled');E(0xaa);M(0xa9,ord(ui.FULL));A(0x9d,'bar')
         A(0xee,'filled');load('filled');M(0xc9,15);R(0x90,'scaled_compare')
         L('scaled_done');E(0x60)
     L('next');A(0xee,'block');R(0xd0,'next_ok');A(0xee,'block',1);R(0xd0,'next_ok');M(0xa9,255);store('status');E(0x60);L('next_ok');M(0xa9,1);E(0x60)
@@ -189,7 +194,7 @@ def build(export=False,sync=False):
     if interactive_import:
         for n,size in [('known',1),('filled',1),('lookup',2),('dir_entry',18),('total',3),('remainder',3),('scaled_hi',1)]:L(n);E(*bytes(size))
     L('cursor_left');E(*([0x1e]*line_length))
-    L('progress_line');E(*b'COPY [');L('bar');E(*b'................] ');L('digits');E(*b'0000000 B')
+    L('progress_line');E(*b'COPY [');L('bar');E(*line_template[6:-9]);L('digits');E(*b'0000000 B')
     if sync:
         L('listing');E(0,0);L('entry');E(*bytes(18))
     L('spec');E(*(b'D4:>TRANSFER>' if sync else b'D2:'),*bytes(13));L('packet');E(0,0);L('packet_data');E(*bytes(128))

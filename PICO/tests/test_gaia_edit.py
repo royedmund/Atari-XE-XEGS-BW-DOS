@@ -77,7 +77,7 @@ class CPU(ViewCPU):
 
 if __name__=='__main__':
     c=CPU();c.at_key()
-    assert 'GAIA EDIT 0.4' in c.line(0) and 'CUTOFF' in c.line(4) and '064' in c.line(4),c.line(4)
+    assert 'GAIA EDIT' in c.line(0) and '0.4' in c.line(0) and 'CUTOFF' in c.line(4) and '064' in c.line(4),c.line(4)
     from build_gaia_view import SCREEN
     assert c.panel_redraws==[0,20]
     assert all(x&128 for x in c.m[SCREEN+125:SCREEN+128])

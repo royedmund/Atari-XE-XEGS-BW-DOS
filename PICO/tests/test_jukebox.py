@@ -125,8 +125,8 @@ def test():
         start=PM_PLAYERS+player*256
         assert c.m[start+PM_SWATCH:start+PM_SWATCH+4]==[255]*4
     assert c.m[0xd000:0xd004]==[52,68,84,100] and c.m[0xd008:0xd00c]==[1]*4
-    title='PICO MIDI JUKEBOX V0.6'
-    assert c.m[SCREEN+1:SCREEN+1+len(title)]==[ord(x)-32 for x in title]
+    assert ''.join(chr((v&127)+32) for v in c.m[SCREEN:SCREEN+40]).strip()=='PICO  /  MIDI JUKEBOX'.ljust(35)+'0.6'
+    assert c.m[SCREEN]&128 and c.m[SCREEN+21*40+1]&128
     assert c.m[SCREEN+4*40+19]&128
     c.key(10);c.tick()
     assert c.state==3 and c.slot==1

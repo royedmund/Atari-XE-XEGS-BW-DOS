@@ -1,6 +1,7 @@
 # Windows GAIA build / test / optional firmware compilation & committed Git sync.
 [CmdletBinding()]
 param(
+    [switch]$Suite,
     [switch]$Firmware,
     [switch]$Sync,
     [string]$Python = 'python',
@@ -23,7 +24,12 @@ try {
         Invoke-Checked 'git' @('pull','--ff-only','origin','gaia-studio-v01')
     }
     $XexOut = Join-Path $Root 'build-gaia-xex'
-    Invoke-Checked $Python @('PICO/tools/build_gaia.py','--output',$XexOut)
+    $Builder = 'PICO/tools/build_gaia.py'
+    if ($Suite) {
+        $Builder = 'PICO/tools/build_pico_suite.py'
+        $XexOut = Join-Path $XexOut 'suite'
+    }
+    Invoke-Checked $Python @($Builder,'--output',$XexOut)
     if ($Firmware) {
         if (-not $SdkPath -or -not (Test-Path (Join-Path $SdkPath 'external/pico_sdk_import.cmake'))) { throw 'Set PICO_SDK_PATH to the installed Pico SDK 2.3.0.' }
         if (-not $FatFsPath -or -not (Test-Path (Join-Path $FatFsPath 'CMakeLists.txt'))) { throw 'Set PICO_FATFS_PATH to the pinned pico_fatfs checkout.' }
@@ -50,7 +56,7 @@ try {
     if ($Sync) {
         Invoke-Checked 'git' @('push','origin','gaia-studio-v01')
     }
-    Write-Host "Native GAIA XEX files: $XexOut"
+    Write-Host "Native Atari XEX files: $XexOut"
 } finally {
     Pop-Location
 }

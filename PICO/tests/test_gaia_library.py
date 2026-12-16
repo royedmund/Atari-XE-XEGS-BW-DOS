@@ -43,7 +43,7 @@ class CPU(EditCPU):
 
 def test_all():
     c=CPU();c.at_key()
-    assert 'GAIALIB 0.1' in c.line(0)
+    assert 'GAIALIB' in c.line(0) and '0.1' in c.line(0)
     c.key(0x15);c.key(12)
     assert c.disk is None and not c.edits and 'CANCELLED' in c.line(8)
     c.choose(0x15)

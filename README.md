@@ -8,6 +8,12 @@
 
 > Main now contains the experimental integration. Hardware-tested features and source-only candidates are distinguished below. Experimental write and terminal capabilities remain opt-in build options; this is not a production-certified release.
 
+## Shared Atari interface and build tools
+
+[PICO UI developer guide](PICO/docs/pico-ui.md) · [Windows suite builds](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/pico-ui.yml)
+
+The shared 6502 UI library covers 13 full-screen tools and three DOS transfer programs. Install py65 once with `python -m pip install py65==1.2.0`, then run `powershell -File .\PICO\tools\build_gaia.ps1 -Suite` from the repository root to test and build all 16 programs.
+
 ## GAIA SH-01 workstation (experimental branch)
 
 [GAIA development and commissioning guide](PICO/docs/gaia-studio.md) · [GAIA build workflow](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/gaia-studio.yml?query=branch%3Agaia-studio-v01)

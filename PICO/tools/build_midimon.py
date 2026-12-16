@@ -2,6 +2,7 @@
 """Native Atari MIDI input commissioning display (no legacy M: handler)."""
 from pathlib import Path
 import argparse
+import pico_ui as ui
 from asm6502 import ASM,seg
 BASE=0x4000; SCREEN=0x8000; DL=0x8400; REPLY=0x6000; CH=0x2fc; RTC=0x14
 
@@ -11,9 +12,8 @@ def build():
     def load(p,d=0): A(0xad,p,d)
     def jsr(p): A(0x20,p)
     def jmp(p): A(0x4c,p)
-    def text(row,col,s):
-        assert col+len(s)<=40
-        for i,c in enumerate(s):setb(SCREEN+40*row+col+i,ord(c)-32)
+    panel_ui = ui.UI(a, SCREEN)
+    text = panel_ui.text
     def hexat(p,row,col):
         load(p);jsr('hexbyte');A(0x8d,SCREEN+row*40+col+1);E(0x8a);A(0x8d,SCREEN+row*40+col)
     def query(aux): I(0xa9,aux);jsr('query')
@@ -21,11 +21,11 @@ def build():
     L('start');E(0xd8)
     for i,p in enumerate(regs):load(p);A(0x8d,'saved',i)
     setb(0x22f,0);jsr('frame')
-    for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,0xe0),(0x2c5,0x9e),(0x2c6,0x94),(0x2c8,0x94),(0x22f,0x22)]:setb(p,v)
+    for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,0xe0),*ui.PALETTE,(0x22f,0x22)]:setb(p,v)
     I(0xa2,0);I(0xa9,0);L('clear');
     for p in range(0,1024,256):A(0x9d,SCREEN+p)
     E(0xe8);R(0xd0,'clear')
-    text(0,2,'MIDI PICO MONITOR / RX TEST 0.2')
+    text(0,0,ui.title('MIDI MONITOR', '0.2'))
     text(1,2,'INSPIRED BY IVO VAN POORTEN MIDIMON')
     text(3,2,'FLAGS: 00   QUEUE: 00   COUNT: 00')
     text(4,2,'DROPPED: 00000000   BAD: 00000000')
@@ -33,7 +33,7 @@ def build():
     text(15,2,'FLAGS: 01 INPUT 02 PLAYING 04 FAULT')
     text(16,2,'08 = CAPTURE LEASE ACTIVE')
     text(17,2,'MIDI IN ONLY - NO THRU OR RECORDING')
-    text(19,2,'ESC EXIT   R DISCARD QUEUED EVENTS')
+    text(23,2,ui.options('ESC EXIT   R DISCARD QUEUED EVENTS'))
     text(21,2,'STATUS: CONNECTING...')
     setb(CH,255);query(0);I(0xc9,1);R(0xf0,'found');jmp('fatal')
     L('found');query(2);I(0xc9,1);R(0xf0,'loop');jmp('fatal')
@@ -48,24 +48,24 @@ def build():
         load(REPLY+6);I(0xc9,i+1);R(0xb0,f'row{i}');jmp('idle');L(f'row{i}')
         for j in range(4):hexat(REPLY+16+8*i+3-j,7+i,2+2*j)
         for j in range(4):hexat(REPLY+20+8*i+j,7+i,18+3*j)
-    L('idle');text(21,2,'STATUS: POLLING - PLAY KEYBOARD     ');jsr('frame');jmp('loop')
+    L('idle');load(SCREEN+21*40+10);I(0xc9,ord('C')-32);R(0xd0,'status_ready');text(21,2,'STATUS: POLLING - PLAY KEYBOARD     ');L('status_ready');jsr('frame');jmp('loop')
     L('fatal');text(21,2,'RX PROTOCOL/SIO ERROR - ESC EXIT    ')
     L('fatal_wait');load(CH);I(0xc9,28);R(0xd0,'fatal_wait');jmp('restore')
     L('exit');query(2) # lease expires even if the stop reply is lost
     L('restore');setb(0x22f,0);jsr('frame')
     for i,p in enumerate(regs[1:],1):load('saved',i);A(0x8d,p)
     load('saved');A(0x8d,0x22f);setb(CH,255);jsr('frame');E(0x60)
-    L('frame');load(RTC);L('wait');A(0xcd,RTC);R(0xf0,'wait');E(0x60)
+    panel_ui.frame(RTC)
     L('query');A(0x8d,0x30a)
     for p,v in [(0x300,0x6d),(0x301,1),(0x302,0x52),(0x303,0x40),(0x304,REPLY&255),(0x305,REPLY>>8),(0x306,2),(0x307,0),(0x308,64),(0x309,0),(0x30b,0)]:setb(p,v)
     jsr(0xe459);E(0xd8);load(0x303);I(0xc9,1);R(0xd0,'bad')
     for i,v in enumerate(b'RXM!\x01'):load(REPLY+i);I(0xc9,v);R(0xd0,'bad')
     load(REPLY+6);I(0xc9,7);R(0xb0,'bad');load(REPLY+7);I(0xc9,129);R(0xb0,'bad');I(0xa9,1);E(0x60)
     L('bad');I(0xa9,0);E(0x60)
-    L('hexbyte');A(0x8d,'tmp');E(0x4a,0x4a,0x4a,0x4a,0xaa);A(0xbd,'hex');E(0xaa);load('tmp');I(0x29,15);E(0xa8);A(0xb9,'hex');E(0x60)
-    L('hex');E(*(ord(c)-32 for c in '0123456789ABCDEF'));L('tmp');E(0);L('saved');E(*([0]*len(regs)))
-    code=a.finish();assert BASE+len(code)<=REPLY
-    dl=bytes([0x70]*3+[0x42,SCREEN&255,SCREEN>>8]+[2]*23+[0x41,DL&255,DL>>8])
+    panel_ui.hexbyte()
+    L('saved');E(*([0]*len(regs)))
+    code=panel_ui.finish();assert BASE+len(code)<=REPLY
+    dl=ui.display(SCREEN, DL)
     return b'\xff\xff'+seg(BASE,code)+seg(REPLY,bytes(64))+seg(SCREEN,bytes(1024))+seg(DL,dl)+seg(0x2e0,bytes([BASE&255,BASE>>8])),a.labels
 
 if __name__=='__main__':

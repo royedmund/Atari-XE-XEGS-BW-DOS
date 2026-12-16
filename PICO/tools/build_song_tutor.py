@@ -2,6 +2,7 @@
 """SONGTUT V0.3: one-octave beginner melody lessons, existing AXIOM ABI."""
 import argparse,struct
 from pathlib import Path
+import pico_ui as ui
 from asm6502 import ASM,seg
 from build_piano_tutor import note_name,screen_code
 BASE=0x4000; REPLY=0x7000; SEQ=0x7040; FILE=0x7050
@@ -159,9 +160,8 @@ def build(chord_mode=False):
     def store(p):A(0x8d,p)
     def jsr(p):A(0x20,p)
     def jmp(p):A(0x4c,p)
-    def text(row,col,s):
-        assert col+len(s)<=40,(row,col,s)
-        for j,c in enumerate(s):setb(SCREEN+40*row+col+j,screen_code(c))
+    panel_ui = ui.UI(a, SCREEN)
+    text = panel_ui.text
     def query(n):I(0xa9,n);jsr("query")
     def seq(n):I(0xa9,n);jsr("seqquery")
     def file(index,op):
@@ -174,7 +174,7 @@ def build(chord_mode=False):
     setb(0x22f,0);jsr("frame")
     # ANTIC 2 text above/below ANTIC F 320x96 bitmap. Normal GTIA mode.
     for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,0xe0),
-                (0x2c5,0x0e),(0x2c6,0x02),(0x2c8,0x02),(0x26f,0),(0x22f,0x22)]:setb(p,v)
+                *ui.PALETTE,(0x26f,0),(0x22f,0x22)]:setb(p,v)
     setb("visible",255);setb("auto_next",1)
     for name in ("song","phrase","step","whole","active","state","lost","resync","demo","owned","notice"):
         setb(name,0)
@@ -499,7 +499,7 @@ def build(chord_mode=False):
     L("restore_done");setb(CH,255);jsr("frame")
     L("exit_return");E(0x60)
     L("editor_name");E(*b"E:\x9b")
-    L("frame");load(RTC);L("frame_wait");A(0xcd,RTC);R(0xf0,"frame_wait");E(0x60)
+    panel_ui.frame(RTC)
     def sio(name,cmd,dst,n,op,magic):
         L(name);A(0x8d,0x30a)
         if op is None:A(0x8e,0x30b)
@@ -545,7 +545,8 @@ def build(chord_mode=False):
     common=bytearray(1024)
     def common_text(row,col,t):
         assert col+len(t)<=40
-        for j,c in enumerate(t):common[row*40+col+j]=screen_code(c)
+        if row==0:common[:40]=ui.title("CHORD TUTOR" if chord_mode else "SONG TUTOR","0.1" if chord_mode else "0.3")
+        else:common[row*40+col:row*40+col+len(t)]=ui.options(t) if row>=20 else ui.codes(t)
     for row,col,t in [(0,7,"PICO SONG TUTOR V0.3"),(3,2,"PHRASE 0/0"),
         (4,2,"STEP: 0/0"),(5,2,"NEXT:      FINGER:  "),(18,2,"STATUS: "),
         (20,2,"1 MARY  2 ODE  3 TWINKLE"),(21,2,"D SONG DEMO  L PHRASE DEMO"),
@@ -557,9 +558,8 @@ def build(chord_mode=False):
           (21,2,"D SET DEMO  L CHORD DEMO"),(22,2,"N/B CHORD  W ALL  T RETRY"),
           (23,2,"A AUTO  SPACE STOP  ESC EXIT")]:common_text(row,col,t)
     L("common");E(*common)
-    code=a.finish();assert BASE+len(code)<=REPLY,hex(BASE+len(code))
-    bottom=SCREEN+18*40
-    dl=bytes([0x70]*3+[0x42,SCREEN&255,SCREEN>>8]+[2]*5+[0x4f,BITMAP&255,BITMAP>>8]+[0x0f]*(HEIGHT-1)+[0x42,bottom&255,bottom>>8]+[2]*5+[0x41,DL&255,DL>>8])
+    code=panel_ui.finish();assert BASE+len(code)<=REPLY,hex(BASE+len(code))
+    dl=ui.display(SCREEN, DL, BITMAP, 18, HEIGHT)
     assert BITMAP%4096+HEIGHT*STRIDE<=4096 and DL%1024+len(dl)<=1024
     return b"\xff\xff"+seg(BASE,code)+seg(REPLY,bytes(120))+seg(SCREEN,bytes(1024))+seg(DL,dl)+seg(HELD,bytes(128))+seg(BITMAP,keyboard_bitmap())+seg(0x2e0,bytes([BASE&255,BASE>>8])),a.labels
 

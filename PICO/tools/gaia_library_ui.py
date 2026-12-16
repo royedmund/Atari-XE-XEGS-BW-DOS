@@ -8,7 +8,7 @@ MAGIC=b'G39!'
 RECORD_LEN=57
 FILE_NAME=b'D4:GAIA.BAK\x9b'
 
-def emit_library(a,L,E,A,I,R,far,sb,ld,st,js,jmp,text,reply,offsets):
+def emit_library(a,L,E,A,I,R,far,sb,ld,st,js,jmp,text,reply,offsets,ui):
     def ptr(p,label):
         a.lo(0xa9,label);st(p);a.lo(0xa9,label,True);st(p+1)
     def cio(command):
@@ -20,9 +20,9 @@ def emit_library(a,L,E,A,I,R,far,sb,ld,st,js,jmp,text,reply,offsets):
         ptr(0x354,'libfile');sb(0x35a,mode);sb(0x35b,0);cio(3);L(f'lib_open_done{mode}')
     def close_file():cio(12)
     def finish(note):sb('lib_note',note);jmp('select')
-    L('lib_backup_prompt');ld('cache');I(0xc9,1);far(0xd0,'key')
+    L('lib_backup_prompt');text(11,0,' '*40);ld('cache');I(0xc9,1);far(0xd0,'key')
     sb('lib_pending',1);text(8,0,'OVERWRITE D4:GAIA.BAK? Y CONFIRMS'.ljust(40));jmp('key')
-    L('lib_load_prompt');ld('cache');I(0xc9,1);far(0xd0,'key')
+    L('lib_load_prompt');text(11,0,' '*40);ld('cache');I(0xc9,1);far(0xd0,'key')
     sb('lib_pending',2);text(8,0,'RESTORE TEMP CONTROLS? Y CONFIRMS'.ljust(40));jmp('key')
     L('lib_confirm');I(0xc9,0x2b);far(0xd0,'lib_cancel')
     ld('lib_pending');E(0x48);sb('lib_pending',0);E(0x68);I(0xc9,1);far(0xd0,'lib_load')
@@ -53,12 +53,14 @@ def emit_library(a,L,E,A,I,R,far,sb,ld,st,js,jmp,text,reply,offsets):
         I(0xa9,8+tone);js('request');I(0xc9,1);far(0xd0,'fatal')
         for field,off in enumerate(offsets):
             ld(reply+10+off);A(0x8d,'lib_current',tone*13+field)
-    sb('lib_index',0)
+    text(11,0,'RESTORE  ')
+    sb('lib_index',0);js('lib_progress')
     L('lib_restore_loop')
     A(0xae,'lib_index');A(0xbd,'librec',16);A(0xdd,'lib_current');R(0xf0,'lib_unchanged');st('aux')
     ld('lib_index');E(0x18);I(0x69,0x20);js('request');I(0xc9,1);far(0xd0,'edit_error')
-    sb('dirty',1);L('lib_unchanged');A(0xee,'lib_index');ld('lib_index');I(0xc9,39);R(0xd0,'lib_restore_loop')
+    sb('dirty',1);L('lib_unchanged');A(0xee,'lib_index');js('lib_progress');ld('lib_index');I(0xc9,39);R(0xd0,'lib_restore_loop')
     finish(2)
+    L('lib_progress');ui.progress(11,9,'lib_index',39);E(0x60)
     L('lib_file_error');finish(3)
     L('lib_cancel');sb('lib_pending',0);finish(4)
     L('lib_read');open_file(4);I(0xc9,1);far(0xd0,'lib_read_fail')

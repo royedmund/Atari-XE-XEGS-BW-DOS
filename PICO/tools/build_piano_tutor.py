@@ -2,6 +2,7 @@
 """PIANOTUT V0.2: native chord tutor for the existing AXIOM MIDI service."""
 from pathlib import Path
 import argparse
+import pico_ui as ui
 from asm6502 import ASM,seg
 
 BASE=0x4000; REPLY=0x7000; SEQ=0x7040; FILE=0x7050
@@ -32,9 +33,12 @@ def lesson_screens():
     for name,notes,labels in LESSONS:
         s=bytearray(1024)
         def put(row,col,t,inv=False):
+            if row in (20,21,22):
+                s[row*40+col:row*40+col+len(t)]=ui.options(t)
+                return
             assert col+len(t)<=40
             for j,c in enumerate(t):s[row*40+col+j]=(64 if c=='|' else screen_code(c))|(128 if inv else 0)
-        put(0,6,"PICO PIANO TUTOR V0.2")
+        s[:40]=ui.title("PIANO TUTOR","0.2")
         put(2,3,name,True);put(2,23,"RH 1-3-5")
         put(3,4,"TREBLE STAFF")
         put(8,0,"G4")
@@ -96,9 +100,8 @@ def build():
     def load(p,d=0):A(0xad,p,d)
     def jsr(p):A(0x20,p)
     def jmp(p):A(0x4c,p)
-    def text(row,col,t): 
-        assert col+len(t)<=40
-        for j,c in enumerate(t):setb(SCREEN+40*row+col+j,screen_code(c))
+    panel_ui = ui.UI(a, SCREEN)
+    text = panel_ui.text
     def msg(name):jsr(name)
     def query(n):I(0xa9,n);jsr("query")
     def seq(n):I(0xa9,n);jsr("seqquery")
@@ -118,7 +121,7 @@ def build():
         if length<256:I(0xe0,length)
         R(0xd0,f"glyphcopy{page}")
     for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,FONT>>8),
-                (0x2c5,0x9e),(0x2c6,0x94),(0x2c8,0x94),(0x22f,0x22)]:setb(p,v)
+                *ui.PALETTE,(0x22f,0x22)]:setb(p,v)
     setb(CH,255);setb("lesson",0);setb("active",0);setb("state",0);setb("lost",0);setb("resync",0);jsr("clear_held")
     jsr("draw");query(0);I(0xc9,1);R(0xd0,"fatal")
     query(2);I(0xc9,1);R(0xd0,"fatal")
@@ -259,7 +262,7 @@ def build():
     L("restore");setb(0x22f,0);jsr("frame")
     for i,p in enumerate(regs[1:],1):load("saved",i);A(0x8d,p)
     load("saved");A(0x8d,0x22f);setb(CH,255);jsr("frame");E(0x60)
-    L("frame");load(RTC);L("frame_wait");A(0xcd,RTC);R(0xf0,"frame_wait");E(0x60)
+    panel_ui.frame(RTC)
     def sio(name,cmd,dst,n,op,magic):
         L(name)
         if name=="savequery":setb(0x30a,0)
@@ -291,8 +294,8 @@ def build():
     L("counters");E(*bytes(8))
     L("glyph_data");E(*fontpatch)
     for j,s in enumerate(screens):L(f"screen{j}");E(*s)
-    code=a.finish();assert BASE+len(code)<=REPLY,hex(BASE+len(code))
-    dl=bytes([0x70]*3+[0x42,SCREEN&255,SCREEN>>8]+[2]*23+[0x41,DL&255,DL>>8])
+    code=panel_ui.finish();assert BASE+len(code)<=REPLY,hex(BASE+len(code))
+    dl=ui.display(SCREEN, DL)
     return b"\xff\xff"+seg(BASE,code)+seg(REPLY,bytes(120))+seg(SCREEN,bytes(1024))+seg(DL,dl)+seg(HELD,bytes(128))+seg(0x2e0,bytes([BASE&255,BASE>>8])),a.labels
 
 def demo_midi():

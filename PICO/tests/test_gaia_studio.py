@@ -7,7 +7,7 @@ def test_all():
         c.m[addr]=value;c.step();c.at_key()
     def field():return c.m[c.labels['field']]
     def tone():return c.m[c.labels['tone']]
-    assert 'GAIASTUDIO 0.1' in c.line(0) and field()==1 and tone()==1
+    assert 'GAIASTUDIO' in c.line(0) and '0.1' in c.line(0) and field()==1 and tone()==1
     poll(0x278,7);assert field()==2
     poll(0x278,7);assert field()==2 # no repeats while held
     poll(0x278,15);poll(0x278,11);assert field()==1
