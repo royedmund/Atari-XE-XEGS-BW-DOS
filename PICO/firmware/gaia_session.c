@@ -1,0 +1,10 @@
+#include "gaia_session.h"
+#include <string.h>
+bool gaia_busy(const gaia_session *s){unsigned st=atomic_load(&s->state);return st==GS_QUEUED||st==GS_WAIT;}
+bool gaia_submit(gaia_session *s,unsigned op){if(op<1||op>5||gaia_busy(s)||(op>1&&!atomic_load(&s->device)))return false;s->op=op;atomic_store(&s->state,GS_QUEUED);return true;}
+void gaia_session_reply(const gaia_session *s,uint8_t out[GAIA_REPLY]){memset(out,0,GAIA_REPLY);memcpy(out,"GSH!",4);out[4]=1;unsigned st=atomic_load(&s->state);out[5]=(uint8_t)st;out[6]=(uint8_t)atomic_load(&s->device);out[7]=(uint8_t)s->op;if(st==GS_DONE){out[8]=s->length;memcpy(out+10,s->data,s->length);}}
+void gaia_session_tick(gaia_session *s,uint32_t ms,gaia_send_fn send){unsigned st=atomic_load(&s->state);if(st==GS_WAIT){if((uint32_t)(ms-s->start)>=3000u)atomic_store(&s->state,GS_ERROR);return;}if(st!=GS_QUEUED)return;
+ uint8_t msg[17],pack[24];size_t n;if(s->op==1){atomic_store(&s->device,0);n=gaia_identity_request(msg);}else n=gaia_read_block((uint8_t)atomic_load(&s->device),s->op-2,msg);size_t k=gaia_usb_encode(msg,n,0,pack,sizeof pack);s->rx=(gaia_rx){0};s->length=0;if(!k){atomic_store(&s->state,GS_ERROR);return;}for(size_t i=0;i<k;i++){uint8_t *p=pack+i*4;if(!send(p[0]&15,p[1],p[2],p[3],false)){atomic_store(&s->state,GS_ERROR);return;}}s->start=ms;atomic_store(&s->state,GS_WAIT);
+}
+void gaia_session_receive(gaia_session *s,const uint8_t *p,size_t n){if(atomic_load(&s->state)!=GS_WAIT)return;if(n%4){atomic_store(&s->state,GS_ERROR);return;}for(size_t i=0;i<n;i+=4){int rc=gaia_usb_feed(&s->rx,p+i,0);if(rc<0){atomic_store(&s->state,GS_ERROR);return;}if(rc!=1)continue;uint8_t d;if(s->op==1){if(!gaia_identity_reply(s->rx.bytes,s->rx.len,&d))continue;atomic_store(&s->device,d);s->length=0;}else {if(!gaia_decode_block(s->rx.bytes,s->rx.len,(uint8_t)atomic_load(&s->device),s->op-2,s->data,sizeof s->data))continue;s->length=s->op==2?61:62;}atomic_store(&s->state,GS_DONE);return;}}
+void gaia_session_disconnect(gaia_session *s){atomic_store(&s->device,0);atomic_store(&s->state,GS_ERROR);}
