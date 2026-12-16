@@ -5,6 +5,9 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from py65.devices.mpu6502 import MPU
 from build_jukebox import build, SCREEN, DL, CH, RTC, ROM_FONT, BLUE, TEXT_LUMA, PMBASE, PM_PLAYERS, PM_COLORS, PM_TOP, PM_BOTTOM, PM_SWATCH
 
+from midi_profiles import load,record
+profiles={d['id']:d for d in load().values()}
+
 class Machine:
     def __init__(self,n=20,pal=True):
         self.cpu=MPU()
@@ -33,6 +36,9 @@ class Machine:
         self.usb=1
         self.slot=0
         self.ops=[]
+        self.profile=0
+        self.unit=255
+        self.profile_fault=None
         self.vel=0
         self.peaks={}
         self.err=0
@@ -67,10 +73,22 @@ class Machine:
         m=self.m
         c=chr(m[0x302]);aux=m[0x30a]
         n=m[0x308]|m[0x309]<<8
-        assert m[0x300:0x302]==[0x6d,1] and m[0x30b]==0
+        assert m[0x300:0x302]==[0x6d,1] and (c=='l' or m[0x30b]==0)
         self.ops.append((c,aux))
         r=bytearray(n);m[0x303]=1
-        if c=='D':
+        if c=='l':
+            assert aux==16 and n==76
+            if self.profile_fault=='offline':
+                m[0x303]=139
+                return
+            if m[0x30b] and self.profile_fault!='ignored':
+                self.profile=m[0x30b]
+                self.unit=255
+            r[:11]=b'GSH!'+bytes([1,3,0,16,59,0,1])
+            if self.profile:r[10:68]=record(profiles[self.profile])
+            r[68]=self.unit
+            if self.profile_fault=='corrupt':r[12]^=1
+        elif c=='D':
             assert n==40
             r[:4]=b'DIR!'
             r[5]=len(self.files);r[6]=aux
@@ -110,7 +128,35 @@ class Machine:
     def complete(self):
         self.state=4;self.usb=3
 
+def test_profiles():
+    j=Machine()
+    def banner():return ''.join(chr((v&127)+32) for v in j.m[SCREEN+80:SCREEN+120])
+    j.profile=1
+    j.unit=16
+    j.run('main')
+    assert 'ID MATCH 10' in banner(),banner()
+    j.unit=32;j.key(10);assert 'MISMATCH' in banner();j.key(33)
+    for n,key in enumerate((31,30,26,24),1):
+        j.key(key)
+        assert j.profile==n and profiles[n]['label'] in banner() and 'MANUAL OK' in banner(),banner()
+        assert profiles[n]['sysex']['protocol'] in banner()
+    for fault in ('ignored','corrupt','offline'):
+        j.profile_fault=fault
+        j.key(31)
+        assert ('OFFLINE' if fault=='offline' else 'MISMATCH') in banner(),banner()
+    j.key(10);j.tick()
+    assert j.state==3
+    before=len(j.ops)
+    j.key(24);j.tick()
+    assert all(c=='V' for c,_ in j.ops[before:])
+    j.key(33);j.profile_fault=None;j.key(24)
+    assert j.profile==4
+    j=Machine();j.profile=7;j.run('main')
+    assert j.profile==7 and 'OTHER DEVICE' in banner()
+    print('PASS JUKEBOX profile read, four selections, mismatch, legacy playback, busy, RD-6 preserved')
+
 def test():
+    test_profiles()
     c=Machine()
     c.run('main')
     assert c.get('count')==20 and c.get('selected')==0
@@ -125,7 +171,7 @@ def test():
         start=PM_PLAYERS+player*256
         assert c.m[start+PM_SWATCH:start+PM_SWATCH+4]==[255]*4
     assert c.m[0xd000:0xd004]==[52,68,84,100] and c.m[0xd008:0xd00c]==[1]*4
-    assert ''.join(chr((v&127)+32) for v in c.m[SCREEN:SCREEN+40]).strip()=='PICO  /  MIDI JUKEBOX'.ljust(35)+'0.6'
+    assert ''.join(chr((v&127)+32) for v in c.m[SCREEN:SCREEN+40]).strip()=='PICO  /  MIDI JUKEBOX'.ljust(35)+'0.7'
     assert c.m[SCREEN]&128 and c.m[SCREEN+21*40+1]&128
     assert c.m[SCREEN+4*40+19]&128
     c.key(10);c.tick()
@@ -177,7 +223,7 @@ def test():
     assert d.m[0xd01d]==0 and d.m[0xd000:0xd004]==[0]*4
     assert d.m[0x26f]==4 and d.m[0x2c0:0x2c4]==[0x22,0x44,0x66,0x88]
     assert d.m[0xd01b]==4 and d.m[0xd012:0xd016]==[0x22,0x44,0x66,0x88]
-    e=Machine(0);e.run('wait_exit')
+    e=Machine(0);e.run('main');e.key(10);e.key(24);assert e.profile==4
     assert not any(x[0]=='N' for x in e.ops)
     f=Machine();f.m[0x22f]=0x3a
     for _ in range(200):

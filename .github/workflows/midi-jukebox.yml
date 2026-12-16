@@ -1,10 +1,14 @@
 name: Atari MIDI jukebox
 on:
   push:
-    branches: [main, midi-jukebox-v010]
+    branches: [main, midi-jukebox-v010, gaia-studio-v01]
   pull_request:
     paths:
       - 'PICO/tools/build_jukebox.py'
+      - 'PICO/devices/**'
+      - 'PICO/tools/midi_profiles.py'
+      - 'PICO/tools/pico_bus.py'
+      - 'PICO/tools/pico_ui.py'
       - 'PICO/tools/asm6502.py'
       - 'PICO/tests/test_jukebox.py'
       - 'PICO/tools/check_midi.py'

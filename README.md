@@ -67,6 +67,7 @@ GAIAEDIT V0.4 adds active control highlighting and selective ADSR redraw; GAIALI
 
 [MIDIMON](PICO/docs/midimon-bw.md) · [PIANO](PICO/docs/piano-bw.md) · [AXIOM](PICO/docs/axiom-bw.md) · [AXREC](PICO/docs/axiom-record.md) · [AXIOM Studio](PICO/docs/axiom-studio.md)
 
+- **[JUKEBOX.XEX V0.7 profile test](PICO/docs/midi-jukebox.md)** on experimental 0.6.6 checks the shared configuration for GAIA SH-01, SC-55, FB-01 or EMT-10. Press 1–4 while stopped. Playback routing stays unchanged.
 - **JUKEBOX.XEX V0.6 candidate:** ANTIC 2 native 40-column ROM font, blue background and border, GTIA player/missile four-colour 16-channel MIDI velocity visualiser, scrolling highlighted file list, Play/Stop/Next/Previous, shuffled playback and playlist repeat. Uses the existing FAT `/MIDI` library (up to 64 entries, 64 KiB per file); no firmware update required. V0.1/V0.2 confirmed on physical Atari; V0.4 playback reported excellent but meters white; V0.5 GTIA colour correction confirmed on the physical Atari XEGS on 15 December 2026; V0.6 retains it and defaults to five-second delayed skipping of incompatible files (hardware timing test pending). [V0.5.9 shared SysEx compatibility](PICO/docs/smf-059.md) extends V0.5.8 to AXIOM Studio; retains the 64 KiB limit; see the read-only MIDI checker. [Controls, build and commissioning](PICO/docs/midi-jukebox.md) · [Latest build workflow](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/midi-jukebox.yml).
 
 ### Windows development and file management

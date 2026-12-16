@@ -1,8 +1,17 @@
-# PICO MIDI Jukebox V0.6
+# PICO MIDI Jukebox V0.7
 
-Native Atari XL/XE/XEGS application for the existing V0.5.6 Pico 2
-SD player and USB-MIDI host. No changes to the firmware, PICOHD images,
-serial terminal, original MIDIPICO player, or AXIOM Studio.
+## Test the shared MIDI device configuration
+
+Use the matching experimental Pico 2 firmware 0.6.6 and Atari suite. The [JSON files](../devices) are compiled into the build. JUKEBOX compares all 58 bytes of the shared profile record with the Pico reply at launch, after choosing a profile and on manual Play. No extra traffic occurs in the playback meter loop.
+
+1. Start JUKEBOX.XEX. Even an empty /MIDI directory allows selection.
+2. While stopped press 1 for Roland GAIA SH-01, 2 for Roland Sound Canvas SC-55, 3 for Yamaha FB-01 or 4 for Yamaha EMT-10. The second line shows the choices and the third shows the model, SysEx family and result.
+3. MANUAL OK confirms the selected configuration matches the Pico. It cannot prove which instrument is connected. Press P to play a suitable MIDI file. Space stops playback before changing profiles. Exit with ESC and reopen to check the Pico session retained the selection.
+4. For a physical GAIA identity test, save any GAIA work first. In MIDIDEV.XEX press RETURN with one target connected. Discovery replaces the GAIA cache and undo history. Exit with ESC and open JUKEBOX without pressing a number. ID MATCH followed by a hexadecimal address indicates a previously detected GAIA. The other three models currently use manual selection.
+
+CONFIG MISMATCH indicates an unexpected record or ID. PROFILE OFFLINE indicates that the profile call failed. Check firmware and use matching builds. Legacy playback remains available. OTHER DEVICE leaves the existing selection untouched. The banner is a snapshot, so press P again after stopping to refresh it.
+
+Selection does not alter MIDI files, channel assignments, instrument patches or the player's SysEx policy. Existing MIDI files may contain program changes or resets. RD-6 drum separation and MIDI IN/THRU routing are future work. See the [profile API](midi-profiles.md).
 
 ## Screen
 
