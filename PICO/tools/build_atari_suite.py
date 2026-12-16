@@ -7,11 +7,14 @@ import sys
 import shutil
 import json
 import hashlib
+from build_gaia import APP_COMMANDS
 
 ROOT=Path(__file__).resolve().parents[2]
 PY=ROOT/"PICO/tools"
 AT=ROOT/"PICO/atari"
 GENERATORS={
+    "MIDIDEV.XEX":PY/"build_mididev.py",
+    "PICOBUS.XEX":PY/"build_picobus.py",
     "JUKEBOX.XEX":PY/"build_jukebox.py",
     "PIANOTUT.XEX":PY/"build_piano_tutor.py",
     "SONGTUT.XEX":PY/"build_song_tutor.py",
@@ -28,7 +31,7 @@ GENERATORS={
     "KALEIDO.XEX":AT/"demos/kaleido/build_kaleido.py",
 }
 TRANSFER=("IMPORT2.XEX","IMPNEW.XEX","EXPORT2.XEX","XFERSYNC.XEX")
-REBUILT=tuple(GENERATORS)+TRANSFER+("RMTMIDI.XEX","PICOUPD.XEX")
+REBUILT=tuple(GENERATORS)+tuple(name for _,_,name in APP_COMMANDS)+TRANSFER+("RMTMIDI.XEX","PICOUPD.XEX")
 
 def xex(data):
     if data[:2]!=b"\xff\xff":raise ValueError("Missing Atari XEX header")
@@ -45,6 +48,8 @@ def xex(data):
 def build(out):
     out=Path(out).resolve();out.mkdir(parents=True,exist_ok=False)
     def run(*args):subprocess.run([str(v) for v in args],cwd=ROOT,check=True)
+    run(sys.executable,PY/"midi_profiles.py","--check")
+    for src,args,name in APP_COMMANDS:run(sys.executable,PY/src,*args,out/name)
     for name,src in GENERATORS.items():run(sys.executable,src,out/name)
     run(sys.executable,AT/"bwtools/transfer/build_transfer.py",out)
     run("node",ROOT/"PICO/rmt-midi/build-rmt-midi.mjs",out/"RMTMIDI.XEX")
@@ -60,3 +65,4 @@ def build(out):
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("output",type=Path)
     a=p.parse_args();build(a.output)
+

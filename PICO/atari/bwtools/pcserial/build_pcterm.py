@@ -3,6 +3,8 @@ from pathlib import Path
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"transfer"))
 from asm6502 import ASM,seg
+sys.path.insert(0,str(Path(__file__).resolve().parents[3]/"tools"))
+from pico_ui import console_title
 BASE=0x4000
 CIO=0xe456
 SIO=0xe459
@@ -81,7 +83,7 @@ def build():
     a.e(0x18,0x60)
     a.label("bad");a.e(0x38,0x60)
     messages={
-        "intro":b"\x7dPCTERM V0.1 - RS232 TEST\x9b9600 8N1 / PLAIN TEXT\x9b",
+        "intro":b"\x7d"+console_title("RS232 TERMINAL","0.1").encode()+b"\x9b9600 8N1 / PLAIN TEXT\x9b",
         "ready":b"READY - CONNECT HOST NOW.\x9bSELECT EXITS. LOCAL ECHO OFF.\x9b",
         "closed":b"\x9bCLOSED. DISCONNECT REMOTE HOST.\x9bRESTART PICO TO USE PC TRANSFER.\x9b",
         "lost":b"\x9bSERIAL ERROR OR DATA LOST.\x9bDISCONNECT HOST; RESTART PICO.\x9b",
@@ -99,3 +101,4 @@ def build():
 if __name__=="__main__":
     out=Path(sys.argv[1] if len(sys.argv)>1 else "PCTERM.XEX")
     out.parent.mkdir(parents=True,exist_ok=True);data=build();out.write_bytes(data);print(out,len(data))
+

@@ -3,6 +3,8 @@ from pathlib import Path
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"transfer"))
 from asm6502 import ASM,seg
+sys.path.insert(0,str(Path(__file__).resolve().parents[3]/"tools"))
+from pico_ui import console_title
 BASE=0x4000
 def build():
     a=ASM(BASE)
@@ -60,7 +62,7 @@ def build():
     a.a(0xad,"reply",5);a.e(0x18,0x60)
     a.label("sio_fail");a.e(0x38,0x60)
     messages={
-        "intro":b"PCSYNC 1.0 - PICO MAINTENANCE\x9bCLOSE ALL FILES BEFORE USE.\x9b",
+        "intro":console_title("PC SYNC","1.0").encode()+b"\x9bCLOSE ALL FILES BEFORE USE.\x9b",
         "ready":b"READY - USE WINDOWS FILE MANAGER.\x9bSELECT TO CANCEL BEFORE INSTALL.\x9bDO NOT RESET DURING INSTALL.\x9b",
         "cancelled":b"MAINTENANCE CANCELLED.\x9b",
         "oldfw":b"PCSYNC NOT AVAILABLE - CHECK FW.\x9b",
@@ -77,3 +79,4 @@ def build():
 if __name__=="__main__":
     out=Path(sys.argv[1] if len(sys.argv)>1 else "PCSYNC.XEX")
     out.parent.mkdir(parents=True,exist_ok=True);out.write_bytes(build());print(out,len(build()))
+

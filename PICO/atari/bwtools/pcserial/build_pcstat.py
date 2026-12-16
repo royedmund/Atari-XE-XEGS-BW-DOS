@@ -3,6 +3,8 @@ from pathlib import Path
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"transfer"))
 from asm6502 import ASM,seg
+sys.path.insert(0,str(Path(__file__).resolve().parents[3]/"tools"))
+from pico_ui import console_title
 BASE=0x4000
 def build():
     a=ASM(BASE)
@@ -18,8 +20,9 @@ def build():
     a.a(0xad,0x303);a.i(0xc9,1);a.r(0xd0,"bad")
     for i,v in enumerate(b"PCS!\x02"):
         a.a(0xad,"reply",i);a.i(0xc9,v);a.r(0xd0,"bad")
-    good=b"PICOSIO PC SERIAL V2 ENABLED\x9bUSE IMPORT2 TO RECEIVE FILES\x9b"
-    bad=b"PC SERIAL V2 NOT AVAILABLE\x9bCHECK PICO FIRMWARE\x9b"
+    title=console_title("PC STATUS","1.0").encode()+b"\x9b"
+    good=title+b"PICOSIO PC SERIAL V2 ENABLED\x9bUSE IMPORT2 TO RECEIVE FILES\x9b"
+    bad=title+b"PC SERIAL V2 NOT AVAILABLE\x9bCHECK PICO FIRMWARE\x9b"
     print_msg("good",len(good));a.e(0x60)
     a.label("bad");print_msg("badmsg",len(bad));a.e(0x60)
     a.label("reply");a.e(*bytes(8))
@@ -29,3 +32,4 @@ def build():
 if __name__=="__main__":
     out=Path(sys.argv[1] if len(sys.argv)>1 else "PCSTAT.XEX")
     out.parent.mkdir(parents=True,exist_ok=True);out.write_bytes(build());print(out,len(build()))
+

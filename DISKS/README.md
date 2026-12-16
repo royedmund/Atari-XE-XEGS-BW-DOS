@@ -15,7 +15,27 @@ All standalone ATR floppy images and PICOHD hard-drive images belong under this 
 
 Original BW-DOS source/version directories and upstream ZIP distributions remain intact except that standalone ATR files have moved here. No ATR payload bytes were changed. Two identical duplicate A/B master paths were consolidated. The two master files consumed by the existing image builder retain their paths directly under upstream/.
 
-## v002 — consolidated local image candidate
+## v003 — organised BW-DOS commands
+
+Use a local checkout of main, Python 3.12 and Node.js 22. From the repository root, point --base at an offline copy of the backed-up image. Pick an unused output directory.
+
+```powershell
+python PICO/tools/picohd_v003.py --base "C:\Backup\PICOHD.IMG" "DISKS/staging/v003-$(Get-Date -Format yyyyMMdd-HHmmss)"
+```
+
+The builder creates PICOHD.IMG and MANIFEST.json. It does not write to your card or change the source. It removes the previous v002 startup block, keeps other startup commands, and uses the normal BW-DOS command search. D1 stays protected. D3 and D4 are compared byte for byte. Existing D2 XEX files migrate to COM names, including ICET100 and MIDIPICO when present. Current suite files supersede older copies of the same command. Conflicting legacy versions or protected files stop the build. Check the manifest before using the new image.
+
+| Directory | Commands |
+| --- | --- |
+| D2:>MUSIC | JUKEBOX, GAIA applications, MIDIDEV, tutors, MIDI tools, AXIOM and RMTMIDI |
+| D2:>COMMS | PCSTAT, PCSYNC, PCTERM and carried-over Ice-T terminals |
+| D2:>TOOLS | File utilities, PICOBUS, PICOUPD, REBOOT, KALEIDO and other utilities |
+
+Enter `D2:`, then `CD >MUSIC` and `JUKEBOX`. From another drive use `D2:>MUSIC>JUKEBOX`. The extension changes on installation only. The executable format and source build filenames stay compatible with XEX tools. D2 directories contain commands. SD-root /MIDI and /TUTOR contain songs and lessons respectively.
+
+For a **clean image only**, replace `--base "C:\Backup\PICOHD.IMG"` with `--clean`. This uses the original A/B disks, starts with MAN HELP, and creates fresh D2, D3 and D4 volumes. It excludes legacy binaries unless supplied. The optional `--midipico PATH` accepts the exact MIDIPICO from the v002 manifest. The full BW-DOS distribution is available at https://github.com/HolgerJanz/BW-DOS. Keep personal images offline. Test on spare media with no pending HD journal. Host checks cover allocation, contents and the bootloader handoff, with physical boot testing still required.
+
+## v002 — historical consolidated image
 
 **15 December 2026 — local Windows 11 build passed.** The operator produced `DISKS/staging/picohd-v002-20261215-163630/PICOHD.IMG` (67,107,216 bytes), with 31 installed XEX files and 11 skipped optional filenames. Allocation, inventory and byte readback passed. D3 and D4 hashes match v001 exactly; D1 is protected. See [actual build record](build-records/picohd-v002.json) for the complete application inventory and SHA-256 checksums. The operator reported an SD backup before direct Windows SD deployment; cold boot, startup working directory and installed-card checksum have not been explicitly confirmed. The binary images and backup remain local.
 

@@ -8,6 +8,10 @@
 
 > Main now contains the experimental integration. Hardware-tested features and source-only candidates are distinguished below. Experimental write and terminal capabilities remain opt-in build options; this is not a production-certified release.
 
+## PICOHD v003
+
+[Build a new image from your offline backup](DISKS/README.md#v003--organised-bw-dos-commands). BW-DOS starts without switching to D2:>TOOLS. Install music software in D2:>MUSIC, serial and terminal commands in D2:>COMMS, and utilities in D2:>TOOLS. Commands use .COM so you can type `D2:>MUSIC>JUKEBOX` or simply `JUKEBOX` from MUSIC. The original BW-DOS system remains on D1.
+
 ## MIDI Jukebox
 
 ![Proposed blue PICO UI screen with 16 MIDI meters, track selection, playback progress and keyboard shortcuts](PICO/docs/images/jukebox-v09-concept.png)
@@ -184,7 +188,7 @@ The Windows two-pane File Manager adds SD MIDI (`0:/MIDI/`) for direct .MID uplo
 
 ## Tutor installation and GAIA keyboard
 
-Download the [PICO UI suite](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/pico-ui.yml) and use the matching [experimental 0.6.8 Pico 2 firmware](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/gaia-studio.yml). Copy the included **TUTOR** directory to the SD root, preserving existing recordings. The Atari programs go in D2:>TOOLS.
+Download the [PICO UI suite](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/pico-ui.yml) and use the matching [experimental 0.6.8 Pico 2 firmware](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/gaia-studio.yml). Copy the included **TUTOR** directory to the SD root, preserving existing recordings. On v003 the tutor commands live in D2:>MUSIC.
 
 - **/TUTOR** holds PTDEMO.MID and 13 CHD*.MID files. Piano Tutor uses D to play the demo from an empty take and S to save a new TAKE####.MID here. Chord Tutor uses D for the set and L for one chord.
 - **/MIDI** remains the location for Jukebox, AXIOM and Song Tutor. Existing files are not moved automatically.
@@ -204,7 +208,7 @@ Download the [PICO UI suite](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/a
 
 [PIANOTUT.XEX](PICO/docs/piano-tutor.md) — six beginner root-position chords, five-line treble staff, keyboard/finger positions, live channel-1 note matching with wrong-note names and octaves, record/replay/stop and new MIDI save using the AXIOM service with /TUTOR support in firmware 0.6.8. Candidate pending real-hardware commissioning.
 
-## Consolidated PICOHD image v002
+## Historical PICOHD image v002
 
 [Offline local image builder](DISKS/README.md#v002--consolidated-local-image-candidate) retains the existing four 65,535-sector partitions, rebuilds current Atari applications into D2:>TOOLS, extends D1 STARTUP.BAT for the tools working directory while keeping D1:>DOS command search, and preserves D3/D4. FAT32 /MIDI remains separate. D1 serial write protection is unchanged. On 15 December 2026 the Windows 11 build passed host validation: 31 XEX files in D2:>TOOLS, 11 optional files skipped for incompatible names, D3/D4 identical to v001, and the SD backup reported complete. [Actual v002 build record and SHA-256 inventory](DISKS/build-records/picohd-v002.json). Physical startup and on-card checksum remain to be explicitly verified.
 
