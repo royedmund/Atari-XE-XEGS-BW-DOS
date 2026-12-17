@@ -1,12 +1,12 @@
-# Pico 2 W · Wi-Fi 0.7.7
+# Pico 2 W · Wi-Fi 0.7.8
 
 Use a backed-up card for commissioning. Keep a known working firmware and disk image for recovery.
 
-## Automatic connection
+## On-demand connection
 
-With a valid WIFI.CFG at the SD root, AUTOCONNECT=YES (the default) starts the radio during Pico boot. The Pico polls the link while SIO is idle and retries dropped connections. Power cycle after editing WIFI.CFG. Set AUTOCONNECT=NO for manual use and press R in WIFI to join.
+The radio stays off at boot. Launch a network app to read WIFI.CFG from the SD root and join automatically. Allow time for a fresh IP address on each launch. Legacy AUTOCONNECT entries are ignored. Wi-Fi requests are refused during playback and live piano or GAIA work.
 
-Exiting an app or missing its three-second heartbeat closes its services. With automatic connection enabled, the radio stays associated. File sharing, FTP, Telnet, ping and NTP require their respective foreground commands. PCSYNC still controls remote firmware staging.
+Exiting an app or missing its three-second heartbeat closes its services. The Pico deinitialises the radio and skips network polling. Ordinary disk or MIDI commands also end the Wi-Fi session. File sharing, FTP, Telnet, ping and NTP require their respective foreground commands. PCSYNC still controls remote firmware staging.
 
 ## First installation on a new board
 
@@ -42,7 +42,7 @@ FTP supports one passive EPSV binary download at a time on port 21. Set FTP_HOST
 If Windows reports SYNC STALE, check the foreground Atari session and reconnect once sharing is ready.
 
 
-Use firmware 0.7.7 and PicoSIO-WiFi 1.2 together. [Installation and upgrade](../../README.md#wi-fi-file-manager-and-wifisync).
+Use firmware 0.7.8 and PicoSIO-WiFi 1.2 together. [Installation and upgrade](../../README.md#wi-fi-file-manager-and-wifisync).
 Keep the Wi-Fi password. Set FILE_MANAGER=YES and keep WIRELESS_UPDATE=NO for file transfers.
 Run WIFISYNC, or start PCSYNC and press W. Both display the Pico IP on launch and refresh after DHCP.
 Enter that address in Windows and click Connect. Press SELECT to exit when idle.

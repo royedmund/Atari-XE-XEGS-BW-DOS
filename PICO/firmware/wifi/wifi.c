@@ -137,13 +137,12 @@ void wifi_stop(void){
     clock_gen++;
     if(ntp){udp_remove(ntp);ntp=NULL;}
     wifi_active=serve=false;mode=0;
-    if(ready&&cfg.automatic)return;
     if(ready)cyw43_arch_deinit();
     ready=online=want=wifi_active=serve=false;
     retry=0;state="CHECK WIFI.CFG";
     memset(&cfg,0,sizeof cfg);
 }
-static void wifi_start(bool boot){
+static void wifi_start(void){
     if(ready)return;
     static FIL file;
     static char data[1025];
@@ -153,20 +152,18 @@ static void wifi_start(bool boot){
     f_close(&file);
     bool valid=code==FR_OK&&n<sizeof data&&!memchr(data,0,n)&&parse_settings(&cfg,data);
     memset(data,0,sizeof data);
-    if(!valid||(boot&&!cfg.automatic))return;
+    if(!valid)return;
     state="RADIO ERROR";
     if(cyw43_arch_init_with_country(CYW43_COUNTRY_AUSTRALIA))return;
     cyw43_arch_enable_sta_mode();
     cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN,1);
-    ready=true;want=cfg.automatic;state="OFFLINE";
+    ready=true;want=true;state="OFFLINE";
 }
-void wifi_boot(void){wifi_start(true);}
 void wifi_poll(bool allowed){
-    if(wifi_active&&(!allowed||time_us_64()>lease))wifi_stop();
-    static uint64_t next_idle;
-    if(!wifi_active){
-        if(!ready||time_us_64()<next_idle)return;
-        next_idle=time_us_64()+2000;
+    if(!wifi_active)return;
+    if(!allowed||time_us_64()>lease){
+        wifi_stop();
+        return;
     }
     if(!ready)return;
     cyw43_arch_poll();
@@ -186,7 +183,6 @@ void wifi_poll(bool allowed){
         if(timeout&&now>=timeout)drop("TIMEOUT");
         if(tx_error){drop("SEND FAILED");tx_error=false;}
     }
-    if(!wifi_active)return;
     if(mode==4)echo_poll(now);
     if(mode==3){if(online)ftp_poll();else ftp_stop();}
     wifi_files(allowed,online&&serve&&cfg.files,cfg.updates);
@@ -210,7 +206,7 @@ bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
     if((tag&0xfc)!=0x58)return false;
     if(!wifi_active){
         if((tag&2)||(arg!=4&&arg!=5&&arg!=6&&arg!=8&&arg!=10&&arg!=11))return false;
-        wifi_start(false);wifi_active=true;last_tag=0;
+        wifi_start();wifi_active=true;last_tag=0;
     }
     if(!(tag&2)&&((arg>=4&&arg<=6)||arg==11)){
         serve=false;

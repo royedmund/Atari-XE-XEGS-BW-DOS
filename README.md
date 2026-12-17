@@ -2,7 +2,7 @@
 
 **Atari XL/XE/XEGS with Raspberry Pi Pico 2 W** · BW-DOS 1.5, SIO storage, USB-MIDI and Wi-Fi networking.
 
-**Wi-Fi release 0.7.7** · Windows Wi-Fi File Manager 1.2 · PCSYNC 1.2 · PICOBUS 1.1. The previous 0.7.6 build demonstrated wireless D2 installation on hardware. Test this release on a backed-up system.
+**Wi-Fi release 0.7.8** · Windows Wi-Fi File Manager 1.2 · PCSYNC 1.2 · PICOBUS 1.1. The previous 0.7.6 build demonstrated wireless D2 installation on hardware. Test this release on a backed-up system.
 
 The default image starts with `MAN HELP` only. Existing installations can keep their image and Wi-Fi settings. Updating firmware leaves files on the card in place. See the [image migration guide](DISKS/README.md#v003--organised-bw-dos-commands) to clean up a backup.
 
@@ -15,13 +15,13 @@ The default image starts with `MAN HELP` only. Existing installations can keep t
 
 Use `D2:>COMMS>PCSYNC` and press **W**, or start `WIFISYNC`. Only enable `WIRELESS_UPDATE=YES` for staging on a trusted LAN. Exit sharing before confirming installation in PICOUPD. [Procedure and recovery](PICO/docs/pcsync-update.md).
 
-## Pico 2 W Wi-Fi · 0.7.7
+## Pico 2 W Wi-Fi · 0.7.8
 
 [Installation and commands](PICO/docs/wifi.md) · [SD configuration template](PICO/firmware/wifi/WIFI.CFG.example) · [Firmware builds](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml) · [Atari and Windows builds](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi-client.yml)
 
 **BW-DOS clock** · Run `D1:>DOS>CLOCK.SYS ON` once per boot if needed, then `D2:>TOOLS>TIMESYNC`. [Sydney daylight saving and fixed UTC offsets](PICO/docs/wifi.md#bw-dos-clock).
 
-With `AUTOCONNECT=YES` in `WIFI.CFG`, the Pico 2 W joins at startup and stays connected after the Atari application exits. Open file sharing with **WIFISYNC** or **PCSYNC** then **W**.
+Wi-Fi starts when you launch a network app and shuts down on exit. Legacy `AUTOCONNECT` settings are ignored. JUKEBOX needs no configuration changes. Open file sharing with **WIFISYNC** or **PCSYNC** then **W**.
 
 | Command in D2:>COMMS | Operation |
 | --- | --- |
@@ -38,7 +38,7 @@ Use a spare Pico 2 W and a backed-up SD copy for commissioning. The Windows clie
 ### Wi-Fi File Manager and WIFISYNC
 
 Use the [Windows and Atari clients](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi-client.yml)
-with [Pico 2 W firmware 0.7.7](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml).
+with [Pico 2 W firmware 0.7.8](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml).
 Windows versions 1.1 and 1.2 use the same WF2 protocol. Upgrading from 0.7.6 only requires the new firmware. Replace PICOBUS.COM in D2:>TOOLS for the updated dashboard.
 
 1. Back up the card. For a first client installation, power off and copy the newer ATARISIO.UPD into the

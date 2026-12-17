@@ -367,9 +367,6 @@ int main(void)
      * recovery gate remains closed even if the firmware is accepted. */
     fw_boot_accept(sio_disk_mounted()||sio_disk_patch_fault());
 #endif
-#ifdef ATARI_WIFI
-    wifi_boot();
-#endif
     /* Wait for an idle bus rather than starting mid-command. */
     while (!gpio_get(CMD_PIN)) tight_loop_contents();
     while (true) {
@@ -378,6 +375,7 @@ int main(void)
         while (gpio_get(CMD_PIN)) {
             if (uart_is_readable(PORT)) (void)uart_getc(PORT);
 #ifdef ATARI_WIFI
+            if (!wifi_active) continue;
             bool allowed = !fw_busy() && !sio_xfer_active() && usb_status()!=USB_PLAYING;
 #ifdef ATARI_MIDIMON
             allowed = allowed && !piano_busy();
@@ -437,6 +435,9 @@ int main(void)
             sleep_us(1000);
             if(!gpio_get(CMD_PIN))continue;
             if(fw_busy()||sio_xfer_active()||usb_status()==USB_PLAYING||
+#ifdef ATARI_MIDIMON
+               piano_busy()||
+#endif
                (!wifi_active&&pc_files_busy())){send_byte(0x4e);continue;}
             // ACK promptly. Radio initialisation may take longer than T2.
             send_byte(0x41);sleep_us(1000);

@@ -4,7 +4,7 @@
 #include <ctype.h>
 
 bool parse_settings(Settings *cfg,char *data){
-    memset(cfg,0,sizeof *cfg);cfg->port=23;cfg->automatic=cfg->sync=cfg->sydney=true;
+    memset(cfg,0,sizeof *cfg);cfg->port=23;cfg->sync=cfg->sydney=true;
     strcpy(cfg->ntp,"au.pool.ntp.org");
     bool time_section=false;
     for(char *k=strtok(data,"\r\n");k;k=strtok(NULL,"\r\n")){
@@ -38,7 +38,6 @@ bool parse_settings(Settings *cfg,char *data){
             if(*end||!p||p>65535)return false;
             cfg->port=p;
         }
-        if(!strcmp(k,"AUTOCONNECT"))cfg->automatic=!strcmp(v,"YES");
         if(!strcmp(k,"AUTO_SYNC"))cfg->sync=!strcmp(v,"YES");
         if(!strcmp(k,"FILE_MANAGER"))cfg->files=!strcmp(v,"YES");
         if(!strcmp(k,"WIRELESS_UPDATE"))cfg->updates=!strcmp(v,"YES");

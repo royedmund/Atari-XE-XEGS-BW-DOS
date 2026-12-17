@@ -2,7 +2,7 @@
 # Replace both FILL values locally. Save as WIFI.CFG on the SD card root.
 SSID=FILL
 PASSWORD=FILL
-AUTOCONNECT=YES
+# Launch a network app on the Atari to join Wi-Fi.
 
 [TELNET]
 HOST=

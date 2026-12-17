@@ -12,10 +12,10 @@ typedef unsigned UINT,u16_t;
 struct pbuf{struct pbuf *next; unsigned len,tot_len;void *payload;};
 enum {ERR_OK=0,FR_OK=0,ERR_ABRT=-1,ERR_INPROGRESS=-2,FA_READ=1,CYW43_LINK_UP=3,
       CYW43_LINK_BADAUTH=-3,CYW43_COUNTRY_AUSTRALIA=1};
-static unsigned starts,stops,lookups,gets;
+static unsigned starts,stops,polls,lookups,gets;
 static bool files;
 static uint64_t now;
-static const char text[]="SSID=Lab\nPASSWORD=demo-pass\nFILE_MANAGER=YES\n";
+static const char text[]="SSID=Lab\nPASSWORD=demo-pass\nAUTOCONNECT=YES\nFILE_MANAGER=YES\n";
 #define f_open(...) 0
 #define f_close(...)
 #define f_read(f,b,s,n) (memcpy(b,text,sizeof text-1),*(n)=sizeof text-1,0)
@@ -60,7 +60,7 @@ static uint64_t time_us_64(void){return now;}
 #define cyw43_arch_gpio_put(...)
 #define cyw43_arch_enable_sta_mode()
 #define cyw43_arch_deinit() stops++
-#define cyw43_arch_poll()
+#define cyw43_arch_poll() polls++
 #define cyw43_tcpip_link_status(...) CYW43_LINK_UP
 #define cyw43_arch_wifi_connect_async(...) 0
 #define netif_default 1
@@ -78,24 +78,28 @@ int main(void){
     assert(!wifi_active&&!starts);
     assert(!wifi_reply(0,88,out)&&!wifi_reply(7,88,out));
     assert(!starts&&!files);
-    wifi_boot();wifi_poll(true);
-    assert(ready&&online&&!wifi_active&&!files&&!lookups&&starts==1);
+    wifi_poll(true);wifi_poll(false);
+    assert(!ready&&!online&&!wifi_active&&!polls&&!starts);
     assert(wifi_reply(5,88,out));wifi_poll(true);
-    assert(starts==1&&!files&&!lookups);
+    assert(starts==1&&want&&online&&!files&&!lookups);
+    assert(wifi_reply(5,89,out));
     assert(out[5]==6&&out[16]=='1'-32);
-    assert(wifi_reply(7,89,out));wifi_poll(true);assert(!files);
+    assert(wifi_reply(7,88,out));wifi_poll(true);assert(!files);
     armed=true;
-    assert(wifi_reply(7,88,out));wifi_poll(true);assert(files);
-    assert(wifi_reply(7,88,out));wifi_poll(true);assert(files);
+    assert(wifi_reply(7,89,out));wifi_poll(true);assert(files);
+    assert(wifi_reply(7,89,out));wifi_poll(true);assert(files);
     now=3000001;wifi_poll(true);
-    assert(!wifi_active&&stops==0&&online&&!files);
+    assert(!wifi_active&&stops==1&&!online&&!files);
     assert(wifi_reply(4,88,out));wifi_poll(true);
-    assert(!files&&!lookups);assert(wifi_reply(2,89,out));assert(stops==0&&online&&!wifi_active);
+    assert(!files&&!lookups);assert(wifi_reply(2,89,out));assert(stops==starts&&!online&&!wifi_active);
     assert(wifi_reply(6,88,out));wifi_poll(true);
-    assert(lookups==1&&!files);wifi_poll(false);assert(stops==0&&online);
+    assert(lookups==1&&!files);unsigned before=polls;
+    wifi_poll(false);assert(stops==3&&!online&&!ready&&!wifi_active);
+    for(int i=0;i<1000;i++){now+=3000;wifi_poll(true);wifi_poll(false);}
+    assert(polls==before&&starts==3);
     assert(wifi_reply(8,88,out));wifi_poll(true);assert(!gets);
     assert(wifi_reply(9,89,out));assert(gets==1);
-    assert(wifi_reply(2,88,out));assert(stops==0&&online&&!wifi_active);
+    assert(wifi_reply(2,88,out));assert(stops==starts&&!online&&!wifi_active);
     assert(wifi_reply(10,88,out));wifi_poll(true);
     assert(wifi_reply(155,91,out));assert(echo_pcb&&echo_limit);
     uint8_t bytes[36]={0x45};
@@ -108,7 +112,7 @@ int main(void){
     assert(wifi_reply(0,88,out));assert(wifi_reply(155,91,out));
     now+=2000000;assert(wifi_reply(0,88,out));now+=1100000;
     wifi_poll(true);assert(!echo_pcb&&strstr(echo_result,"TIMED OUT"));
-    assert(wifi_reply(2,89,out));assert(!wifi_active&&online&&!files);
+    assert(wifi_reply(2,89,out));assert(!wifi_active&&!online&&!files);
     assert(wifi_reply(11,88,out)&&out[7]==80&&!out[4]);
     joined(NULL,NULL,0);
     for(const char *p="\033[?25l\033[25;80Hz";*p;p++)console_feed(*p);
@@ -122,6 +126,8 @@ int main(void){
     joined(NULL,NULL,0);
     assert(wifi_reply(0,89,out)&&out[5]==0&&out[8]==128);
     assert(wifi_reply(2,88,out));
+    assert(stops==starts&&!ready);
+    assert(parse_settings(&cfg,(char[]){"SSID=X\nPASSWORD=abcdefgh"}));
     char fixed[]="SSID=X\nPASSWORD=abcdefgh\n[TIME]\nOFFSET=+10\nTIMEZONE=Australia/Sydney";
     char west[]="SSID=X\nPASSWORD=abcdefgh\n[TIME]\nOFFSET=-05";
     char invalid[]="SSID=X\nPASSWORD=abcdefgh\n[TIME]\nOFFSET=+15";
@@ -135,7 +141,7 @@ int main(void){
     clock_text(line);assert(!strcmp(line,"UTC-05  2026-12-31  09:00:00"));
     assert(!parse_settings(&cfg,invalid));
     assert(!parse_settings(&cfg,fraction));
-    cfg.automatic=false;wifi_stop();assert(!ready&&stops==1);
+    assert(!ready&&stops==starts);
 }
 '''
 if __name__=='__main__':

@@ -7,7 +7,7 @@ typedef struct {
     unsigned port;
     int offset_hours;
     bool fixed_offset;
-    bool automatic,files,updates,sync,sydney;
+    bool files,updates,sync,sydney;
 } Settings;
 bool parse_settings(Settings *cfg,char *data);
 void telnet_out(const uint8_t *bytes,unsigned count);
