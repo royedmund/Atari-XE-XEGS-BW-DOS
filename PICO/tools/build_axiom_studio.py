@@ -3,6 +3,7 @@
 from pathlib import Path
 import argparse
 import pico_ui as ui
+import pico_panel as style
 import pico_bus
 from asm6502 import ASM,seg
 BASE=0x4000; SCREEN=0x8000; DL=0x8400; REPLY=0x7000; SEQ=0x7040; FILE=0x7050; CH=0x2fc; RTC=0x14
@@ -20,7 +21,7 @@ def build():
     def load(p,d=0): A(0xad,p,d)
     def jsr(p): A(0x20,p)
     def jmp(p): A(0x4c,p)
-    panel=ui.UI(a,SCREEN)
+    panel=style.Panel(a,SCREEN,((1,),range(3,13),range(13,18),(18,19),(21,)))
     def text(row,col,s):
         if row==0:
             name,version=('AXIOM REC','0.2') if 'REC V' in s else ('AXIOM SD FILES' if 'SD MIDI' in s else 'AXIOM STUDIO','0.3')
@@ -34,7 +35,7 @@ def build():
     L('start');E(0xd8)
     for i,p in enumerate(regs):load(p);A(0x8d,'saved',i)
     setb(0x22f,0);jsr('frame')
-    for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,0xe0),*ui.PALETTE,(0x22f,0x22)]:setb(p,v)
+    for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,style.FONT>>8),*style.PALETTE,(0x22f,0x22)]:setb(p,v)
     jsr('draw_main');jmp('init')
     L('draw_main');I(0xa2,0);I(0xa9,0);L('clear');
     for p in range(0,1024,256):A(0x9d,SCREEN+p)
@@ -69,7 +70,9 @@ def build():
     for j in range(4):hexat(REPLY+11-j,4,11+2*j);hexat(REPLY+15-j,4,27+2*j)
     load(REPLY+6);R(0xd0,'rows');jmp('idle');L('rows')
     # Update the latest nonempty batch only; old rows are cleared on a shorter batch.
-    I(0xa2,0);I(0xa9,0);L('clear_rows');A(0x9d,SCREEN+7*40);E(0xe8);I(0xe0,240);R(0xd0,'clear_rows')
+    I(0xa2,0);I(0xa9,0);L('clear_rows')
+    for row in range(7,13):A(0x9d,SCREEN+row*40+1)
+    E(0xe8);I(0xe0,38);R(0xd0,'clear_rows')
     for i in range(6):
         load(REPLY+6);I(0xc9,i+1);R(0xb0,f'row{i}');jmp('idle');L(f'row{i}')
         for j in range(4):hexat(REPLY+16+8*i+3-j,7+i,2+2*j)
@@ -112,7 +115,9 @@ def build():
     L('bgotdir');load(FILE+5);A(0x8d,'nfiles');load(FILE+7);A(0x8d,'bmore')
     setb('page',1)
     L('bpage');hexat('page',11,9);hexat('nfiles',11,20);hexat('bmore',11,30)
-    I(0xa2,0);I(0xa9,0);L('brows_clear');A(0x9d,SCREEN+3*40);E(0xe8);I(0xe0,240);R(0xd0,'brows_clear')
+    I(0xa2,0);I(0xa9,0);L('brows_clear')
+    for row in range(3,9):A(0x9d,SCREEN+row*40+1)
+    E(0xe8);I(0xe0,38);R(0xd0,'brows_clear')
     for i in range(6):
         load('page');E(0x18);I(0x69,i);A(0x8d,'bindex')
         A(0xcd,'nfiles');R(0x90,f'bentry{i}');R(0xf0,f'bentry{i}');jmp('bchoose')
@@ -179,8 +184,7 @@ def build():
     for name in names:E(*(ord(c)-32 for c in name[:8].ljust(8)))
     L('saved');E(*([0]*len(regs)))
     code=panel.finish();assert BASE+len(code)<=REPLY
-    dl=ui.display(SCREEN,DL)
-    return b'\xff\xff'+seg(BASE,code)+seg(REPLY,bytes(120))+seg(SCREEN,bytes(1024))+seg(DL,dl)+seg(0x2e0,bytes([BASE&255,BASE>>8])),a.labels
+    return b'\xff\xff'+seg(BASE,code)+seg(REPLY,bytes(120))+seg(SCREEN,bytes(1024))+panel.segments(DL)+seg(0x2e0,bytes([BASE&255,BASE>>8])),a.labels
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('output',type=Path,nargs='?',default=Path('AXSTUDIO.XEX'));args=p.parse_args();data,_=build();args.output.write_bytes(data);print(args.output,len(data))

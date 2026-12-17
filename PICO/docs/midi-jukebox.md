@@ -1,10 +1,10 @@
-# PICO MIDI Jukebox V0.9.2
+# PICO MIDI Jukebox V0.9.3
 
 ## General MIDI and playback timing
 
-Install firmware 0.7.9, then replace JUKEBOX.COM and MIDIDEV.COM in D2:>MUSIC. Stop with SPACE and press **5** in JUKEBOX for General MIDI Level 1. Look for GENERAL MIDI / GM1 / MANUAL OK. Press **P** to play. The same target is **8** in MIDIDEV because IDs 5–7 are already assigned. Use a GM-capable sound source in GM mode. This manual profile describes the target. It sends no reset, leaves file events and the normal SysEx policy intact, and cannot turn a non-GM synth into a GM module. D controls channel 10 independently.
+On Pico 2 W firmware 0.7.9 or newer, replace only JUKEBOX.COM in D2:>MUSIC. Stop with SPACE and press **5** in JUKEBOX for General MIDI Level 1. Look for 5 GENERAL MIDI. Press **P** to play. The same target is **8** in MIDIDEV because IDs 5–7 are already assigned. Use a GM-capable sound source in GM mode. This manual profile describes the target. It sends no reset, leaves file events and the normal SysEx policy intact, and cannot turn a non-GM synth into a GM module. D controls channel 10 independently.
 
-The Pico preloads and validates the song, merges tracks, calculates tempo changes, schedules USB events against absolute deadlines and supplies peaks and elapsed time. For simultaneous events 0.7.9 checks cancellation and USB connection without repeating the timer read or elapsed-time update. USB packets still go out in file order. The Atari assembles four channel heights in one register and writes only changed eight-scanline meter cells.
+The Pico preloads and validates the song, merges tracks, calculates tempo changes, schedules USB events against absolute deadlines and supplies peaks and elapsed time. For simultaneous events 0.7.9 checks cancellation and USB connection without repeating the timer read or elapsed-time update. USB packets still go out in file order. The Atari assembles four channel heights in one register and writes only changed three-line meter segments.
 
 ### Commissioning and next experiments
 
@@ -16,7 +16,7 @@ Run RD6TEST.MID twice, with D on and off. Compare the 32 melody beats over 16 se
 
 ## Elapsed time and track length
 
-The row above the keys shows elapsed / total time in minutes and seconds and a 20-step PICO UI bar with a solid inverse-space fill. Press P to load and play. Browsing alone leaves the times blank (shown as dashes) because the Pico calculates the duration when it parses the MIDI file, including tempo changes. Stop holds the last reading. Changing tracks or replaying clears the previous reading. S toggles automatic error skipping and its status now sits beside the key legend.
+The row above the keys shows elapsed / total time in minutes and seconds and an outlined 20-step progress bar. Press P to load and play. Browsing alone leaves the times blank (shown as dashes) because the Pico calculates the duration when it parses the MIDI file, including tempo changes. Stop holds the last reading. Changing tracks or replaying clears the previous reading. S toggles automatic error skipping and its status now sits in the options row.
 
 The Atari reads the existing 40-byte META response (command $4D, AUX1=1, AUX2=0) at start, roughly twice per second during playback and on completion. Bytes 4–13 contain two ASCII times, byte 14 is the completed fraction scaled to 20 and byte 15 echoes the requested channel. The separate reply buffer preserves the current meter snapshot. A failed or invalid timing response disables timing for that track and leaves playback available.
 
@@ -37,8 +37,8 @@ Copy RD6TEST.MID to /MIDI on SD. Select it with N or B. Listen for 32 melody not
 Use Pico 2 W firmware 0.7.9 and the matching Atari suite. The [JSON files](../devices) are compiled into the build. JUKEBOX compares all 58 bytes of the shared profile record with the Pico reply at launch, after choosing a profile and on manual Play. No extra traffic occurs in the playback meter loop.
 
 1. Start JUKEBOX.COM. Even an empty /MIDI directory allows selection.
-2. While stopped press 1 for Roland GAIA SH-01, 2 for Roland Sound Canvas SC-55, 3 for Yamaha FB-01 4 for Yamaha EMT-10 or 5 for General MIDI. The second line shows the choices and the third shows the model, SysEx family and result.
-3. MANUAL OK confirms the selected configuration matches the Pico. It cannot prove which instrument is connected. Press P to play a suitable MIDI file. Space stops playback before changing profiles. Exit with ESC and reopen to check the Pico session retained the selection.
+2. While stopped press 1 for Roland GAIA SH-01, 2 for Roland Sound Canvas SC-55, 3 for Yamaha FB-01, 4 for Yamaha EMT-10 or 5 for General MIDI. The four hardware tabs highlight the selected model. The banner shows the active profile, including General MIDI.
+3. A highlighted tab or the General MIDI banner confirms that the selected configuration matches the Pico. It cannot prove which instrument is connected. Press P to play a suitable MIDI file. Space stops playback before changing profiles. Exit with ESC and reopen to check the Pico session retained the selection.
 4. For a physical GAIA identity test, save any GAIA work first. In MIDIDEV.COM press RETURN with one target connected. Discovery replaces the GAIA cache and undo history. Exit with ESC and open JUKEBOX without pressing a number. ID MATCH followed by a hexadecimal address indicates a previously detected GAIA. The other four targets currently use manual selection.
 
 CONFIG MISMATCH indicates an unexpected record or ID. PROFILE OFFLINE indicates that the profile call failed. Check firmware and use matching builds. Legacy playback remains available. OTHER DEVICE leaves the existing selection untouched. The banner is a snapshot, so press P again after stopping to refresh it.
@@ -47,27 +47,13 @@ Selection does not alter MIDI files, channel assignments, instrument patches or 
 
 ## Screen
 
-40 columns by 24 rows, ANTIC 2 (GRAPHICS 0), using the standard
-XL/XE/XEGS ROM 8x8 character set. V0.2 replaces the V0.1 3x5 custom
-font after real-hardware feedback. Blue background and matching blue
-border ($94), bright text luminance ($0E). The left-hand panel uses
-sixteen eight-cell velocity meters, one for each GM MIDI channel
-(1–9, A–G = 10–16). V0.3 adds four GTIA double-width players with independent colours
-(green, yellow, orange and purple; actual hue varies by PAL/NTSC).
-Each player carries four independent bars, alternating bits for gaps.
-Single-line player DMA at $7800–$7FFF overlays only the left meter
-area; the entire text display remains ANTIC 2 and uses the ROM font.
-Bars rise on actual Note On activity and decay when activity subsides.
-PMG is disabled and saved OS display/colour/priority shadows restored
-on exit. Launch from the ordinary DOS text screen; if player/missile
-DMA is already active the program returns without taking over the display.
-Write-only GTIA registers are reset to inactive defaults, not restored
-to an unknown prior sprite configuration.
-This is interval peak MIDI velocity, not PCM audio amplitude or a
-polyphonic note-held meter. The right-hand sixteen-row list uses
-inverse video and a > marker for the selected/current track.
-The page follows selection; filenames are shown in upper case,
-truncated to 20 display characters. Controls remain at the bottom.
+V0.9.3 uses 17 rows of 40-column ANTIC 2 text, with ANTIC F scanlines for spacing and continuous borders. The screen shows the series number 0.9. A RAM copy of the project MIDIMON font at $8800 adds rails, a play icon and fractional fill characters. The background and border use $82. Colours vary by video system and display.
+
+Four double-width GTIA players at $7800–$7FFF draw 16 independent Note On velocity meters. Each channel has twelve segments with a one-line gap. The labels 1–9 and A–G represent channels 1–16. Only changed segments update. The Pico handles playback timing.
+
+The track list shows six filenames per page, with a full inverse row and a > marker. N and B move across pages. Names display in uppercase up to 14 characters. Selection still uses the original directory index. The status row shows the selected track number, library count and elapsed / total time. WAIT 5S temporarily replaces the timer during error recovery.
+
+Launch from the normal DOS screen. JUKEBOX returns immediately if player/missile DMA is already active. On exit it disables players, resets write-only sprite registers to inactive defaults and restores the saved OS display, colour and priority shadows.
 
 ## Controls
 

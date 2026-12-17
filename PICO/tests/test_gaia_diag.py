@@ -61,7 +61,7 @@ if __name__=='__main__':
     c=CPU(dump=True);c.until('COMPLETE PATCH CACHED',21)
     assert 'ID: 10' in c.line(2) and 'BLOCKS: 19/19' in c.line(4) and 'MSG: 19' in c.line(4) and 'BAD: 02' in c.line(4),c.line(4)
     assert 'BYTES: 1234' in c.line(5) and 'REASON: 00' in c.line(5)
-    assert c.line(7)[:8]=='00:3D/00' and 'TEST GAIA' in c.line(17)
+    assert c.line(7)[2:10]=='00:3D/00' and 'TEST GAIA' in c.line(17)
     assert [x for x in c.commands if x]==[1,6,7,8,9,10]
     c.m[CH]=28;c.run_to();assert c.exited
     c=CPU(dump=True,partial=True);c.until('PARTIAL DUMP',21)

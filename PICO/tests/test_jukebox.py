@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from py65.devices.mpu6502 import MPU
-from build_jukebox import build, SCREEN, DL, CH, RTC, ROM_FONT, BLUE, TEXT_LUMA, PMBASE, PM_PLAYERS, PM_COLORS, PM_TOP, PM_BOTTOM, PM_SWATCH
+from build_jukebox import build, SCREEN, DL, CH, RTC, layout, BLUE, TEXT_LUMA, PMBASE, PM_PLAYERS, PM_COLORS, PM_TOP, PM_BOTTOM
 
 from midi_profiles import load,record
 profiles={d['id']:d for d in load().values()}
@@ -146,28 +146,29 @@ def test_time():
         def row(n):
             return ''.join(chr((v&127)+32) for v in j.m[SCREEN+40*n:SCREEN+40*(n+1)])
         j.run('main')
-        assert '--:-- / --:--' in row(20)
+        assert '--:-- / --:--' in row(11)
         j.key(10);j.tick()
-        assert '00:00 / 03:42' in row(20) and j.ops.count(('M',1))==1
+        assert '00:00 / 03:42' in row(11) and j.ops.count(('M',1))==1
         j.tick();assert j.ops.count(('M',1))==1
         j.advance(200)
         for i in range(21):
             j.timing=b'01:5103:42'+bytes([i])
             j.advance(25);j.tick()
-            assert '01:51 / 03:42' in row(20)
-            assert j.m[SCREEN+817:SCREEN+839]==[59]+[0x80]*i+[14]*(20-i)+[61]
+            assert '01:51 / 03:42' in row(11)
+            assert j.m[SCREEN+481:SCREEN+519]==[layout.CAP_L]+[
+                layout.FILL+min(8,max(0,288*i//20-8*x)) for x in range(36)]+[layout.CAP_R]
         j.timing=b'03:4203:42'+bytes([20]);j.complete();j.tick()
-        assert '03:42 / 03:42' in row(20) and j.get('intent')==0
-        j.key(62);assert 'S SKIP OFF' in row(23)
-        j.key(62);assert 'S SKIP ON' in row(23)
+        assert '03:42 / 03:42' in row(11) and j.get('intent')==0
+        j.key(62);assert 'SKIP OFF' in row(13)
+        j.key(62);assert 'SKIP ON' in row(13)
     for invalid in [None,b'00:6003:42'+bytes([0]),b'00:0003:42'+bytes([21])]:
         j=Machine(2);j.timing=invalid;j.run('main');j.key(10);j.tick()
         j.advance(50);j.tick()
-        assert j.state==3 and j.ops.count(('M',1))==1 and '--:-- / --:--' in row(20)
+        assert j.state==3 and j.ops.count(('M',1))==1 and '--:-- / --:--' in row(11)
         j.timing=b'00:0004:12'+bytes([0]);j.key(35);j.tick()
-        assert '00:00 / 04:12' in row(20)
-        j.key(33);assert '00:00 / 04:12' in row(20)
-        j.key(21);assert '--:-- / --:--' in row(20)
+        assert '00:00 / 04:12' in row(11)
+        j.key(33);assert '00:00 / 04:12' in row(11)
+        j.key(21);assert '--:-- / --:--' in row(11)
     print('PASS timing, all 21 bar levels, PAL/NTSC, end, skip, stop, change, malformed data and NAK')
 
 def test_profiles():
@@ -180,10 +181,10 @@ def test_profiles():
     j.unit=32;j.key(10);assert 'MISMATCH' in banner();j.key(33)
     for n,key in enumerate((31,30,26,24),1):
         j.key(key)
-        assert j.profile==n and profiles[n]['label'] in banner() and 'MANUAL OK' in banner(),banner()
-        assert profiles[n]['sysex']['protocol'] in banner()
+        assert j.profile==n and profiles[n]['label'] in banner(),banner()
+        assert [bool(j.m[SCREEN+40+x]&128) for x in (1,11,21,31)]==[n==i for i in range(1,5)]
     j.key(29)
-    assert j.profile==8 and 'GENERAL MIDI' in banner() and 'MANUAL OK' in banner(),banner()
+    assert j.profile==8 and 'GENERAL MIDI' in banner(),banner()
     j.key(58);j.key(10);j.tick()
     assert j.state==3 and j.get('mute10') and ('P',10) in j.ops
     before=len(j.ops)
@@ -212,13 +213,13 @@ def test_drums():
     def line(row):return ''.join(chr((v&127)+32) for v in j.m[SCREEN+40*row:SCREEN+40*(row+1)])
     def plays():return [aux for c,aux in j.ops if c=='P']
     j.run('main')
-    assert 'D RD-6 CH10 ON ' in line(23)
+    assert 'D RD-6 CH10 ON ' in line(16)
     j.key(58)
-    assert 'CH10 OFF' in line(23)
+    assert 'CH10 OFF' in line(16)
     j.key(10);j.tick()
     assert plays()==[10] and j.state==3
     j.key(58)
-    assert 'CH10 OFF' in line(23)
+    assert 'CH10 OFF' in line(16)
     j.complete();j.tick();j.tick();j.tick()
     assert plays()==[10,10] and j.slot==2
     j.key(33);j.key(58);j.key(10);j.tick()
@@ -233,23 +234,48 @@ def test_drums():
 def test():
     test_drums()
     test_profiles()
+    j=Machine(64)
+    j.run('main')
+    for index in range(64):
+        row=SCREEN+40*(4+index%6)
+        assert j.m[row+23:row+39]==[128+ord(c)-32 for c in ('> '+j.files[index]).ljust(16)]
+        assert j.m[row+22]==layout.DIVIDER and j.m[row+39]==layout.RIGHT
+        if index==63:
+            assert j.m[row+63:row+79]==[0]*16
+        j.key(35)
+    assert j.get('selected')==0
+    print('PASS all 64 selections, partial last page, wrap and rails')
     c=Machine()
     c.run('main')
     assert c.get('count')==20 and c.get('selected')==0
-    assert c.m[DL:DL+32]==[0x70]*3+[0x42,SCREEN&255,SCREEN>>8]+[2]*23+[0x41,DL&255,DL>>8]
-    assert c.m[0x2f4]==ROM_FONT and c.m[0x2f3]==2
+    assert c.m[DL:DL+3]==[0x70]*3
+    ptr=DL+3
+    rows=[]
+    y=0
+    while c.m[ptr]!=0x41:
+        op,lo,hi=c.m[ptr:ptr+3]
+        addr=lo+256*hi
+        if op==0x42:
+            assert addr==SCREEN+40*len(rows)
+            rows.append(y)
+            y+=8
+        else:
+            assert op==0x4f and layout.LINES<=addr<=layout.LINES+80
+            y+=1
+        ptr+=3
+    assert y==192 and tuple(rows)==layout.ROWS and c.m[ptr+1:ptr+3]==[DL&255,DL>>8]
+    assert c.m[0x2f4]==layout.FONT>>8 and c.m[0x2f3]==2
     assert c.m[0x2c5]==TEXT_LUMA and c.m[0x2c6]==BLUE and c.m[0x2c8]==BLUE
     assert c.m[0x22f]==0x3a and c.m[0xd01d]==2 and c.m[0xd407]==PMBASE>>8
     assert c.m[0x26f]==1 and c.m[0x2c0:0x2c4]==list(PM_COLORS)
     assert c.m[0xd01b]==1 and c.m[0xd012:0xd016]==list(PM_COLORS)
     assert c.m[0x4d:0x50]==[0,0xfe,0]
     for player in range(4):
-        start=PM_PLAYERS+player*256
-        assert c.m[start+PM_SWATCH:start+PM_SWATCH+4]==[255]*4
-    assert c.m[0xd000:0xd004]==[52,68,84,100] and c.m[0xd008:0xd00c]==[1]*4
-    assert ''.join(chr((v&127)+32) for v in c.m[SCREEN:SCREEN+40]).strip()=='PICO  /  MIDI JUKEBOX'.ljust(33)+'0.9.2'
-    assert c.m[SCREEN]&128 and c.m[SCREEN+21*40+1]&128
-    assert c.m[SCREEN+4*40+19]&128
+        assert not any(c.m[PM_PLAYERS+player*256:PM_PLAYERS+(player+1)*256])
+    assert c.m[0xd000:0xd004]==[57,77,97,117] and c.m[0xd008:0xd00c]==[1]*4
+    assert ''.join(chr((v&127)+32) for v in c.m[SCREEN:SCREEN+40]).strip()=='PICO  /  MIDI JUKEBOX'.ljust(35)+'0.9'
+    assert c.m[SCREEN]&128 and c.m[SCREEN+14*40+1]&128
+    assert c.m[SCREEN+4*40+23]&128
     c.key(10);c.tick()
     assert c.state==3 and c.slot==1
     c.m[0xd012:0xd016]=[14]*4;c.m[0x2c0:0x2c4]=[14]*4;c.m[0xd01b]=0
@@ -257,16 +283,15 @@ def test():
     c.vel=127;c.peaks={1:127,4:127,8:127,15:127};c.tick()
     assert c.m[0xd012:0xd016]==list(PM_COLORS) and c.m[0x2c0:0x2c4]==list(PM_COLORS)
     assert c.m[0xd01b]==1 and c.m[0x4d:0x50]==[0,0xfe,0]
-    assert c.get('levels')==8
+    assert c.get('levels')==12
     for player,bits in enumerate([0xa0,0x80,0x80,0x02]):
         start=PM_PLAYERS+player*256
-        assert c.m[start+PM_TOP:start+PM_BOTTOM]==[bits]*64
-        assert not any(c.m[start:start+PM_TOP]+c.m[start+PM_BOTTOM:start+PM_SWATCH]+c.m[start+PM_SWATCH+4:start+256])
-        assert c.m[start+PM_SWATCH:start+PM_SWATCH+4]==[255]*4
-    assert all(c.m[SCREEN+y*40+1]==0 for y in range(5,13))
+        assert c.m[start+PM_TOP:start+PM_BOTTOM]==[bits,bits,bits,0]*12
+        assert not any(c.m[start:start+PM_TOP]+c.m[start+PM_BOTTOM:start+256])
+    assert all(c.m[SCREEN+y*40+1]==0 for y in range(5,10))
     c.tick()
-    assert c.get('levels')==7 and c.m[PM_PLAYERS+PM_TOP:PM_PLAYERS+PM_TOP+8]==[0]*8
-    assert c.m[PM_PLAYERS+PM_TOP+8:PM_PLAYERS+PM_BOTTOM]==[0xa0]*56
+    assert c.get('levels')==11 and c.m[PM_PLAYERS+PM_TOP:PM_PLAYERS+PM_TOP+4]==[0]*4
+    assert c.m[PM_PLAYERS+PM_TOP+4:PM_PLAYERS+PM_BOTTOM]==[0xa0,0xa0,0xa0,0]*11
     c.complete();c.tick();c.tick();c.tick()
     assert c.state==3 and c.slot==2
     c.key(35);c.tick()
@@ -281,9 +306,9 @@ def test():
     c.key(40)
     assert c.get('pos')==1
     for _ in range(15):c.key(35)
-    assert c.get('selected')==16 and c.m[SCREEN+4*40+19]&128
+    assert c.get('selected')==16 and c.m[SCREEN+8*40+23]&128
     c.key(21)
-    assert c.get('selected')==15 and c.m[SCREEN+19*40+19]&128
+    assert c.get('selected')==15 and c.m[SCREEN+7*40+23]&128
     d=Machine(1);d.run('main');d.key(10);d.tick()
     d.complete();d.tick();assert d.get('intent')==0
     d.key(0);d.key(10);d.tick();d.complete();d.tick();d.tick();d.tick()
@@ -314,13 +339,13 @@ def test():
         deadline=(g.get('deadline_hi')<<8)|g.get('deadline_lo')
         assert (deadline-before)&65535==ticks
         assert g.get('intent')==1 and g.get('pending')==3 and g.slot==1
-        assert g.m[SCREEN+16*40+7:SCREEN+16*40+15]==[ord(x)-32 for x in 'SMF ERR ']
-        assert g.m[SCREEN+15*40+11:SCREEN+15*40+18]==[ord(x)-32 for x in 'WAIT 5S']
+        assert g.m[SCREEN+11*40+3:SCREEN+11*40+11]==[ord(x)-32 for x in 'SMF ERR ']
+        assert g.m[SCREEN+11*40+25:SCREEN+11*40+32]==[ord(x)-32 for x in 'WAIT 5S']
         g.advance((deadline-g.clock()-1)&65535);g.tick()
         assert g.get('pending')==3 and g.slot==1
         g.tick()
         assert g.get('pending')==1 and g.get('selected')==1
-        assert g.m[SCREEN+15*40+11:SCREEN+15*40+18]==[0]*7
+        assert g.m[SCREEN+11*40+25:SCREEN+11*40+32]==[ord(x)-32 for x in '--:-- /']
         g.tick();g.tick();assert g.state==3 and g.slot==2
     h=Machine(3);h.bad_slots={1:2,2:1,3:3};h.run('main');h.key(0);h.key(10);h.tick()
     for i in range(3):
@@ -332,14 +357,14 @@ def test():
         k=Machine(2);k.bad_slots={1:3};k.run('main');k.key(10);k.tick()
         k.key(key);k.advance(400);k.tick()
         assert k.get('intent')==0 and k.slot==1
-        assert k.m[SCREEN+15*40+11:SCREEN+15*40+18]==[0]*7
+        assert k.m[SCREEN+11*40+25:SCREEN+11*40+32]==[ord(x)-32 for x in '--:-- /']
     k=Machine(2);k.bad_slots={1:3};k.run('main');k.key(10);k.tick();k.key(35);k.tick()
     assert k.state==3 and k.slot==2
     k=Machine(2);k.bad_slots={1:3};k.run('main');k.key(10);k.tick()
     k.m[CH]=28;k.run('restore',True)
     u=Machine(2);u.bad_slots={1:4};u.run('main');u.key(10);u.tick()
     assert u.get('intent')==0 and u.slot==1
-    assert u.m[SCREEN+16*40+7:SCREEN+16*40+15]==[ord(x)-32 for x in 'USB ERR ']
+    assert u.m[SCREEN+11*40+3:SCREEN+11*40+11]==[ord(x)-32 for x in 'USB ERR ']
     print('PASS: PAL/NTSC five-second delayed skip, RTC wrap, cancel, bounded pass, error descriptions, USB errors stop')
     print('PASS: native text display, blue palette, four PMG colors, meter masks and decay, browser, playback, auto advance, next/previous, stop, shuffle, page highlight, loop, empty, exit')
 

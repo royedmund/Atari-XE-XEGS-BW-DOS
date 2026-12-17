@@ -72,8 +72,8 @@ def test():
     tick()
     for k,d in zip(KEYS,profiles.values()):
         tick(k)
-        assert line(18).strip()==" ".join(d["capabilities"]).upper(),line(18)
-        if d['id']==8:assert line(15)[11:].strip()==''
+        assert line(18)[1:39].strip()==" ".join(d["capabilities"]).upper(),line(18)
+        if d['id']==8:assert line(15)[11:39].strip()==''
         assert active==d['id'] and d['label'] in line(13) and d['sysex']['protocol'] in line(14),line(13)
     tick(18)
     assert not active and 'SELECT A NUMBER' in line(20)

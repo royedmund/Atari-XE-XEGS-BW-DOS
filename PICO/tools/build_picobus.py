@@ -3,6 +3,7 @@ import argparse
 from pathlib import Path
 from asm6502 import ASM,seg
 import pico_ui as ui
+import pico_panel as style
 import pico_bus as bus
 
 BASE,BUF,SCREEN,DL,CH=0x4000,0x6000,0x8000,0x8400,0x2fc
@@ -13,7 +14,7 @@ PROBES=(('identify','PICO FIRMWARE',4),('usb_status','USB HOST',4),
 def build():
     a=ASM(BASE)
     L,E,I,A,R=a.label,a.e,a.i,a.a,a.r
-    panel=ui.UI(a,SCREEN)
+    panel=style.Panel(a,SCREEN,((2,4,5,6),(10,11),(13,14,15,17),(20,),(22,)))
     text=panel.text
     def put(p,v):
         I(0xa9,v)
@@ -43,7 +44,7 @@ def build():
     text(17,2,'OP --    SIO --    STATE --')
     text(20,2,'KEEP GAIA CONTROLS STILL DURING READ')
     text(22,2,ui.options('R PROBE   RETURN CAPTURE   ESC EXIT'))
-    for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,0xe0),*ui.PALETTE,(0x26f,0),(0x22f,0x22)]:
+    for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,style.FONT>>8),*style.PALETTE,(0x26f,0),(0x22f,0x22)]:
         put(p,v)
     put(CH,255)
     put('probe',0)
@@ -147,7 +148,7 @@ def build():
     code=panel.finish()
     assert BASE+len(code)<=BUF
     return (b'\xff\xff'+seg(BASE,code)+seg(BUF,bytes(76))+seg(SCREEN,bytes(1024))
-            +seg(DL,ui.display(SCREEN,DL))+seg(0x2e0,bytes([0,BASE>>8]))),a.labels
+            +panel.segments(DL)+seg(0x2e0,bytes([0,BASE>>8]))),a.labels
 
 
 if __name__=='__main__':

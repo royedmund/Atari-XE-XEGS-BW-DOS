@@ -94,7 +94,7 @@ class UpdaterTests(unittest.TestCase):
             j.approve();j.run(COLDSV)
             self.assertEqual(''.join(j.ops),'FHGHHHHHJIIIHRIHR')
             self.assertIn('100%',j.row(9))
-            self.assertEqual(j.m[SCREEN+363:SCREEN+387],[128]*24)
+            self.assertEqual(j.m[SCREEN+362:SCREEN+388],[68]+[78]*24+[69])
             self.assertEqual(j.m[CH],255)
 
     def test_cancel(self):

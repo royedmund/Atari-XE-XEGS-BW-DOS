@@ -4,6 +4,7 @@ import sys
 from asm6502 import ASM, seg
 import pico_bus as bus
 import pico_ui as ui
+import pico_panel as style
 
 BASE, BUF, SCREEN, DL = 0x4000, 0x6000, 0x8000, 0x8400
 CH, RTC, SIOV, COLDSV = 0x2fc, 0x14, 0xe459, 0xe477
@@ -13,7 +14,7 @@ ATTEMPTS = 12
 def build():
     a = ASM(BASE)
     L,E,I,A,R = a.label,a.e,a.i,a.a,a.r
-    panel = ui.UI(a,SCREEN)
+    panel = style.Panel(a,SCREEN,((2,4,5),(8,9),(13,15,17),(21,)))
     text = panel.text
     def put(addr,value):
         I(0xa9,value); A(0x8d,addr)
@@ -53,8 +54,8 @@ def build():
     text(9,31,'000%')
     message('CHECKING PACKAGE')
     put('percent',0); call('paint')
-    for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,0xe0),
-                *ui.PALETTE,(0x26f,0),(0x22f,0x22)]:
+    for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,style.FONT>>8),
+                *style.PALETTE,(0x26f,0),(0x22f,0x22)]:
         put(p,v)
     put(CH,255)
     query('check','pre_error')
@@ -166,7 +167,7 @@ def build():
     code=panel.finish()
     assert BASE+len(code)<BUF
     return (b'\xff\xff'+seg(BASE,code)+seg(BUF,bytes(128))+seg(SCREEN,bytes(1024))
-            +seg(DL,ui.display(SCREEN,DL))+seg(0x2e0,bytes([0,BASE>>8]))),a.labels
+            +panel.segments(DL)+seg(0x2e0,bytes([0,BASE>>8]))),a.labels
 
 
 if __name__=='__main__':

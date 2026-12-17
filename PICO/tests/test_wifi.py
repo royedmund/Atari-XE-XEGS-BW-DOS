@@ -34,6 +34,8 @@ class Tests(unittest.TestCase):
                     calls.append((m[0x30a],m[0x30b]))
                     m[0x303]=1;m[0xe459]=96
                     m[BUF:BUF+48]=list(b'WF1')+[1,0,6,0,0]+[17]*40
+                    if len(calls)==2 and op!=4:
+                        m[BUF:BUF+48]=list(b'WF1')+[1,0,13,0,0]+[18]*38+[19,20]
                     if len(calls)==1:m[CH]=1
                     if len(calls)==3:m[0xd01f]=5
                 cpu.step()
@@ -41,7 +43,9 @@ class Tests(unittest.TestCase):
             self.assertEqual(cpu.pc,0x1003)
             action=0 if app=='IPCONFIG' else {4:155,5:0,6:3,8:9,10:155}[op]
             self.assertEqual(calls,[(op,88),(action,91 if op in (4,10) else 89),(0,88),(2,88)])
-            self.assertEqual(m[SCREEN+240:SCREEN+280],[17]*40)
+            if op!=4:
+                self.assertEqual(m[SCREEN+520:SCREEN+563],[64]+[18]*38+[65,64,19,20])
+            self.assertEqual(m[SCREEN+240:SCREEN+280],[17]*40 if op==4 else [64]+[17]*38+[65])
             self.assertEqual(m[0x22f],34)
             self.assertEqual(m[SHFLOK],64)
 

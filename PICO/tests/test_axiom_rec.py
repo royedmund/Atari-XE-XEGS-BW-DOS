@@ -9,13 +9,13 @@ class CPU(base.CPU):
     def sio(self):
         m=self.m
         if m[0x302]!=0x59:return super().sio()
-        assert m[0x300:0x304]==bytes([0x6d,1,0x59,0x40]) and m[0x308:0x30a]==bytes([16,0]) and m[0x30b]==0
+        assert m[0x300:0x304]==bytes([0x6d,1,0x59,0x40]) and m[0x308:0x30a]==bytes([16,0]) and m[0x30b]==1
         op=m[0x30a];self.seqops.append(op)
         if self.old:m[0x303]=139;return
         if op==6:self.state=1
         elif op==1:self.state=2
         elif op==2:self.state=3
-        m[0x303]=1;r=b'AXS!'+bytes([1,self.state])+struct.pack('<HII',3 if self.state else 0,0x1234 if self.state else 0,0x2345 if self.state>=2 else 0)
+        m[0x303]=1;r=b'AXS!'+bytes([2,self.state])+struct.pack('<HII',3 if self.state else 0,0x1234 if self.state else 0,0x2345 if self.state>=2 else 0)
         dst=m[0x304]|m[0x305]<<8;m[dst:dst+16]=r
 if __name__=='__main__':
     c=CPU();c.run_to('loop');assert c.commands==[0,2] and c.seqops==[0]

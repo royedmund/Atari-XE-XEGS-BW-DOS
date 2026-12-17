@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 import pico_bus as bus
 import pico_ui as ui
+import pico_panel as style
 from asm6502 import ASM,seg
 
 BASE,BUF,SCREEN,DL,CH=0x4000,0x6000,0x8000,0x8400,0x2fc
@@ -18,7 +19,7 @@ def build(name):
     ipconfig=name=='IPCONFIG'
     a=ASM(BASE)
     E,L,I,R,A=a.e,a.label,a.i,a.r,a.a
-    panel=ui.UI(a,SCREEN)
+    panel=ui.UI(a,SCREEN) if term else style.Panel(a,SCREEN,((4,6,8), (11,13,14,16,17) if ping else (13,14,16,17), (20,22) if ping else (19,22)))
     def put(p,v):
         I(0xa9,v);A(0x8d,p)
     def js(s):A(0x20,s)
@@ -43,7 +44,7 @@ def build(name):
         put(SHFLOK,0)  # K: handles Shift, Caps and Ctrl normally
         put('live',0)
     put(0x22f,0);js('frame');js('menu')
-    for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,0xe0),*ui.PALETTE,(0x26f,0),(0x22f,0x22)]:
+    for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,0xe0 if term else style.FONT>>8),*(ui.PALETTE if term else style.PALETTE),(0x26f,0),(0x22f,0x22)]:
         put(p,v)
     put(CH,255);put('action',11 if wide else op);put('tag',0x58)
     L('loop')
@@ -95,15 +96,35 @@ def build(name):
         A(0xad,'live');R(0xf0,'status')
         js('update80');j('loop')
         L('status')
+    if not term:
+        # Only the path/host and result fields can use all 40 columns.
+        # Wrap their last two characters, preserving mixed case and rails.
+        A(0xad,BUF+5)
+        for row in (13,16):
+            I(0xc9,row);R(0xd0,'other'+str(row))
+            for i in range(2):
+                A(0xad,BUF+46+i);A(0x8d,SCREEN+40*(row+1)+1+i)
+            j('copy_status')
+            L('other'+str(row))
+        for row in (4,6,8):
+            I(0xc9,row);R(0xf0,'copy_status')
+        j('loop')
+        L('copy_status')
     A(0xae,BUF+5);I(0xe0,24);far(0xb0,'loop')
     for i,label in enumerate(('low','high')):
         A(0xbd,label);A(0x8d,'store',1+i)
-    I(0xa2,39);L('copy');A(0xbd,BUF+8)
-    L('store');A(0x9d,SCREEN);E(0xca);R(0x10,'copy');j('loop')
+    I(0xa2,39 if term else 37);L('copy');A(0xbd,BUF+8)
+    L('store');A(0x9d,SCREEN if term else SCREEN+1);E(0xca);R(0x10,'copy');j('loop')
     L('error')
     if wide:js('normal')
-    js('clear');panel.text(9,3,'CHECK WI-FI / NEED 2 W FW 0.7.4+' if wide else 'PING NEEDS PICO 2 W FW 0.7.2+' if ping else 'NO WI-FI RESPONSE / PICO 2 W')
-    panel.text(12,3,'PRESS ANY KEY TO EXIT')
+    js('clear')
+    if term:
+        panel.text(9,3,'CHECK WI-FI / NEED 2 W FW 0.7.4+' if wide else 'NO WI-FI RESPONSE / PICO 2 W')
+        panel.text(12,3,'PRESS ANY KEY TO EXIT')
+    else:
+        panel.text(0,0,ui.title('WI-FI','0.7.2'))
+        panel.text(6,1,'PING NEEDS PICO 2 W FW 0.7.2+' if ping else 'NO WI-FI RESPONSE / PICO 2 W')
+        panel.text(13,1,'PRESS ANY KEY TO EXIT')
     L('wait');A(0xad,CH);I(0xc9,255);R(0xf0,'wait');j('restore')
     L('exit');put('tag',0x58);I(0xa9,2);js('transfer')
     L('restore');cio(12);put(0x22f,0);js('frame')
@@ -124,19 +145,19 @@ def build(name):
         panel.text(20,0,'ESC CLEAR     SELECT DISCONNECT / EXIT')
         panel.text(22,0,'TELNET IS PLAIN TEXT')
     elif ping:
-        panel.text(11,0,'HOST OR IPV4   /   BLANK FOR GATEWAY')
-        panel.text(20,0,'RETURN   SEND ONE ECHO')
-        panel.text(22,0,ui.options('ESC CLEAR     SELECT EXIT'))
+        panel.text(11,1,'HOST OR IPV4   /   BLANK FOR GATEWAY')
+        panel.text(20,1,ui.options('RETURN   SEND ONE ECHO'))
+        panel.text(22,1,ui.options('ESC CLEAR     SELECT EXIT'))
     elif ipconfig:
-        panel.text(19,0,'IP ADDRESS ASSIGNED BY DHCP')
-        panel.text(22,0,ui.options('R RETRY     ESC EXIT'))
+        panel.text(19,1,'IP ADDRESS ASSIGNED BY DHCP')
+        panel.text(22,1,ui.options('R RETRY     ESC EXIT'))
     else:
-        panel.text(19,0,'G DOWNLOADS TO SD TRANSFER' if op==8 else 'RUN WIFISYNC FOR FILE TRANSFERS' if op==5 else 'SELECT CLOSES THIS SESSION')
-        panel.text(22,0,ui.options('R RETRY   '+('' if op==5 else 'G GET FILE' if op==8 else 'S SYNC NOW')+'   ESC EXIT'))
+        panel.text(19,1,'G DOWNLOADS TO SD TRANSFER' if op==8 else 'RUN WIFISYNC FOR FILE TRANSFERS' if op==5 else 'SELECT CLOSES THIS SESSION')
+        panel.text(22,1,ui.options('R RETRY   '+('' if op==5 else 'G GET FILE' if op==8 else 'S SYNC NOW')+'   ESC EXIT'))
     E(0x60);panel.frame(0x14)
     bus.emit(a,'transfer','wifi',BUF,high='tag')
     for shift,label in ((0,'low'),(8,'high')):
-        L(label);E(*[((SCREEN+40*i)>>shift)&255 for i in range(24)])
+        L(label);E(*[((SCREEN+40*i+(0 if term else 1))>>shift)&255 for i in range(24)])
     L('keyboard');E(75,58,155)
     L('saved');E(*bytes(len(regs)))
     for label in ('tag','action','live','key'):L(label);E(0)
@@ -148,7 +169,7 @@ def build(name):
     code=panel.finish()
     assert BASE+len(code)<(0x5000 if wide else BUF)
     extra=telnet80.segments() if wide else b''
-    return b'\xff\xff'+seg(BASE,code)+seg(DL,ui.display(SCREEN,DL))+extra+seg(0x2e0,bytes([0,BASE>>8]))
+    return b'\xff\xff'+seg(BASE,code)+(seg(DL,ui.display(SCREEN,DL)) if term else panel.segments(DL))+extra+seg(0x2e0,bytes([0,BASE>>8]))
 
 if __name__=='__main__':
     for app in (*APPS,'TELNET80'):

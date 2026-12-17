@@ -3,6 +3,7 @@
 from pathlib import Path
 import argparse
 import pico_ui as ui
+import pico_panel as style
 import pico_bus
 from asm6502 import ASM,seg
 BASE=0x4000; SCREEN=0x8000; DL=0x8400; REPLY=0x6000; CH=0x2fc; RTC=0x14
@@ -13,7 +14,7 @@ def build():
     def load(p,d=0): A(0xad,p,d)
     def jsr(p): A(0x20,p)
     def jmp(p): A(0x4c,p)
-    panel_ui = ui.UI(a, SCREEN)
+    panel_ui = style.Panel(a,SCREEN,((1,3,4),range(6,13),(15,16,17),(21,),(23,)))
     text = panel_ui.text
     def hexat(p,row,col):
         load(p);jsr('hexbyte');A(0x8d,SCREEN+row*40+col+1);E(0x8a);A(0x8d,SCREEN+row*40+col)
@@ -22,7 +23,7 @@ def build():
     L('start');E(0xd8)
     for i,p in enumerate(regs):load(p);A(0x8d,'saved',i)
     setb(0x22f,0);jsr('frame')
-    for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,0xe0),*ui.PALETTE,(0x22f,0x22)]:setb(p,v)
+    for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,style.FONT>>8),*style.PALETTE,(0x22f,0x22)]:setb(p,v)
     I(0xa2,0);I(0xa9,0);L('clear');
     for p in range(0,1024,256):A(0x9d,SCREEN+p)
     E(0xe8);R(0xd0,'clear')
@@ -30,7 +31,7 @@ def build():
     text(1,2,'INSPIRED BY IVO VAN POORTEN MIDIMON')
     text(3,2,'FLAGS: 00   QUEUE: 00   COUNT: 00')
     text(4,2,'DROPPED: 00000000   BAD: 00000000')
-    text(6,2,'TIME (MS HEX)   CIN ST D1 D2')
+    text(6,2,'TIME (MS HEX)   CIN ST D1 D2  VEL')
     text(15,2,'FLAGS: 01 INPUT 02 PLAYING 04 FAULT')
     text(16,2,'08 = CAPTURE LEASE ACTIVE')
     text(17,2,'MIDI IN ONLY - NO THRU OR RECORDING')
@@ -44,11 +45,14 @@ def build():
     for j in range(4):hexat(REPLY+11-j,4,11+2*j);hexat(REPLY+15-j,4,27+2*j)
     load(REPLY+6);R(0xd0,'rows');jmp('idle');L('rows')
     # Update the latest nonempty batch only; old rows are cleared on a shorter batch.
-    I(0xa2,0);I(0xa9,0);L('clear_rows');A(0x9d,SCREEN+7*40);E(0xe8);I(0xe0,240);R(0xd0,'clear_rows')
+    I(0xa2,0);I(0xa9,0);L('clear_rows')
+    for row in range(7,13):A(0x9d,SCREEN+row*40+1)
+    E(0xe8);I(0xe0,38);R(0xd0,'clear_rows')
     for i in range(6):
         load(REPLY+6);I(0xc9,i+1);R(0xb0,f'row{i}');jmp('idle');L(f'row{i}')
         for j in range(4):hexat(REPLY+16+8*i+3-j,7+i,2+2*j)
         for j in range(4):hexat(REPLY+20+8*i+j,7+i,18+3*j)
+        panel_ui.velocity(7+i,REPLY+21+8*i,REPLY+23+8*i)
     L('idle');load(SCREEN+21*40+10);I(0xc9,ord('C')-32);R(0xd0,'status_ready');text(21,2,'STATUS: POLLING - PLAY KEYBOARD     ');L('status_ready');jsr('frame');jmp('loop')
     L('fatal');text(21,2,'RX PROTOCOL/SIO ERROR - ESC EXIT    ')
     L('fatal_wait');load(CH);I(0xc9,28);R(0xd0,'fatal_wait');jmp('restore')
@@ -61,8 +65,7 @@ def build():
     panel_ui.hexbyte()
     L('saved');E(*([0]*len(regs)))
     code=panel_ui.finish();assert BASE+len(code)<=REPLY
-    dl=ui.display(SCREEN, DL)
-    return b'\xff\xff'+seg(BASE,code)+seg(REPLY,bytes(64))+seg(SCREEN,bytes(1024))+seg(DL,dl)+seg(0x2e0,bytes([BASE&255,BASE>>8])),a.labels
+    return b'\xff\xff'+seg(BASE,code)+seg(REPLY,bytes(64))+seg(SCREEN,bytes(1024))+panel_ui.segments(DL)+seg(0x2e0,bytes([BASE&255,BASE>>8])),a.labels
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('output',type=Path,nargs='?',default=Path('MIDIMON.XEX'));args=p.parse_args();data,_=build();args.output.write_bytes(data);print(args.output,len(data))

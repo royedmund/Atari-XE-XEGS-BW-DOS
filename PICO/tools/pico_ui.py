@@ -26,7 +26,7 @@ def title(name, version):
 def options(s):
     """Inverse key legends, preserving column positions and existing shortcuts."""
     data = bytearray(codes(s))
-    for match in re.finditer(r'(?<!\S)(?:ESC/R|ESC|SPACE|RETURN|N/P|N/B|\+/-|[A-Z1-3])(?= )', s):
+    for match in re.finditer(r'(?<!\S)(?:SELECT|ESC/R|ESC|SPACE|RETURN|N/P|N/B|\+/-|[A-Z1-3])(?= )', s):
         for i in range(*match.span()):
             data[i] |= 128
     return bytes(data)
@@ -112,21 +112,22 @@ class UI:
         a.label('ui_hex')
         a.e(*codes('0123456789ABCDEF'))
 
-    def progress(self, row, col, source, maximum, width=BAR_WIDTH):
+    def progress(self, row, col, source, maximum, width=BAR_WIDTH, *, glyphs=(59,14,SOLID_SCREEN,61)):
         """Emit a bounded bar. Caller provides completed count in absolute RAM."""
         if not (0 <= col <= 40-width-2 and 0 <= row < 24):
             raise ValueError('bar outside screen')
         a = self.a
         tag = 'ui_bar_'+str(len(a.b))
-        self.text(row,col,'[')
-        self.text(row,col+width+1,']')
+        left, empty, full, right = glyphs
+        self.text(row,col,bytes([left]))
+        self.text(row,col+width+1,bytes([right]))
         a.i(0xa2,0)
         a.label(tag)
         a.a(0xad,source)
         a.a(0xdd,tag+'_limits')
-        a.i(0xa9,ord(EMPTY)-32)
+        a.i(0xa9,empty)
         a.r(0x90,tag+'_write')
-        a.i(0xa9,SOLID_SCREEN)
+        a.i(0xa9,full)
         a.label(tag+'_write')
         a.a(0x9d,self.screen+40*row+col+1)
         a.e(0xe8)

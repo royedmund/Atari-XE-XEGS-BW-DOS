@@ -24,8 +24,8 @@ if __name__=='__main__':
     c=CPU();c.run_to('loop');assert c.commands==[0,2]
     c.events=[[9,0x90,60,90],[9,0x90,60,0],[11,0xb0,7,80],[11,0xb0,64,127],[14,0xe0,0,64],[12,0xc0,40,0]]
     c.step();c.run_to('loop');assert c.commands[-1]==4
-    for row,name in enumerate(['NOTE ON','NOTE OFF','VOLUME','SUSTAIN','BEND','PROGRAM'],7):assert c.line(row)[31:].strip()==name,c.line(row)
-    c.events=[[9,0x99,36,100]];c.step();c.run_to('loop');assert 'NOTE ON' in c.line(7) and not c.line(8).strip()
+    for row,name in enumerate(['NOTE ON','NOTE OFF','VOLUME','SUSTAIN','BEND','PROGRAM'],7):assert c.line(row)[31:39].strip()==name,c.line(row)
+    c.events=[[9,0x99,36,100]];c.step();c.run_to('loop');assert 'NOTE ON' in c.line(7) and not c.line(8)[1:39].strip()
     c.m[CH]=28;c.step();c.run_to();assert c.exited and c.commands[-1]==2 and [c.m[p] for p in c.regs]==c.saved
     c=CPU();c.run_to('loop');c.m[CH]=40;c.step();c.run_to();assert c.exited and c.commands[-1]==2
     c=CPU(fail=True);c.run_to('fatal_wait');c.m[CH]=28;c.run_to();assert c.exited

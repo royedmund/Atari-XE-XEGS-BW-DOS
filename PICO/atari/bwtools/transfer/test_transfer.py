@@ -153,9 +153,9 @@ if __name__=='__main__':
         for n in (0,1,127,128,129,259,2048,2049,8193):
             v=bytes(i%256 for i in range(n));c=TransferCPU(exp,v,listing_available=False).run()
             # Compare layout after checking the actual inverse-space ATASCII.
-            if not exp:
-                assert b'#' not in c.screen and b'\xa0'*16 in c.screen and c.reboot
-                c.screen=c.screen.replace(b'\xa0',b'#')
+            assert b'#' not in c.screen and b'\xa0'*16 in c.screen
+            if not exp:assert c.reboot
+            c.screen=c.screen.replace(b'\xa0',b'#')
             assert f'DONE [################] {n:07d} B'.encode() in c.screen,(exp,n,c.screen)
             assert b'COPY [................] 0000000 B' in c.screen
             if n>=128:assert b'COPY [#...............] 0000128 B' in c.screen
@@ -164,9 +164,8 @@ if __name__=='__main__':
             assert c.screen.count(b'\x1e')==33*((n+127)//128+1)
         for fail in ((0x64 if exp else 0x62,1),(0x65,1)):
             c=TransferCPU(exp,bytes(259),fail_cmd=fail,listing_available=False).run()
-            if not exp:
-                assert not c.reboot
-                c.screen=c.screen.replace(b'\xa0',b'#')
+            if not exp:assert not c.reboot
+            c.screen=c.screen.replace(b'\xa0',b'#')
             assert b'DONE [' not in c.screen and b'Transfer failed' in c.screen and c.mode==0
             assert b'COPY [#...............] 0000128 B' in c.screen
     for answer in ('Y','y'):
@@ -191,7 +190,7 @@ if __name__=='__main__':
         c=TransferCPU(False,payload,extra_entries={'OTHER.BIN':b'X'}).run()
         assert c.atr['D4:TEST.BIN']==payload and (0x67,1) in c.commands
         assert c.reboot and c.screen.startswith(b'\x7d\xa0\xd0\xc9\xc3\xcf')
-        assert c.m[0x2c5:0x2c9]==bytes([0x9e,0x94,0,0x94])
+        assert c.m[0x2c5:0x2c9]==bytes([0x9e,0x82,0,0x82])
         assert b'DONE ['+b'\xa0'*16+b']' in c.screen
         c.screen=c.screen.replace(b'\xa0',b'#')
         for copied in range(128,n,128):

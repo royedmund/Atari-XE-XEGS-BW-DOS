@@ -3,6 +3,7 @@
 import argparse
 from pathlib import Path
 import pico_ui as ui
+import pico_panel as style
 import pico_bus
 from asm6502 import ASM,seg
 BASE=0x4000; REPLY=0x6000; SCREEN=0x8000; DL=0x8400; CH=0x2fc; RTC=0x14
@@ -13,7 +14,7 @@ def build(dump=False):
     def ld(p,d=0):A(0xad,p,d)
     def js(p):A(0x20,p)
     def jmp(p):A(0x4c,p)
-    panel_ui = ui.UI(a, SCREEN)
+    panel_ui = style.Panel(a,SCREEN,(((2,4,5),range(6,16),range(17,21),(21,),(23,)) if dump else ((2,4,6),(8,10,12,14),(17,18,20),(23,))))
     text = panel_ui.text
     def hx(p,row,col):
         ld(p);js('hexbyte');A(0x8d,SCREEN+row*40+col+1);E(0x8a);A(0x8d,SCREEN+row*40+col)
@@ -31,7 +32,7 @@ def build(dump=False):
     L('start');E(0xd8)
     for i,p in enumerate(regs):ld(p);A(0x8d,'saved',i)
     sb(0x22f,0);js('frame')
-    for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,0xe0),*ui.PALETTE,(0x22f,0x22)]:sb(p,v)
+    for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,style.FONT>>8),*style.PALETTE,(0x22f,0x22)]:sb(p,v)
     L('again');I(0xa2,0);I(0xa9,0);L('clear')
     for p in range(0,1024,256):A(0x9d,SCREEN+p)
     E(0xe8);R(0xd0,'clear');sb(CH,255);sb('failed',0)
@@ -43,7 +44,7 @@ def build(dump=False):
         text(6,2,'PAGE:COUNT/CHECKSUM (HEX)')
         pages=(0,1,2,3,4,6,8,10,12,*range(13,29))
         for i,page in enumerate(pages):
-            row=7+i%9;col=(i//9)*13
+            row=7+i%9;col=2+(i//9)*13
             text(row,col,f'{page:02X}:--/--')
         text(17,2,'PATCH: ')
         for t in range(3):text(18+t,2,f'T{t+1} W:-- CUT:-- RES:-- AMP:--')
@@ -63,7 +64,7 @@ def build(dump=False):
         hx(REPLY+15,5,9);hx(REPLY+14,5,11);hx(REPLY+13,5,23)
         ld('state');I(0xc9,3);R(0xf0,'dumpdone');sb('failed',1);L('dumpdone')
         for i in range(25):
-            row=7+i%9;col=(i//9)*13
+            row=7+i%9;col=2+(i//9)*13
             hx(REPLY+16+i,row,col+3);hx(REPLY+41+i,row,col+6)
         request(7)
         I(0xa2,0);L('name');A(0xbd,REPLY+10);I(0xc9,32);R(0x90,'blank');I(0xc9,127);R(0xb0,'blank');I(0xc9,96);R(0x90,'convert');I(0x29,0xdf);L('convert');E(0x38);I(0xe9,32);jmp('name_store');L('blank');I(0xa9,0);L('name_store');A(0x9d,SCREEN+17*40+9);E(0xe8);I(0xe0,12);R(0xd0,'name');finish(7,17)
@@ -98,7 +99,6 @@ def build(dump=False):
     panel_ui.hexbyte()
     L('state');E(0);L('failed');E(0);L('tries');E(0);L('rounds');E(0);L('saved');E(*([0]*len(regs)))
     code=panel_ui.finish();assert BASE+len(code)<=REPLY
-    dl=ui.display(SCREEN, DL)
-    return b'\xff\xff'+seg(BASE,code)+seg(REPLY,bytes(76))+seg(SCREEN,bytes(1024))+seg(DL,dl)+seg(0x2e0,bytes([BASE&255,BASE>>8]))
+    return b'\xff\xff'+seg(BASE,code)+seg(REPLY,bytes(76))+seg(SCREEN,bytes(1024))+panel_ui.segments(DL)+seg(0x2e0,bytes([BASE&255,BASE>>8]))
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('output',type=Path,nargs='?',default=Path('GAIADIAG.XEX'));p.add_argument('--dump',action='store_true');args=p.parse_args();data=build(args.dump);args.output.write_bytes(data);print(args.output,len(data),'bytes')

@@ -62,12 +62,14 @@ class CPU:
         raise AssertionError('timeout')
     def line(self,row):return ''.join(chr(x+32) for x in self.m[SCREEN+row*40:SCREEN+(row+1)*40])
 if __name__=='__main__':
-    c=CPU();c.run_to('loop');assert c.commands==[0,2];assert c.m[0x2c5]==0x9e and c.m[0x2c6]==0x94 and c.m[0x2c8]==0x94;c.step();c.run_to('loop');assert c.commands[-1]==3
+    c=CPU();c.run_to('loop');assert c.commands==[0,2];assert c.m[0x2c5]==0x9e and c.m[0x2c6]==0x82 and c.m[0x2c8]==0x82;c.step();c.run_to('loop');assert c.commands[-1]==3
     assert 'FLAGS: 19   QUEUE: 03   COUNT: 02' in c.line(3),c.line(3)
     assert 'DROPPED: 00001234   BAD: 00005678' in c.line(4),c.line(4)
     assert '12345678        09 90 3C 64' in c.line(7),c.line(7)
     assert '12345679        08 80 3C 00' in c.line(8),c.line(8)
-    c.short=True;c.step();c.run_to('loop');assert not c.line(8).strip()
+    assert c.m[SCREEN+7*40+32:SCREEN+7*40+39]==bytes([80]*6+[0])
+    assert not any(c.m[SCREEN+8*40+32:SCREEN+8*40+39])
+    c.short=True;c.step();c.run_to('loop');assert not c.line(8)[1:39].strip()
     c.m[CH]=40;c.step();c.run_to('loop');assert c.commands[-2:]==[2,3]
     c.m[CH]=28;c.step();c.run_to();assert c.exited and c.commands[-1]==2 and [c.m[p] for p in c.regs]==c.saved
     c=CPU(fail=True);c.run_to('fatal_wait');assert 'RX PROTOCOL/SIO ERROR' in c.line(21);c.m[CH]=28;c.run_to();assert c.exited

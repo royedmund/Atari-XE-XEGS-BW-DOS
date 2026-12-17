@@ -32,7 +32,7 @@ def build(export=False,sync=False):
         addr(0x344,label);word(0x348,length);setb(0x342,11);M(0xa2,0);jsr(CIO);E(0xd8)
     # Without a directory size, show a cycling activity marker, not a
     # misleading percentage. The seven decimal digits count accepted bytes.
-    full=ord(ui.console_text([ui.SOLID_SCREEN])) if interactive_import else ord(ui.FULL)
+    full=ord(ui.console_text([ui.SOLID_SCREEN]))
     line_template=ui.console_progress()
     line_length=len(line_template)
     def get_line():
@@ -44,16 +44,16 @@ def build(export=False,sync=False):
     def close():jsr('close')
     def finish(commit):setb('finisharg',int(commit));xfer(0x65,8,'ident',aux='finisharg')
     L('start');E(0xd8)
-    if interactive_import:
-        # Wrap all DOS returns so a failed or cancelled transfer restores DARK too.
-        for i,(reg,value) in enumerate(ui.PALETTE):
-            load(reg);store('palette',i);setb(reg,value)
-        jsr('transfer')
-        for i,(reg,_) in enumerate(ui.PALETTE):
-            load('palette',i);store(reg)
-        E(0x60)
-        L('palette');E(*bytes(len(ui.PALETTE)))
-        L('transfer')
+    palette=((0x2c5,ui.INK),(0x2c6,0x82),(0x2c8,0x82))
+    # Wrap all DOS returns so a failed or cancelled transfer restores DARK too.
+    for i,(reg,value) in enumerate(palette):
+        load(reg);store('palette',i);setb(reg,value)
+    jsr('transfer')
+    for i,(reg,_) in enumerate(palette):
+        load('palette',i);store(reg)
+    E(0x60)
+    L('palette');E(*bytes(len(palette)))
+    L('transfer')
     for p in ['opened','session','block','status','count','created','progress_active']:setb(p,0)
     setb('block',0,1);setb('marker',15)
     for i in range(7):setb('digits',ord('0'),i)
@@ -62,12 +62,12 @@ def build(export=False,sync=False):
     if interactive_import:
         # Shorten the title padding for the 38-column E: editor margins.
         title=ui.title('IMPORT2','0.5')
-        say('\x7d'+ui.console_text(title[:30]+title[34:])+'\n\n'
+        say('\x7d'+ui.console_text(bytes(x|128 for x in title[:30]+title[34:]))+'\n\n'
             'SD /TRANSFER  ->  BW-DOS\n'
             'AUTO REBOOT AFTER SUCCESS\n\n')
     else:
         banner=ui.console_title('EXPORT2' if export else 'XFERSYNC', '0.2' if export else '0.3')
-        say('\n'+banner+'\n'+('BW-DOS -> SD /TRANSFER' if export else 'SD /TRANSFER -> BW-DOS')+'\n')
+        say('\n'+ui.console_text(bytes(x|128 for x in ui.codes(banner)))+'\n'+('BW-DOS -> SD /TRANSFER' if export else 'SD /TRANSFER -> BW-DOS')+'\n')
     load(I);eq(255,'channel_ok');say('IOCB 1 busy. Return to DOS.\n');E(0x60)
     L('channel_ok');xfer(0x60,8,'ident');require()
     for j,v in enumerate(b'XFER\x01\x80'):load('ident',j);M(0xc9,v);branch_if(0xd0,'protocol')
