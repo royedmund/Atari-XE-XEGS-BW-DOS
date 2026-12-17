@@ -28,7 +28,24 @@ static uint64_t nonce;
 static uint8_t last_tag,last_arg,cache[48];
 static char endpoint[40];
 static unsigned length,mode;
-static bool wide;
+static bool wide,packed80;
+static uint64_t burst_start,last_rx,hide_until;
+static unsigned burst_bytes;
+static void wide_receive(unsigned size){
+    uint64_t now=time_us_64();
+    if(!burst_bytes)burst_start=now;
+    burst_bytes+=size;
+    last_rx=now;
+    if(burst_bytes>=8)hide_until=now+275000;
+}
+static unsigned wide_update(uint8_t *out){
+    uint64_t now=time_us_64();
+    // Coalesce a fragmented redraw, but never starve a continuous stream.
+    if(burst_bytes>=8 && now-last_rx<8000 && now-burst_start<35000)return 255;
+    burst_bytes=0;
+    out[6]=console_scrolls();
+    return console_batch(out+8,now<hide_until);
+}
 static bool editing;
 #include "echo.h"
 
@@ -42,11 +59,13 @@ void telnet_out(const uint8_t *data,unsigned n){
 }
 static err_t receive(void *a,struct tcp_pcb *p,struct pbuf *b,err_t err){
     if(!b){drop("DISCONNECTED");return ERR_ABRT;}
+    if(wide)wide_receive(b->tot_len);
     for(struct pbuf *q=b;q;q=q->next)
         for(unsigned i=0;i<q->len;i++)console_feed(((uint8_t*)q->payload)[i]);
     tcp_recved(p,b->tot_len);pbuf_free(b);return ERR_OK;
 }
 static err_t joined(void *a,struct tcp_pcb *p,err_t e){
+    burst_bytes=0;hide_until=0;packed80=false;
     timeout=0;connected=true;session="ONLINE";console_start(wide);tcp_nagle_disable(p);
     return ERR_OK;
 }
@@ -246,9 +265,10 @@ bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
     out[3]=online;out[4]=connected;
     if(mode==1&&wide){
         out[7]=80;
-        if(connected)out[6]=console_scrolls();
+        if(connected && !(tag&2) && arg==12)packed80=true;
+        if(connected && !packed80)out[6]=console_scrolls();
     }
-    if(connected)out[5]=console_row(out+8);
+    if(connected)out[5]=(wide&&packed80)?wide_update(out):console_row(out+8);
     else{
         static unsigned row;
         char line[84]={0};

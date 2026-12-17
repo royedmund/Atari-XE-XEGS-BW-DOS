@@ -121,7 +121,23 @@ int main(void){
     assert(wifi_reply(0,88,out)&&out[6]==1&&out[5]==255);
     assert(wifi_reply(0,88,out)&&out[6]==1); // retransmit the same scroll
     assert(wifi_reply(0,89,out)&&!out[6]&&out[5]==255);
-    assert(wifi_reply(2,88,out));
+    console_start(true);
+    wide_receive(24);
+    for(const char *p="AB\033[3;1HCD";*p;p++)console_feed(*p);
+    assert(wifi_reply(12,88,out)&&out[5]==255);
+    now+=9000;
+    assert(wifi_reply(12,89,out)&&out[5]==254);
+    assert(!memcmp(out+8,(uint8_t[]){0,0,1,33,34,4,0,1,35,36,255},11));
+    uint8_t saved[48];memcpy(saved,out,48);
+    assert(wifi_reply(12,89,out)&&!memcmp(out,saved,48));
+    assert(wifi_reply(12,88,out)&&out[5]==255);
+    now+=280000;
+    assert(wifi_reply(12,89,out)&&out[5]==254&&out[8]==4&&out[9]==1&&out[11]==128);
+    wide_receive(100);
+    for(const char *p="\033[2J";*p;p++)console_feed(*p);
+    now+=36000;wide_receive(100);
+    assert(wifi_reply(12,88,out)&&out[5]==254&&out[8]==64&&out[11]==68);
+    assert(wifi_reply(2,89,out));
     assert(wifi_reply(4,88,out)&&!out[7]);
     joined(NULL,NULL,0);
     assert(wifi_reply(0,89,out)&&out[5]==0&&out[8]==128);

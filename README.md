@@ -2,7 +2,7 @@
 
 **Atari XL/XE/XEGS with Raspberry Pi Pico 2 W** · BW-DOS 1.5, SIO storage, USB-MIDI and Wi-Fi networking.
 
-**Wi-Fi release 0.7.10** · Windows Wi-Fi File Manager 1.2 · PCSYNC 1.2 · PICOBUS 1.1. The previous 0.7.6 build demonstrated wireless D2 installation on hardware. Test this release on a backed-up system.
+**Wi-Fi release 0.7.11** · Windows Wi-Fi File Manager 1.2 · PCSYNC 1.2 · PICOBUS 1.1. The previous 0.7.6 build demonstrated wireless D2 installation on hardware. Test this release on a backed-up system.
 
 The default image starts with `MAN HELP` only. Existing installations can keep their image and Wi-Fi settings. Updating firmware leaves files on the card in place. See the [image migration guide](DISKS/README.md#v003--organised-bw-dos-commands) to clean up a backup.
 
@@ -15,7 +15,7 @@ The default image starts with `MAN HELP` only. Existing installations can keep t
 
 Use `D2:>COMMS>PCSYNC` and press **W**, or start `WIFISYNC`. Only enable `WIRELESS_UPDATE=YES` for staging on a trusted LAN. Exit sharing before confirming installation in PICOUPD. [Procedure and recovery](PICO/docs/pcsync-update.md).
 
-## Pico 2 W Wi-Fi · 0.7.10
+## Pico 2 W Wi-Fi · 0.7.11
 
 [Installation and commands](PICO/docs/wifi.md) · [SD configuration template](PICO/firmware/wifi/WIFI.CFG.example) · [Firmware builds](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml) · [Atari and Windows builds](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi-client.yml)
 
@@ -31,7 +31,7 @@ Wi-Fi starts when you launch a network app and shuts down on exit. Legacy `AUTOC
 | IPCONFIG | Show the assigned IPv4 address and gateway. |
 | PING | Enter a host and press RETURN, or press RETURN alone to test the gateway. Requires 0.7.2. |
 | TELNET | Enter a BBS host and optional port in the 40-column terminal. SELECT exits. |
-| TELNET80 | Experimental 80 × 25 bitmap terminal. Requires Pico 2 W firmware 0.7.4. |
+| TELNET80 | Experimental 80 × 25 bitmap terminal. Use 0.7.11 for packed screen updates. |
 | FTP | Press G to download the configured file to the SD TRANSFER folder. |
 | NETTIME | Request network time. |
 
@@ -40,7 +40,7 @@ Use a spare Pico 2 W and a backed-up SD copy for commissioning. The Windows clie
 ### Wi-Fi File Manager and WIFISYNC
 
 Use the [Windows and Atari clients](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi-client.yml)
-with [Pico 2 W firmware 0.7.10](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml).
+with [Pico 2 W firmware 0.7.11](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml).
 Windows versions 1.1 and 1.2 use the same WF2 protocol. Upgrading from 0.7.6 only requires the new firmware. Replace PICOBUS.COM in D2:>TOOLS for the updated dashboard.
 
 1. Back up the card. For a first client installation, power off and copy the newer ATARISIO.UPD into the
@@ -88,11 +88,21 @@ Try `seq 1 100` for scrolling. If the server ignores negotiation, use
 reverse video and a subset of ANSI cursor and erase commands.
 
 WF1 action 11 selects wide mode. Reply byte 7 confirms width 80. While connected,
-byte 6 counts pending line scrolls and byte 5 selects one changed 40-cell block
-(0–49, or 255 for none). Apply scrolls first, including on an otherwise idle reply.
+action 12 opts into packed updates on firmware 0.7.11. Older clients and firmware
+can still exchange single blocks. Byte 6 counts pending line scrolls. Apply scrolls
+first, even on an otherwise idle reply. Byte 5 is 0–49 for a raw 40-cell block,
+255 for idle or 254 for packed runs. Each run contains a block number, first
+character pair and pair count, followed by two glyphs per pair. Bit 6 of the
+block number means fill with spaces and omit the glyph bytes. A 255 terminator
+ends a short payload. No run crosses a block boundary.
 Glyphs use ASCII minus 32 with bit 7 for reverse video. The Atari rotates display
 list pointers and clears only recycled strips. Bursts may skip intermediate states
-as the Pico coalesces output. A fully changed screen takes up to 50 data replies.
+as the Pico coalesces output. Bursts of eight or more bytes hide the cursor for
+275 ms after the last burst, respecting the server's cursor setting. Up to eight
+isolated pairs or thirteen blank half-rows fit in one packet. A dense screen of
+2,000 new non-space glyphs still needs 50 replies. The lower luminance and
+revised glyphs target composite displays. Test on real hardware before judging
+fringing, latency or sustained animation speed.
 
 ### Wi-Fi setup details
 

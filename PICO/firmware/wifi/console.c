@@ -170,3 +170,49 @@ unsigned console_row(uint8_t *dest){
     }
     return 255;
 }
+
+/* WF1 wide poll 12. Take one coherent image per transaction after TCP
+ * coalescing. Compare pairs (one ANTIC byte) with the Atari's last image.
+ * Re-scan from the first unsent block next poll, skipping superseded frames.
+ * 254 = packed [block + 64 if blank, first pair, pair count, literal pairs].
+ * 255 terminates a partial packet. Dense blocks retain the legacy encoding. */
+unsigned console_batch(uint8_t dest[40],bool quiet_cursor){
+    static uint8_t frame[2000];
+    if(cols!=80)return 255;
+    memcpy(frame,screen,sizeof frame);
+    if(visible&&!quiet_cursor)frame[y*80+x]^=128;
+    unsigned used=0;
+    memset(dest,255,40);
+    for(unsigned scan=0;scan<50;scan++){
+        unsigned block=next;
+        uint8_t *src=frame+40*block,*old=sent+40*block;
+        if(!memcmp(src,old,40)){next=(block+1)%50;continue;}
+        unsigned i=0;
+        unsigned base=used;
+        while(i<40){
+            if(!memcmp(src+i,old+i,2)){i+=2;continue;}
+            unsigned start=i;
+            bool blank=!src[i]&&!src[i+1];
+            do{
+                i+=2;
+            }while(i<40 && memcmp(src+i,old+i,2) &&
+                   (!blank || (!src[i]&&!src[i+1])));
+            unsigned n=i-start;
+            if(!base && used+3+(blank?0:n)>40){
+                // Fragmented dense text costs more as runs. Replace any
+                // partial records for this block with the original 40 bytes.
+                memcpy(dest,src,40);memcpy(old,src,40);
+                next=(block+1)%50;
+                return block;
+            }
+            if(used+3+(blank?0:n)>40)return 254;
+            dest[used++]=block+(blank?64:0);
+            dest[used++]=start/2;
+            dest[used++]=n/2;
+            if(!blank){memcpy(dest+used,src+start,n);used+=n;}
+            memcpy(old+start,src+start,n);
+        }
+        next=(block+1)%50;
+    }
+    return used?254:255;
+}

@@ -16,3 +16,4 @@ void console_feed(uint8_t c);
 unsigned console_row(uint8_t *dest);
 void console_start(bool wide);
 unsigned console_scrolls(void);
+unsigned console_batch(uint8_t dest[40],bool quiet_cursor);

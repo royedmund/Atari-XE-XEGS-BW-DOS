@@ -1,4 +1,4 @@
-# Pico 2 W · Wi-Fi 0.7.10
+# Pico 2 W · Wi-Fi 0.7.11
 
 Use a backed-up card for commissioning. Keep a known working firmware and disk image for recovery.
 
@@ -28,6 +28,7 @@ Exiting an app or missing its three-second heartbeat closes its services. The Pi
 | IPCONFIG | Show Wi-Fi status, DHCP IPv4 address and gateway. R retries the connection. | ESC or SELECT |
 | PING | Wait for an IP. Type an IPv4 address or hostname and press RETURN for one echo. A blank entry tests the local gateway. ESC clears the target. | SELECT |
 | TELNET (also WIFITERM) | Type a hostname or IPv4 address with optional port, then RETURN. An empty entry uses HOST and PORT from WIFI.CFG. ESC clears the entry before connection. | SELECT |
+| TELNET80 | 80 × 25 terminal with packed updates in 0.7.11. Install the matching TELNET80.COM in D2:>COMMS. | SELECT |
 | NETTIME | Request NTP time and show the Pico clock. S requests another sync. Australia/Sydney uses the current NSW daylight-saving rule. UTC is also supported. | ESC or SELECT |
 | FTP | Press G after connection to fetch the configured FTP_PATH into the physical SD TRANSFER folder. | ESC or SELECT |
 
@@ -44,7 +45,7 @@ FTP supports one passive EPSV binary download at a time on port 21. Set FTP_HOST
 If Windows reports SYNC STALE, check the foreground Atari session and reconnect once sharing is ready.
 
 
-Use firmware 0.7.10 and PicoSIO-WiFi 1.2 together. [Installation and upgrade](../../README.md#wi-fi-file-manager-and-wifisync).
+Use firmware 0.7.11 and PicoSIO-WiFi 1.2 together. [Installation and upgrade](../../README.md#wi-fi-file-manager-and-wifisync).
 Keep the Wi-Fi password. Set FILE_MANAGER=YES and keep WIRELESS_UPDATE=NO for file transfers.
 Run WIFISYNC, or start PCSYNC and press W. Both display the Pico IP on launch and refresh after DHCP.
 Enter that address in Windows and click Connect. Press SELECT to exit when idle.

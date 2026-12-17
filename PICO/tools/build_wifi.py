@@ -68,7 +68,13 @@ def build(name):
             I(0xc9,ord('G' if op==8 else 'S'));R(0xd0,'send')
             put('action',9 if op==8 else 3)
     L('send')
-    A(0xad,'action');js('transfer');far(0xf0,'error')
+    A(0xad,'action')
+    if wide:
+        # AUX1=12 opts in to packed updates. Old firmware treats it as a poll.
+        R(0xd0,'invoke');A(0xad,'tag');I(0x29,2);R(0xf0,'batch')
+        I(0xa9,0);j('invoke')  # preserve a literal NUL keystroke
+        L('batch');I(0xa9,12);L('invoke')
+    js('transfer');far(0xf0,'error')
     put('action',0)
     A(0xad,'tag');I(0x29,0xfd);I(0x49,1);A(0x8d,'tag')
     if wide:
@@ -79,7 +85,7 @@ def build(name):
         put(SHFLOK,0)  # New connection only. Honour later Caps changes.
         if wide:
             js('bitmap')
-            put(0x2c5,14);put(0x2c6,0);put(0x2c8,0)
+            put(0x2c5,12);put(0x2c6,0);put(0x2c8,0)
             put(0x231,telnet80.LIST>>8)
         else:js('clear')
         j('row')
@@ -112,7 +118,7 @@ def build(name):
     js('clear')
     title={4:'TELNET  /  40 X 24',5:'IP CONFIG' if ipconfig else 'WI-FI',6:'NETWORK TIME',8:'FTP GET',10:'PING  /  IPV4'}
     if wide:title[4]='TELNET  /  80 X 25'
-    panel.text(0,0,ui.title(title[op],'0.7.4' if term else '0.7.2'))
+    panel.text(0,0,ui.title(title[op],'0.7.11' if wide else '0.7.4' if term else '0.7.2'))
     if term:
         panel.text(11,0,'BBS HOST:PORT    OR RETURN FOR DEFAULT')
         panel.text(20,0,'ESC CLEAR     SELECT DISCONNECT / EXIT')

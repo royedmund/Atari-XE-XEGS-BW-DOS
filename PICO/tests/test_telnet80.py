@@ -47,6 +47,25 @@ def exercise():
     packet()
     assert m[0x230:0x232]==[0,LIST>>8]
     rows=list(STRIPS)
+    assert m[0x30a]==12 and m[0x2c5]==12
+    def batch(*values):
+        return packet(254,list(values)+[255]*(40-len(values)))
+    # Eight non-adjacent edits, including inverse space at the bottom right.
+    changes=[]
+    for b in (0,3,8,15,22,31,46,49):
+        changes.extend([b,19,1,128,128])
+    print('Eight-row update cycles',batch(*changes))
+    for b in range(50):
+        value=255 if b in changes[::5] else 0
+        for y in range(8):
+            assert m[rows[b//2]+20*(b%2)+19+y*40]==value
+    batch(64,0,20,67,19,1,49,0,2,128,0,0,128)
+    assert m[rows[0]+19]==m[rows[1]+39]==0
+    assert m[rows[24]+20:rows[24]+22]==[240,15]
+    for bad in ([50,0,1,128,128],[0,0,0],[0,19,2],[0,0,19],[64,255,1]):
+        old=m[rows[0]:rows[0]+320]
+        batch(*bad)
+        assert old==m[rows[0]:rows[0]+320]
     times=[]
     for block in range(50):
         codes=[(i+40*block)%95 | (128 if i%3==0 else 0) for i in range(40)]
