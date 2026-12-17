@@ -15,8 +15,7 @@ enum {ERR_OK=0,FR_OK=0,ERR_ABRT=-1,ERR_INPROGRESS=-2,FA_READ=1,CYW43_LINK_UP=3,
 static unsigned starts,stops,lookups,gets;
 static bool files;
 static uint64_t now;
-static const char text[]="SSID=Lab\nPASSWORD=demo-pass\nFILE_MANAGER=YES\n"
-    "FILE_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n";
+static const char text[]="SSID=Lab\nPASSWORD=demo-pass\nFILE_MANAGER=YES\n";
 #define f_open(...) 0
 #define f_close(...)
 #define f_read(f,b,s,n) (memcpy(b,text,sizeof text-1),*(n)=sizeof text-1,0)
@@ -66,7 +65,9 @@ static uint64_t time_us_64(void){return now;}
 #define cyw43_arch_wifi_connect_async(...) 0
 #define netif_default 1
 #define ip4addr_ntoa(...) "192.168.1.31"
-void wifi_files(bool ok,bool on,const char *key,bool updates){files=on;}
+static bool armed;
+bool pc_wifi_ready(void){return armed;}
+void wifi_files(bool ok,bool on,bool updates){files=on;}
 void ftp_stop(void){}
 void ftp_poll(void){}
 void ftp_begin(const Settings *cfg){gets++;}
@@ -81,7 +82,9 @@ int main(void){
     assert(ready&&online&&!wifi_active&&!files&&!lookups&&starts==1);
     assert(wifi_reply(5,88,out));wifi_poll(true);
     assert(starts==1&&!files&&!lookups);
-    assert(wifi_reply(0,89,out)&&out[5]==6&&out[16]=='1'-32);
+    assert(out[5]==6&&out[16]=='1'-32);
+    assert(wifi_reply(7,89,out));wifi_poll(true);assert(!files);
+    armed=true;
     assert(wifi_reply(7,88,out));wifi_poll(true);assert(files);
     assert(wifi_reply(7,88,out));wifi_poll(true);assert(files);
     now=3000001;wifi_poll(true);

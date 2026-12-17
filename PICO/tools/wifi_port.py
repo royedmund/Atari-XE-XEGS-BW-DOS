@@ -1,29 +1,23 @@
-"""Authenticated line transport for PicoSIO over a trusted private LAN."""
-import hmac
+"""WF2 stop-and-wait transport for an explicitly opened, trusted LAN session."""
 import ipaddress
 import re
 import socket
 
+PRIVATE=tuple(map(ipaddress.IPv4Network,('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16')))
 
 class WifiPort:
     wireless=True
 
-    def __init__(self,address,key):
+    def __init__(self,address):
         ip=ipaddress.IPv4Address(address)
-        if not ip.is_private or ip.is_multicast or ip.is_unspecified:
-            raise ValueError('Enter the private IPv4 address shown by WIFI.COM')
-        if not re.fullmatch('[0-9a-fA-F]{64}',key):
-            raise ValueError('Paste the 64 character FILE_KEY from WIFI.CFG')
-        self.key=key.encode('ascii')
-        self.seq=0
+        if not any(ip in block for block in PRIVATE):
+            raise ValueError('Enter the private IPv4 address shown by PCSYNC or WIFISYNC.')
         self.sock=socket.create_connection((str(ip),2350),timeout=8)
         try:
             self.sock.setsockopt(socket.IPPROTO_TCP,socket.TCP_NODELAY,1)
             self.f=self.sock.makefile('rb')
-            hello=self.f.readline(48)
-            if not re.fullmatch(rb'WF1 [0-9a-f]{32}\n',hello):
-                raise OSError('Not a Pico Wi-Fi file session')
-            self.nonce=hello[4:-1]
+            if self.f.readline(48)!=b'WF2 LAN\n':
+                raise OSError('Expected Pico 2 W LAN firmware 0.7.5 or newer.')
         except BaseException:
             self.close()
             raise
@@ -34,23 +28,17 @@ class WifiPort:
     @timeout.setter
     def timeout(self,seconds):self.sock.settimeout(seconds)
 
-    def mac(self,side,data):
-        prefix=self.nonce+b':'+side+b':%08x:'%self.seq
-        return hmac.digest(self.key,prefix+data,'sha256').hex().encode('ascii')
-
     def write(self,data):
         if not re.fullmatch(rb'[ -~]{1,299}\n',data):
             raise ValueError('Invalid Pico command')
-        self.sock.sendall(self.mac(b'Q',data[:-1])+b' '+data)
+        self.sock.sendall(b'WF2 '+data)
         return len(data)
 
     def readline(self):
-        line=self.f.readline(620)
-        tag,sep,payload=line.partition(b' ')
-        if not sep or not payload.endswith(b'\n') or not hmac.compare_digest(tag,self.mac(b'R',payload[:-1])):
-            raise OSError('Wi-Fi session lost or authentication failed. Check WIFISYNC and FILE_KEY.')
-        self.seq+=1
-        return payload
+        line=self.f.readline(550)
+        if not re.fullmatch(rb'WF2 [ -~]{1,543}\n',line):
+            raise OSError('Invalid reply or Wi-Fi session closed. Check the Atari sync screen.')
+        return line[4:]
 
     def close(self):
         if hasattr(self,'f'):self.f.close()

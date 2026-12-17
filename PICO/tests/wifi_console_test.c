@@ -5,8 +5,8 @@ static uint8_t sent[64];static unsigned count;
 void telnet_out(const uint8_t *bytes,unsigned n){memcpy(sent+count,bytes,n);count+=n;}
 int main(void){
     Settings cfg;
-    char valid[]="[WIFI]\r\nSSID=Test\r\nPASSWORD=a#= bcd!\nFILE_MANAGER=YES\nFILE_KEY=short\n";
-    assert(parse_settings(&cfg,valid)&&!cfg.files&&!strcmp(cfg.password,"a#= bcd!"));
+    char valid[]="[WIFI]\r\nSSID=Test\r\nPASSWORD=a#= bcd!\nFILE_MANAGER=YES\n";
+    assert(parse_settings(&cfg,valid)&&cfg.files&&!strcmp(cfg.password,"a#= bcd!"));
     char invalid[]="SSID=Test\nPASSWORD=short\n";
     assert(!parse_settings(&cfg,invalid));
     console_start(true);

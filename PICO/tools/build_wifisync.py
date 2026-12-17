@@ -7,7 +7,7 @@ import pico_ui as ui
 
 BASE,BUF,SYNC,SCREEN,DL=0x4000,0x6000,0x6040,0x8000,0x8400
 
-def build():
+def build(manual=False):
     a=ASM(BASE)
     E,L,I,R,A=a.e,a.label,a.i,a.r,a.a
     panel=ui.UI(a,SCREEN)
@@ -25,9 +25,11 @@ def build():
     I(0xa2,0);I(0xa9,0);L('blank')
     for i in range(4):A(0x9d,SCREEN+i*256)
     E(0xe8);R(0xd0,'blank')
-    panel.text(0,0,ui.title('WI-FI SYNC','1.0'))
+    panel.text(0,0,ui.title('PC SYNC' if manual else 'WI-FI SYNC','1.2' if manual else '1.1'))
     panel.text(2,0,'PICO 2 W   /   WINDOWS FILE MANAGER')
-    panel.text(10,0,'TCP     2350    /    FILE_KEY')
+    panel.text(6,0,'IP      WAITING FOR DHCP')
+    panel.text(10,0,'TCP     2350    /    LOCAL LAN ONLY')
+    put(0x2fc,255)
     panel.text(18,0,'IMAGE CHANGE REBOOTS THE ATARI')
     panel.text(20,0,'KEEP POWER ON DURING INSTALL')
     panel.text(22,0,ui.options('SELECT EXIT WHEN IDLE'))
@@ -35,11 +37,15 @@ def build():
     for p,v in [(0x230,0),(0x231,DL>>8),*ui.PALETTE,(0x26f,0),(0x2f3,2),(0x2f4,0xe0),(0x22f,34)]:put(p,v)
     # Start the radio before taking the maintenance lock. Enable sharing last.
     wifi(5,88);far(0xf0,'unavailable')
+    js('ip')
     wifi(1,89);far(0xf0,'unavailable')
     cmd(1);far(0xf0,'fault')
     A(0xad,SYNC+5);I(0xc9,1);far(0xd0,'fault')
-    wifi(7,88);far(0xf0,'cancel')
-    put('tag',89)
+    if manual:
+        put('tag',88)
+    else:
+        wifi(7,88);far(0xf0,'cancel')
+        put('tag',89)
     L('poll')
     cmd(0);far(0xf0,'retry')
     A(0xad,SYNC+5)
@@ -48,17 +54,27 @@ def build():
     jump('fault')
     L('ready')
     A(0xad,0xd01f);I(0x29,2);far(0xf0,'cancel')
-    A(0xae,'tag');I(0xa9,0);js('wifi');far(0xf0,'retry')
+    if manual:
+        A(0xad,0x2fc);I(0x29,63);I(0xc9,0x2e);R(0xd0,'heartbeat')
+        put(0x2fc,255);I(0xa9,7);jump('query')
+        L('heartbeat')
+    I(0xa9,0);L('query');A(0xae,'tag');js('wifi');far(0xf0,'retry')
     A(0xad,'tag');I(0x49,1);A(0x8d,'tag')
     # WF1 returns one status row at a time. Only accept known screen locations.
-    for row in (4,6,8,13):
+    js('ip')
+    for row in (4,8,13):
         A(0xad,BUF+5);I(0xc9,row);R(0xd0,'skip'+str(row))
         I(0xa2,39);L('copy'+str(row));A(0xbd,BUF+8);A(0x9d,SCREEN+40*row)
         E(0xca);R(0x10,'copy'+str(row));L('skip'+str(row))
-    A(0xad,BUF+3);R(0xf0,'waiting')
+    A(0xad,BUF+3);far(0xf0,'waiting')
+    A(0xad,SCREEN+13*40+15);far(0xf0,'pause')
+    if manual:
+        I(0xc9,ord('O')-32);R(0xd0,'active')
+        status('READY / W TO OPEN WI-FI SHARING');jump('pause')
+        L('active')
     A(0xad,SCREEN+13*40+15);I(0xc9,ord('A')-32);R(0xd0,'config')
     status('READY   /   CONNECT FROM WINDOWS');jump('pause')
-    L('config');status('CHECK FILE_MANAGER AND FILE_KEY');jump('pause')
+    L('config');status('SET FILE_MANAGER=YES IN WIFI.CFG');jump('pause')
     L('waiting');status('WAITING FOR WI-FI');jump('pause')
     L('retry');status('LINK LOST / RETRYING');jump('pause')
     L('install');status('INSTALLING IMAGE CHANGES');jump('pause')
@@ -83,6 +99,12 @@ def build():
     for i in reversed(range(len(regs))):A(0xad,'saved',i);A(0x8d,regs[i])
     put(0x2fc,255);js('frame');E(0x60)
     L('delay');I(0xa2,18);L('tick');js('frame');E(0xca);R(0xd0,'tick');E(0x60)
+    L('ip');A(0xad,BUF+5);I(0xc9,6);R(0xd0,'ip_done')
+    A(0xad,BUF+3);R(0xf0,'dhcp')
+    I(0xa2,39);L('ip_copy');A(0xbd,BUF+8);A(0x9d,SCREEN+240)
+    E(0xca);R(0x10,'ip_copy');E(0x60)
+    L('dhcp');panel.text(6,0,'IP      WAITING FOR DHCP'.ljust(40))
+    L('ip_done');E(0x60)
     panel.frame(20)
     bus.emit(a,'wifi','wifi',BUF,high=None)
     bus.emit(a,'sync','sync',SYNC,high=0x53)

@@ -22,7 +22,6 @@ bool parse_settings(Settings *cfg,char *data){
         FIELD("PASSWORD",password)
         FIELD("HOST",host)
         FIELD("NTP_SERVER",ntp)
-        FIELD("FILE_KEY",key)
 #undef FIELD
         if(time_section&&!strcmp(k,"OFFSET")){
             const char *digits=v+(*v=='+'||*v=='-');
@@ -45,8 +44,6 @@ bool parse_settings(Settings *cfg,char *data){
         if(!strcmp(k,"WIRELESS_UPDATE"))cfg->updates=!strcmp(v,"YES");
         if(!strcmp(k,"TIMEZONE"))cfg->sydney=!strcmp(v,"Australia/Sydney");
     }
-    if(strlen(cfg->key)!=64)cfg->files=false;
-    for(char *p=cfg->key;*p;p++)if(!isxdigit((unsigned char)*p))cfg->files=false;
     return *cfg->ssid && strlen(cfg->password)>=8;
 }
 

@@ -64,9 +64,9 @@ def build(name):
         I(0x29,223);I(0xc9,ord('R'));R(0xd0,'other')
         put('action',1);j('send')
         L('other')
-        if not ipconfig:
-            I(0xc9,ord('F' if op==5 else 'G' if op==8 else 'S'));R(0xd0,'send')
-            put('action',7 if op==5 else 9 if op==8 else 3)
+        if not ipconfig and op!=5:
+            I(0xc9,ord('G' if op==8 else 'S'));R(0xd0,'send')
+            put('action',9 if op==8 else 3)
     L('send')
     A(0xad,'action');js('transfer');far(0xf0,'error')
     put('action',0)
@@ -125,8 +125,8 @@ def build(name):
         panel.text(19,0,'IP ADDRESS ASSIGNED BY DHCP')
         panel.text(22,0,ui.options('R RETRY     ESC EXIT'))
     else:
-        panel.text(19,0,'G DOWNLOADS TO SD TRANSFER' if op==8 else 'SELECT CLOSES THIS SESSION')
-        panel.text(22,0,ui.options('R RETRY   '+('F FILES ON/OFF' if op==5 else 'G GET FILE' if op==8 else 'S SYNC NOW')+'   ESC EXIT'))
+        panel.text(19,0,'G DOWNLOADS TO SD TRANSFER' if op==8 else 'RUN WIFISYNC FOR FILE TRANSFERS' if op==5 else 'SELECT CLOSES THIS SESSION')
+        panel.text(22,0,ui.options('R RETRY   '+('' if op==5 else 'G GET FILE' if op==8 else 'S SYNC NOW')+'   ESC EXIT'))
     E(0x60);panel.frame(0x14)
     bus.emit(a,'transfer','wifi',BUF,high='tag')
     for shift,label in ((0,'low'),(8,'high')):

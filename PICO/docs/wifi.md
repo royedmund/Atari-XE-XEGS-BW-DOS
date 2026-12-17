@@ -1,4 +1,4 @@
-# Pico 2 W · Wi-Fi 0.7.2
+# Pico 2 W · Wi-Fi 0.7.5
 
 Experimental Windows x64 and Atari XL/XE/XEGS build. Use a spare Pico 2 W and a copy of your SD card for commissioning. Keep your working Pico 2 and its firmware intact.
 
@@ -20,8 +20,9 @@ Exiting an app or missing its three-second heartbeat closes its services. With a
 
 | Command | Operation | Exit |
 | --- | --- | --- |
-| PCSYNC | Wait for READY, then press W for wireless firmware staging. | SELECT after staging |
-| WIFI | Show DHCP address. R retries the connection. F toggles Windows file access when configured. | ESC or SELECT |
+| PCSYNC | Shows the Pico IP. Press W to toggle local sharing. | SELECT after staging |
+| WIFISYNC | Display IP and start LAN sharing automatically. | SELECT when idle |
+| WIFI | Show DHCP address. R retries the connection. Run WIFISYNC for transfers. | ESC or SELECT |
 | IPCONFIG | Show Wi-Fi status, DHCP IPv4 address and gateway. R retries the connection. | ESC or SELECT |
 | PING | Wait for an IP. Type an IPv4 address or hostname and press RETURN for one echo. A blank entry tests the local gateway. ESC clears the target. | SELECT |
 | TELNET (also WIFITERM) | Type a hostname or IPv4 address with optional port, then RETURN. An empty entry uses HOST and PORT from WIFI.CFG. ESC clears the entry before connection. | SELECT |
@@ -38,17 +39,18 @@ FTP supports one passive EPSV binary download at a time on port 21. Set FTP_HOST
 
 ## Wireless Windows File Manager
 
-1. Extract the kit and run the unsigned PicoSIO-WiFi.exe on Windows x64. Choose **Generate and copy key**. Paste the 64 characters into FILE_KEY in the SD copy of WIFI.CFG and set FILE_MANAGER=YES. Store the same key privately for your next Windows session. Do not use the Wi-Fi password as this key.
-2. Restart the Pico with the updated card, then run WIFI. Wait for the IP address, then press F. Leave WIFI open during the operation. PCSYNC can also enable file access with W.
-3. Enter the displayed IPv4 address in **COM or Pico IP**, paste the matching key into the masked field, and choose **Connect / Refresh**. Use SD TRANSFER for a small upload and download first. Compare the resulting bytes. COM port operation is still available.
-4. D1 remains read-only. D2–D4 changes use the existing experimental staging mechanism. Confirm the backup first. After a staged drive write follow the cold-restart prompt for both devices, then verify the installed files. Automatic PCSYNC reboot applies to serial only.
-5. Press F again or exit WIFI to close access. If the connection fails, check the session before retrying a write.
+Use firmware 0.7.5 and PicoSIO-WiFi 1.1 together. [Installation and upgrade](../../README.md#wi-fi-file-manager-and-wifisync).
+Keep the Wi-Fi password. Set FILE_MANAGER=YES and keep WIRELESS_UPDATE=NO for file transfers.
+Run WIFISYNC, or start PCSYNC and press W. Both display the Pico IP on launch and refresh after DHCP.
+Enter that address in Windows and click Connect. Press SELECT to exit when idle.
 
-Use a trusted private LAN. TCP 2350 uses per-session random challenges, sequence numbers and HMAC-SHA256 authentication. File contents are not encrypted. Telnet and FTP are also plaintext. Do not expose the service to the internet or commit credentials. The sample has file access and wireless updates disabled.
+Only peers on the Pico's own private IPv4 subnet can connect. TCP 2350 carries plaintext
+without client authentication. All local peers have the same permissions during sharing.
+Use a trusted network with no port forwarding. CRC and installation checks remain enabled.
 
 ## Later firmware updates
 
-A fresh board requires the two BOOTSEL files above. Never try to install an equal version. For a strictly newer **Pico 2 W** trial package, enable FILE_MANAGER and WIRELESS_UPDATE in WIFI.CFG, run [PCSYNC 1.1](pcsync-update.md), wait for READY and press W. WIFI with F alone cannot authorise firmware uploads. Use **SD UPDATE** in the Windows manager to upload ATARISIO.UPD. This stages the package only. Press SELECT to exit PCSYNC and run D2:>TOOLS>PICOUPD to review and confirm installation. Restore WIRELESS_UPDATE=NO afterwards.
+A fresh board requires the two BOOTSEL files above. Never try to install an equal version. For a strictly newer **Pico 2 W** trial package, enable FILE_MANAGER and WIRELESS_UPDATE in WIFI.CFG, run [PCSYNC 1.2](pcsync-update.md), wait for READY and press W. WIFI with F alone cannot authorise firmware uploads. Use **SD UPDATE** in the Windows manager to upload ATARISIO.UPD. This stages the package only. Press SELECT to exit PCSYNC and run D2:>TOOLS>PICOUPD to review and confirm installation. Restore WIRELESS_UPDATE=NO afterwards.
 
 The updater checks the W-specific marker, version, SHA-256 and slot layout, streams sectors from SD to the inactive slot, verifies readback, and publishes the first sector last. The trial must boot and be accepted. These checks are not a publisher signature. Use only builds you trust. Physical rollback and power-interruption tests are still required.
 

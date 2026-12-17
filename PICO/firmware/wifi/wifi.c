@@ -13,6 +13,7 @@
 #include <time.h>
 #include <stdlib.h>
 
+extern bool pc_wifi_ready(void);
 static Settings cfg;
 static bool ready,online,want,connected,tx_error;
 static const char *state="CHECK WIFI.CFG";
@@ -131,7 +132,7 @@ static uint64_t lease;
 void wifi_stop(void){
     echo_cancel();
     ftp_stop();
-    wifi_files(false,false,NULL,false);
+    wifi_files(false,false,false);
     drop("RETURN CONNECT");
     clock_gen++;
     if(ntp){udp_remove(ntp);ntp=NULL;}
@@ -188,7 +189,7 @@ void wifi_poll(bool allowed){
     if(!wifi_active)return;
     if(mode==4)echo_poll(now);
     if(mode==3){if(online)ftp_poll();else ftp_stop();}
-    wifi_files(allowed,online&&serve&&cfg.files,cfg.key,cfg.updates);
+    wifi_files(allowed,online&&serve&&cfg.files,cfg.updates);
 }
 static void key(uint8_t c){
     if(connected){
@@ -213,7 +214,7 @@ bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
     }
     if(!(tag&2)&&((arg>=4&&arg<=6)||arg==11)){
         serve=false;
-        wifi_files(false,false,NULL,false);
+        wifi_files(false,false,false);
     }
     lease=time_us_64()+3000000;
     if(tag==last_tag&&arg==last_arg){memcpy(out,cache,48);return true;}
@@ -233,9 +234,9 @@ bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
     }
     else if(arg==1){want=true;retry=0;}
     else if(arg==2){wifi_stop();mode=0;}
-    else if(arg==7&&mode==0){
+    else if(arg==7&&mode==0&&pc_wifi_ready()){
         serve=cfg.files&&!serve;
-        if(!serve)wifi_files(false,false,NULL,false);
+        if(!serve)wifi_files(false,false,false);
     }
     else if(arg==10){
         mode=4;want=true;length=0;endpoint[0]=echo_result[0]=0;
@@ -255,6 +256,7 @@ bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
     else{
         static unsigned row;
         char line[84]={0};
+        if(!(tag&2)&&arg==5)row=1; // IP on initial status request
         switch(row++%5){
         case 0:out[5]=4;snprintf(line,sizeof line,"WI-FI   %s",state);break;
         case 1:out[5]=6;snprintf(line,sizeof line,"IP      %s",online&&netif_default?ip4addr_ntoa(netif_ip4_addr(netif_default)):"-");break;

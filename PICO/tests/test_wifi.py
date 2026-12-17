@@ -1,5 +1,5 @@
 from pathlib import Path
-import sys,struct,unittest,socket,threading,hmac
+import sys,struct,unittest,socket
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from py65.devices.mpu6502 import MPU
@@ -39,7 +39,7 @@ class Tests(unittest.TestCase):
                 cpu.step()
                 if cpu.pc==0x1003:break
             self.assertEqual(cpu.pc,0x1003)
-            action=0 if app=='IPCONFIG' else {4:155,5:7,6:3,8:9,10:155}[op]
+            action=0 if app=='IPCONFIG' else {4:155,5:0,6:3,8:9,10:155}[op]
             self.assertEqual(calls,[(op,88),(action,91 if op in (4,10) else 89),(0,88),(2,88)])
             self.assertEqual(m[SCREEN+240:SCREEN+280],[17]*40)
             self.assertEqual(m[0x22f],34)
@@ -120,20 +120,17 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError):check_package(blob,(0,7,0))
         with self.assertRaises(ValueError):check_package(blob,(0,7,1),True)
 
-    def test_auth(self):
-        key='ab'*32
-        nonce=b'0123456789abcdef'*2
+    def test_lan(self):
+        for address in ('8.8.8.8','127.0.0.1','0.0.0.0','169.254.1.10','172.32.0.1'):
+            with self.assertRaises(ValueError):WifiPort(address)
         a,b=socket.socketpair()
         b.settimeout(2);a.settimeout(2)
-        b.sendall(b'WF1 '+nonce+b'\n')
         with b,patch('socket.create_connection',return_value=a),patch.object(socket.socket,'setsockopt'):
-            with WifiPort('192.168.1.2',key) as port:
+            b.sendall(b'WF2 LAN\n')
+            with WifiPort('192.168.1.2') as port:
                 port.write(b'PING\n')
-                def mac(text):
-                    return hmac.digest(key.encode(),nonce+text,'sha256').hex().encode()
-                self.assertEqual(b.recv(100),mac(b':Q:00000000:PING')+b' PING\n')
-                response=mac(b':R:00000000:PICO-PC 2')+b' PICO-PC 2\n'
-                b.sendall(response*2)
+                self.assertEqual(b.recv(100),b'WF2 PING\n')
+                b.sendall(b'WF2 PICO-PC 2\nBAD DATA\n')
                 self.assertEqual(port.readline(),b'PICO-PC 2\n')
                 with self.assertRaises(OSError):port.readline()
 

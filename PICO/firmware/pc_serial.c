@@ -502,6 +502,9 @@ void pc_serial_poll(bool allowed){
 }
 
 #ifdef ATARI_WIFI
+bool pc_wifi_ready(void){
+    return pcs_fresh(&sync_session,time_us_64());
+}
 void pc_network_end(void){
     if(network_owns){
         if(active)cancel();
@@ -515,6 +518,8 @@ void pc_network(char *cmd,char *reply,bool allowed,bool updates){
     if(!term_parser_allowed(&terminal))return;
 #endif
     if(!network_owns&&(active||hd_unit||used||discard))return;
+    // Keep the final acknowledgement readable while the Atari is restarting.
+    if(!pc_wifi_ready() && strcmp(cmd,"SYNCSTATUS") && strcmp(cmd,"HDSTATUS"))return;
     network_updates=updates;
     network_reply=reply;
     strcpy(line,cmd);

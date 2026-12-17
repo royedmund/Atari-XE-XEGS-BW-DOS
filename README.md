@@ -14,19 +14,19 @@
 
 ## Remote firmware updates require PCSYNC
 
-Pico 2 **0.6.9** and Pico 2 W **0.7.1** require an active Atari session for serial and Wi-Fi firmware uploads. Run `D2:>COMMS>PCSYNC` and wait for **READY**. For wireless uploads press **W** in PCSYNC 1.1. Leave it running until the Windows manager finishes staging. Press **SELECT** to exit, then run `D2:>TOOLS>PICOUPD` to review and install. [Setup, heartbeat and recovery](PICO/docs/pcsync-update.md).
+Pico 2 **0.6.9** and Pico 2 W **0.7.1** require an active Atari session for serial and Wi-Fi firmware uploads. Run `D2:>COMMS>PCSYNC` and wait for **READY**. For wireless uploads press **W** in PCSYNC 1.2. Leave it running until the Windows manager finishes staging. Press **SELECT** to exit, then run `D2:>TOOLS>PICOUPD` to review and install. [Setup, heartbeat and recovery](PICO/docs/pcsync-update.md).
 
-## Pico 2 W Wi-Fi · experimental 0.7.4
+## Pico 2 W Wi-Fi · experimental 0.7.5
 
 [Installation and commands](PICO/docs/wifi.md) · [SD configuration template](PICO/firmware/wifi/WIFI.CFG.example) · [Firmware builds](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml) · [Atari and Windows builds](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi-client.yml)
 
 **BW-DOS clock** · Run `D1:>DOS>CLOCK.SYS ON` once per boot if needed, then `D2:>TOOLS>TIMESYNC`. [Sydney daylight saving and fixed UTC offsets](PICO/docs/wifi.md#bw-dos-clock).
 
-With `AUTOCONNECT=YES` in `WIFI.CFG`, the Pico 2 W joins at startup and stays connected after the Atari application exits. File sharing still requires **WIFI** then **F**, or **PCSYNC** then **W**. RS-232 remains available.
+With `AUTOCONNECT=YES` in `WIFI.CFG`, the Pico 2 W joins at startup and stays connected after the Atari application exits. Open file sharing with **WIFISYNC** or **PCSYNC** then **W**. RS-232 remains available.
 
 | Command in D2:>COMMS | Operation |
 | --- | --- |
-| WIFISYNC | Start authenticated Wi-Fi transfers and restart the Atari after a changed image is installed. |
+| WIFISYNC | Show the local IP, start LAN transfers and restart the Atari after a changed image is installed. |
 | IPCONFIG | Show the assigned IPv4 address and gateway. |
 | PING | Enter a host and press RETURN, or press RETURN alone to test the gateway. Requires 0.7.2. |
 | TELNET | Enter a BBS host and optional port in the 40-column terminal. SELECT exits. |
@@ -38,27 +38,30 @@ Use a spare Pico 2 W and a backed-up SD copy for commissioning. The Windows clie
 
 ### Wi-Fi File Manager and WIFISYNC
 
-Use the [Windows and Atari build](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi-client.yml)
-with the existing Pico 2 W 0.7.4 firmware. The standalone **PicoSIO-WiFi.exe**
-build excludes pySerial. It uses TCP port 2350 on a trusted private LAN.
+Use the [Windows and Atari clients](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi-client.yml)
+with [Pico 2 W firmware 0.7.5](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml).
+The Windows 1.1 client and firmware use the WF2 LAN protocol and must be upgraded together.
 
-1. Back up the card. With the offline PICOHD File Manager, add
-   `WIFISYNC.COM` to `D2:>COMMS` and save. Minimal startup stays unchanged.
-2. Open the Windows Wi-Fi manager. Reuse your existing FILE_KEY or choose
-   **Generate and copy key** once. In the existing SD root WIFI.CFG, set
-   `FILE_MANAGER=YES` and paste the 64 hex characters after `FILE_KEY=`
-   under [NETWORK]. Keep `WIRELESS_UPDATE=NO` for normal transfers.
-   Keep the key private. Clear the clipboard after saving it securely.
-3. Restart the Pico to reload the settings. Close Atari files and run
-   `D2:>COMMS>WIFISYNC`. Wait for READY. Enter the **Pico IPv4** shown on
-   the Atari and the same case-sensitive key in Windows. Click **Connect**.
-4. Select files and use Upload or Download. Double-click a remote directory
-   to open it. Each operation authenticates a new connection using a random
-   challenge, message sequence numbers and HMAC-SHA256. Contents remain plaintext.
-5. D1 and D8 are read-only. An accepted D2, D3 or D4 change automatically
-   requests installation and an Atari cold start. Keep both devices powered.
-   The acknowledgement confirms the request. After boot, run WIFISYNC again
-   and use **Verify installed** against the original files.
+1. Back up the card. With power off, copy the newer ATARISIO.UPD into the
+   physical SD UPDATE folder. In the offline PICOHD File Manager, replace
+   PCSYNC.COM, WIFISYNC.COM and WIFI.COM in `D2:>COMMS`. Save the image.
+   Keep the existing Minimal startup and other files.
+2. Keep SSID and PASSWORD in the SD root WIFI.CFG. Under [NETWORK] set
+   `FILE_MANAGER=YES` and `WIRELESS_UPDATE=NO`. Remove any old FILE_KEY
+   entry. It is ignored. Eject the card, boot and use `D2:>TOOLS>PICOUPD`
+   to install the newer update. Never install the same version twice.
+3. Close Atari files. Run `D2:>COMMS>WIFISYNC` for automatic sharing or
+   `D2:>COMMS>PCSYNC` and press **W** for sharing. Both show the local IP
+   on launch or when DHCP assigns it. Wait for READY.
+4. Open PicoSIO-WiFi.exe under D:\downloads, enter the displayed IPv4
+   address and click **Connect**. Use a trusted private LAN only. Any host
+   on the Pico's private IPv4 subnet can connect on TCP 2350 while sharing
+   is open. Transfers are unauthenticated and unencrypted. Never forward
+   the port. Press SELECT when finished.
+5. Double-click remote directories. Use Upload or Download for selected
+   files. D1 and D8 are read-only. A changed D2, D3 or D4 upload requests
+   installation and an Atari cold start. Keep both devices powered.
+   After boot, restart sync and use **Verify installed**.
 6. Reads, identical overwrites and SD MIDI or TRANSFER copies keep the Atari
    running. SELECT exits when idle. SD UPDATE still needs explicit firmware
    permission and a separate PICOUPD installation. WIFISYNC uses the same

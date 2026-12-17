@@ -1,5 +1,4 @@
-"""Exercise the resident 6502 program and the authenticated install handshake."""
-import hmac
+"""Exercise the resident 6502 program and the LAN install handshake."""
 from pathlib import Path
 import socket
 import struct
@@ -53,7 +52,7 @@ class Sync(unittest.TestCase):
                             polls+=1
                             if polls==2 and outcome=='cancel':m[0xd01f]=5
                         line='IP      192.168.1.10' if row==6 else 'FILE MANAGER   ACTIVE'
-                        m[addr:addr+48]=b'WF1'+bytes([1,0,row,0,0])+codes(line.ljust(40))
+                        m[addr:addr+48]=b'WF1'+bytes([1,1,row,0,0])+codes(line.ljust(40))
                 cpu.step()
             self.assertIn(codes('192.168.1.10'),bytes(m[SCREEN:SCREEN+960]))
             self.assertEqual(ops[:4],[(113,5),(113,1),(104,1),(113,7)])
@@ -65,8 +64,7 @@ class Sync(unittest.TestCase):
                 self.assertNotIn(cpu.pc,(0xe477,0x2000));self.assertEqual(state,6)
             else:self.assertEqual((cpu.pc,state),(0xe477,5))
 
-    def test_authenticated_install(self):
-        nonce=b'0123456789abcdef'*2;key='ac'*32
+    def test_LAN_install(self):
         for change in (False,True):
             commands=[('SYNCSTATUS','SYNC READY')]
             if change:
@@ -74,16 +72,12 @@ class Sync(unittest.TestCase):
                              ('SYNCSTATUS','SYNC INSTALLED'),('SYNCSTATUS','SYNC REBOOT_ACK')]
             a,b=socket.socketpair();a.settimeout(2);b.settimeout(2)
             with b,b.makefile('rb') as stream,patch('socket.create_connection',return_value=a),patch.object(socket.socket,'setsockopt'):
-                b.sendall(b'WF1 '+nonce+b'\n')
-                def line(i,side,data):
-                    body=data.encode()
-                    mac=hmac.digest(key.encode(),nonce+b':'+side+b':%08x:'%i+body,'sha256').hex().encode()
-                    return mac+b' '+body+b'\n'
-                for i,(_,r) in enumerate(commands):b.sendall(line(i,b'R',r))
-                with WifiPort('192.168.1.10',key) as port,patch('wifi_install.stage_files',return_value=change),patch('pc_sync.time.sleep'):
+                b.sendall(b'WF2 LAN\n')
+                for _,r in commands:b.sendall(b'WF2 '+r.encode()+b'\n')
+                with WifiPort('192.168.1.10') as port,patch('wifi_install.stage_files',return_value=change),patch('pc_sync.time.sleep'):
                     self.assertEqual(apply_image(port,2,[],[],False,None,print),change)
                     self.assertEqual(port.timeout,2)
-                for i,(q,_) in enumerate(commands):self.assertEqual(stream.readline(),line(i,b'Q',q))
+                for q,_ in commands:self.assertEqual(stream.readline(),b'WF2 '+q.encode()+b'\n')
                 self.assertEqual(stream.readline(),b'')
 
     def test_guard(self):

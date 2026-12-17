@@ -3,7 +3,7 @@
 #include <stdbool.h>
 typedef struct {
     char ftp[64],path[128],user[48],pass[64];
-    char ssid[33],password[64],host[64],ntp[64],key[65];
+    char ssid[33],password[64],host[64],ntp[64];
     unsigned port;
     int offset_hours;
     bool fixed_offset;

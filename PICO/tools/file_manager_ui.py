@@ -2,7 +2,6 @@
 import pathlib,queue,threading,tkinter as tk
 from tkinter import ttk,filedialog,messagebox
 from wifi_port import WifiPort
-import secrets
 from pc_upload import exchange,update_selection
 from pc_download import safe_name,sd_area,transfer_sd
 from pc_hd import volume,save_file
@@ -13,7 +12,7 @@ from pc_sync import status as sync_status,install as sync_install
 def main(serial_open=None,ports=()):
     wifi_only=serial_open is None
     agent="WIFISYNC" if wifi_only else "PCSYNC"
-    root=tk.Tk();root.title("PICO / Wi-Fi File Manager 1.0" if wifi_only else "PicoSIO File Manager 0.7.1 — Serial / Wi-Fi");root.geometry("1000x610")
+    root=tk.Tk();root.title("PICO / Wi-Fi File Manager 1.1" if wifi_only else "PicoSIO File Manager 0.7.1 — Serial / Wi-Fi");root.geometry("1000x610")
     port=tk.StringVar(value="" if wifi_only else "COM12")
     import os
     home=pathlib.Path(r"D:\downloads") if wifi_only and os.name=="nt" else pathlib.Path.cwd()/"TRANSFER"
@@ -23,7 +22,7 @@ def main(serial_open=None,ports=()):
         tk.Label(banner,text="PICO  /  WI-FI    File Manager",font=("Segoe UI",15,"bold"),bg="#112944",fg="#60e4da").pack(side="left")
         tk.Label(banner,text="PICO 2 W     /     BW-DOS     1.0",bg="#112944",fg="white").pack(side="right")
         ttk.Style().configure("Treeview",rowheight=24)
-    status=tk.StringVar(value="Run WIFISYNC on the Atari, then enter its IP and FILE_KEY." if wifi_only else "Keep Atari idle during PC transfers.");progress=tk.DoubleVar()
+    status=tk.StringVar(value="Run WIFISYNC on the Atari, then enter the IP shown on the Atari." if wifi_only else "Keep Atari idle during PC transfers.");progress=tk.DoubleVar()
     auto_sync=tk.BooleanVar(value=True)
     events=queue.Queue();busy=False;drag=None
     top=ttk.Frame(root,padding=8);top.pack(fill="x")
@@ -34,21 +33,9 @@ def main(serial_open=None,ports=()):
     if wifi_only:
         connect=ttk.Button(top,text="Connect",command=lambda:run())
         connect.pack(side="left",padx=4)
-        ttk.Label(top,text="TCP 2350     /     HMAC-SHA256     ").pack(side="left",padx=8)
-    auth=tk.StringVar()
-    keybar=ttk.Frame(root,padding=(8,0,8,8));keybar.pack(fill="x")
-    ttk.Label(keybar,text="Wi-Fi FILE_KEY").pack(side="left")
-    key_field=ttk.Entry(keybar,textvariable=auth,show="*",width=40)
-    key_field.pack(side="left",padx=8)
-    for field in (address,key_field):field.bind("<Return>",lambda event:run())
-    def new_key():
-        if auth.get() and not messagebox.askyesno("New key","Replace the key in this window?",default="no"):return
-        auth.set(secrets.token_hex(32))
-        root.clipboard_clear();root.clipboard_append(auth.get())
-        messagebox.showinfo("Key copied","Paste after FILE_KEY= in WIFI.CFG. Set FILE_MANAGER=YES. Keep the key private.")
-    generate=ttk.Button(keybar,text="Generate and copy key",command=new_key)
-    generate.pack(side="left")
-    ttk.Label(keybar,text="   Trusted LAN only   /   WIFISYNC" if wifi_only else "   Trusted LAN  /  Files: WIFI + F  /  Firmware: PCSYNC + W").pack(side="left")
+        ttk.Label(top,text="TCP 2350     /     Local LAN     ").pack(side="left",padx=8)
+    address.bind("<Return>",lambda event:run())
+    ttk.Label(root,text="  Trusted LAN only    /    WIFISYNC or PCSYNC + W    /    Close sharing with SELECT",padding=6).pack(anchor="w")
     panes=ttk.Panedwindow(root,orient="horizontal");panes.pack(fill="both",expand=True,padx=8)
     left=ttk.Frame(panes);right=ttk.Frame(panes);panes.add(left,weight=1);panes.add(right,weight=1)
     ttk.Label(left,text="Local PC").pack(anchor="w")
@@ -92,7 +79,7 @@ def main(serial_open=None,ports=()):
         nonlocal write_cap
         write_cap=frozenset();remote_entries.clear();fill(remote,[]);parts.clear()
         path.set("Connect to load the remote directory")
-        status.set("Enter the IPv4 address shown by WIFISYNC and the matching FILE_KEY.")
+        status.set("Enter the Pico IP address, then click Connect.")
         controls(True)
     def run(direction=None):
         nonlocal busy
@@ -122,7 +109,7 @@ def main(serial_open=None,ports=()):
         over=False
         if direction=="up" and area=="UPDATE":
             over=messagebox.askyesnocancel("Stage Pico firmware update",
-                ("Keep WIFISYNC running until upload completes.\n\n" if wifi_only else "Run PCSYNC and wait for READY. For Wi-Fi press W.\n\n")+
+                ("Keep the sync utility running until upload completes.\n\n" if wifi_only else "Run PCSYNC and wait for READY. For Wi-Fi press W.\n\n")+
                 "Upload ATARISIO.UPD to the physical SD card?\n\n"
                 "Yes: allow replacement of an existing package.\n"
                 "No: upload only if no package already exists.\n"
@@ -139,13 +126,12 @@ def main(serial_open=None,ports=()):
             if not messagebox.askyesno(f"Experimental {selected_drive} maintenance",f"Confirm you have a backup. Installing changed files on {selected_drive} automatically cold-boots the Atari. Continue?" if wifi_only else f"Confirm a verified {selected_drive} backup exists and all Atari files are closed. If PCSYNC is running, automatic installation and Atari cold boot can be requested. Otherwise cold restart BOTH devices after staging. Continue?",default="no"):return
         d=pathlib.Path(folder.get());com=port.get();current_parts=tuple(parts)
         com=com.strip()
-        key=auth.get().strip()
         wireless=wifi_only or '.' in com
         auto=auto_sync.get() and not wireless
         busy=True;progress.set(0);status.set("Communicating...");controls(False)
         def worker():
             try:
-                with (WifiPort(com,key) if wireless else serial_open(com)) as s:
+                with (WifiPort(com) if wireless else serial_open(com)) as s:
                     exchange(s,"PING",b"PICO-PC 2");fw=exchange(s,"INFO",None).decode()
                     cap=writable_drives(exchange(s,"HDCAPS",None))
                     if exchange(s,"HDLOCKCAP",None)!=b"HD LOCK HANDOFF":cap=frozenset()
@@ -153,7 +139,7 @@ def main(serial_open=None,ports=()):
                     if hd_status in ("HD PENDING","HD RECOVERY"):
                         raise RuntimeError(hd_status+" — cold restart or recovery required")
                     if wifi_only and sync_status(s)!=b"SYNC READY":
-                        raise RuntimeError("Start WIFISYNC on the Atari and wait for READY.")
+                        raise RuntimeError("Run WIFISYNC or press W in PCSYNC and wait for READY.")
                     if direction=="verify":
                         results=verify_files(s,int(selected_drive[1:]),current_parts,[d/n for n in names])
                         events.put(("verified",results));return
@@ -198,7 +184,7 @@ def main(serial_open=None,ports=()):
     for b in (refresh,up,down,backup_btn,verify_btn):b.pack(side="left",padx=5)
     def controls(enabled):
         if wifi_only:
-            for widget in (address,key_field,generate,connect):widget.configure(state="normal" if enabled else "disabled")
+            for widget in (address,connect):widget.configure(state="normal" if enabled else "disabled")
         drives.configure(state="readonly" if enabled else "disabled")
         auto_btn.configure(state="normal" if enabled and sd_area(drive.get())!="UPDATE" else "disabled")
         refresh.configure(state="normal" if enabled else "disabled")
@@ -290,6 +276,6 @@ def main(serial_open=None,ports=()):
         if not busy:root.destroy()
     import sys
     if wifi_only:
-        for variable in (port,auth):variable.trace_add("write",invalidate)
+        port.trace_add("write",invalidate)
     if "--smoke-test" in sys.argv:root.after(300,root.destroy)
     root.protocol("WM_DELETE_WINDOW",close);local_refresh();controls(True);poll();root.mainloop()
