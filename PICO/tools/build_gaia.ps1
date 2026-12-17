@@ -52,7 +52,7 @@ try {
         New-Item -ItemType Directory -Force (Split-Path $Package) | Out-Null
         Invoke-Checked $Python @('PICO/tools/package_wifi.py',(Join-Path $BuildDir 'atari_sio_updater.bin'),$Package)
         Get-FileHash -Algorithm SHA256 $Package
-        Write-Warning 'Experimental 0.7.7 package: no automatic flashing; only install if firmware is older and hardware rollback is available.'
+        Write-Warning 'Experimental 0.7.8 package: no automatic flashing; only install if firmware is older and hardware rollback is available.'
     }
     if ($Sync) {
         Invoke-Checked 'git' @('push','origin',$Branch)
