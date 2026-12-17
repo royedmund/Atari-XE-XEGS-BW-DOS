@@ -43,8 +43,11 @@ jobs:
             $installer = "$tmp\reader.ps1"
             [IO.File]::WriteAllText($installer,[IO.File]::ReadAllText("$pwd\Install-WiFi.ps1").Replace('D:\downloads',$tmp))
             [IO.File]::WriteAllLines("$tmp\WIFI.CFG",@('SSID=Test-radio','PASSWORD=12345678'))
-            function Get-Volume { param($DriveLetter,$ErrorAction) if ($DriveLetter -eq 'H') { [pscustomobject]@{FileSystem='FAT32'} } }
+            function Get-Volume { throw 'Volume metadata unavailable' }
+            function Get-Partition { throw 'Direct mode unexpectedly scanned partitions' }
             function Get-Disk { throw 'Direct mode unexpectedly scanned disks' }
+            try { & $installer -Drive H:; throw 'Absent image accepted' } catch { if ($_ -notlike '*Missing *PICOHD.IMG*') { throw } }
+            if (Test-Path 'H:\WIFI.CFG') { throw 'Unexpected write' }
             [IO.File]::WriteAllText('H:\PICOHD.IMG','bad')
             try { & $installer -Drive H:; throw 'Bad header accepted' } catch { if ($_ -notlike '*Invalid PICOHD header*') { throw } }
             [IO.File]::WriteAllText('H:\PICOHD.IMG',('PICOHD1'+[char]0))

@@ -44,9 +44,9 @@ $letters = if ($Drive) {
 }
 $cards = @(foreach ($letter in $letters) {
     $root = "$($letter):\"
-    $volume = Get-Volume -DriveLetter $letter -ErrorAction SilentlyContinue
-    if ($volume.FileSystem -ne 'FAT32') {
-        if ($Drive) { throw "Cannot find a mounted FAT32 volume at $root" }
+    # Reader metadata can be absent even when Windows can read the card.
+    if (![IO.Directory]::Exists($root)) {
+        if ($Drive) { throw "Windows cannot access $root Check the reader and drive letter. Nothing copied." }
         continue
     }
     $image = Join-Path $root 'PICOHD.IMG'
@@ -61,7 +61,7 @@ $cards = @(foreach ($letter in $letters) {
         elseif ($Drive) { throw "Invalid PICOHD header in $image. Nothing copied." }
     } finally { $stream.Dispose() }
 })
-if ($cards.Count -ne 1) { throw 'Specify one FAT32 Atari SD card containing PICOHD.IMG using -Drive H: (change the letter as needed). Nothing copied.' }
+if ($cards.Count -ne 1) { throw 'Specify one Atari SD card containing PICOHD.IMG using -Drive H: (change the letter as needed). Nothing copied.' }
 $dest = Join-Path $cards[0] 'WIFI.CFG'
 if ([IO.File]::Exists($dest)) {
     if ((Get-FileHash -LiteralPath $dest).Hash -eq $hash) { Write-Host "Already verified $dest"; return }
