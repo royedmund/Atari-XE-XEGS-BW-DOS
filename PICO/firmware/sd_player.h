@@ -11,6 +11,7 @@ void mp_directory_refresh(void);
 void mp_directory_reply(unsigned n,uint8_t r[40]);
 bool mp_directory_path(unsigned n,char path[24]);
 void mp_load(void);
+void mp_service(void);
 bool mp_start(void);
 bool mp_start_filtered(bool mute_ch10);
 void mp_stop(void);

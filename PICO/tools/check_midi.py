@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Read-only diagnosis matching the Pico V0.5.9 shared SMF validation rules."""
+"""Read-only diagnosis matching the Pico V0.7.12 JUKEBOX SMF validation rules."""
 import argparse
 from pathlib import Path
 
-MAX_SIZE=65536
-MAX_TRACKS=32
+MAX_SIZE=0xffffffff
+MAX_TRACKS=128
 MAX_US=1200000000
 
 def allowed(p):
@@ -17,16 +17,24 @@ def allowed(p):
 
 def check(data,legacy=False,axiom=False):
     """Return (Pico error code, reason); zero means supported by the parser."""
-    if not 0<len(data)<=MAX_SIZE:return 2,"Empty or larger than 64 KiB"
+    old=legacy or axiom
+    if not 0<len(data)<=MAX_SIZE:return 2,"Empty or outside FAT32 size range"
+    if old and len(data)>65536:return 2,"Larger than 64 KiB"
+    limit=32 if old else MAX_TRACKS
     def u(p,n):return int.from_bytes(data[p:p+n],"big")
     if len(data)<14 or data[:4]!=b"MThd":return 3,"Missing or truncated MThd header"
     h=u(4,4)
     if h<6 or h>len(data)-8:return 3,"Invalid header length"
     fmt,n,div=u(8,2),u(10,2),u(12,2)
-    if fmt>1:return 3,f"Unsupported SMF format {fmt}"
-    if not n or n>MAX_TRACKS:return 3,f"Unsupported track count {n} (maximum 32)"
+    if fmt>(1 if old else 2):return 3,f"Unsupported SMF format {fmt}"
+    if not n or n>limit:return 3,f"Unsupported track count {n} (maximum {limit})"
     if fmt==0 and n!=1:return 3,"Format 0 requires exactly one track"
-    if div&0x8000:return 3,"SMPTE timing not supported"
+    fixed=0
+    if div&0x8000:
+        fps=256-(div>>8)
+        if old or fps not in (24,25,29,30) or not div&255:return 3,"Unsupported SMPTE timing"
+        fixed=1001000000 if fps==29 else 1000000
+        div=(30000 if fps==29 else fps)*(div&255)
     if not div:return 3,"Zero PPQN division"
     class Bad(ValueError):pass
     class Track:
@@ -44,7 +52,7 @@ def check(data,legacy=False,axiom=False):
             self.fail("Invalid variable-length quantity")
         def next(self):
             d=self.vlq()
-            if self.tick+d>0xffffffff:self.fail("Tick overflow")
+            if old and self.tick+d>0xffffffff:self.fail("Tick overflow")
             self.tick+=d
             if self.p>=self.end:self.fail("Missing event or end-of-track")
     try:
@@ -57,12 +65,13 @@ def check(data,legacy=False,axiom=False):
         if p!=len(data):raise Bad("Trailing bytes after declared tracks")
         last=0;tempo=500000;rem=0;total=0;forward=0;skip=0;events=0
         while True:
-            t=min((t for t in tracks if t.live),key=lambda t:t.tick,default=None)
+            t=min((t for t in tracks if t.live),key=lambda t:t.i if fmt==2 else t.tick,default=None)
             if t is None:
                 if axiom and not events:return 3,"AXIOM requires at least one channel event"
                 return 0,f"Supported SMF format {fmt}, {n} track(s), {total/1000000:.1f} s"+(f"; SysEx: {forward} forwarded, {skip} skipped event(s)" if forward or skip else "")
-            us,rem=divmod((t.tick-last)*tempo+rem,div);last=t.tick;total+=us
-            if total>MAX_US:t.fail("Song exceeds 20-minute duration limit")
+            us,rem=divmod((t.tick-last)*(fixed or tempo)+rem,div);last=t.tick;total+=us
+            if total>0xffffffffffffffff:t.fail("Duration overflow")
+            if old and total>MAX_US:t.fail("Song exceeds 20-minute duration limit")
             if axiom and total>600000000:t.fail("AXIOM take exceeds 10-minute duration limit")
             if t.p>=t.end:t.fail("Missing event")
             status=data[t.p]
@@ -76,7 +85,9 @@ def check(data,legacy=False,axiom=False):
                 if length>t.end-t.p:t.fail("Truncated meta event")
                 if kind==0x2f:
                     if length or t.p!=t.end or t.sysex_open:t.fail("Invalid end-of-track, extra data or unclosed SysEx")
-                    t.live=False;continue
+                    t.live=False
+                    if fmt==2:last=0;tempo=500000
+                    continue
                 if kind==0x51:
                     if length!=3:t.fail("Invalid tempo length")
                     tempo=u(t.p,3)
@@ -118,7 +129,7 @@ def main():
     failed=0
     for f in files:
         try:
-            if f.stat().st_size>MAX_SIZE:code,reason=2,"Larger than 64 KiB"
+            if f.stat().st_size>MAX_SIZE:code,reason=2,"Outside FAT32 size range"
             else:code,reason=check(f.read_bytes(),a.legacy,a.axiom)
         except OSError as e:code,reason=1,str(e)
         failed+=bool(code)

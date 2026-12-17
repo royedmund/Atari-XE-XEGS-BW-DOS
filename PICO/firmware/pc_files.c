@@ -278,7 +278,7 @@ static void command(char *request,bool allowed){
         }else if(!strcmp(a,"TRANSFER"))dir="0:/TRANSFER/";
         else if(!strcmp(a,"MIDI")){
             const char *ext=strrchr(safe,'.');
-            if(!ext||strcmp(ext,".MID")||!len||len>65536u){say("ERR MIDI\n");return;}
+            if(!ext||strcmp(ext,".MID")||len<14u){say("ERR MIDI\n");return;}
             dir=PC_MIDI_DIR;
         }else if(updating){
             if(strcmp(safe,"ATARISIO.UPD")||len<4144u||len>UPDATE_MAX||(len-48u)%4096u){

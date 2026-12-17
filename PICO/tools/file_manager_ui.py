@@ -11,14 +11,14 @@ from pc_sync import status as sync_status
 
 def main():
     agent="WIFISYNC"
-    root=tk.Tk();root.title("PICO / Wi-Fi File Manager 1.2");root.geometry("1000x610")
+    root=tk.Tk();root.title("PICO / Wi-Fi File Manager 1.3");root.geometry("1000x610")
     port=tk.StringVar(value="")
     import os
     home=pathlib.Path(r"D:\downloads") if os.name=="nt" else pathlib.Path.cwd()/"TRANSFER"
     folder=tk.StringVar(value=str(home))
     banner=tk.Frame(root,bg="#112944",padx=14,pady=10);banner.pack(fill="x")
     tk.Label(banner,text="PICO  /  WI-FI    File Manager",font=("Segoe UI",15,"bold"),bg="#112944",fg="#60e4da").pack(side="left")
-    tk.Label(banner,text="PICO 2 W     /     BW-DOS     1.2",bg="#112944",fg="white").pack(side="right")
+    tk.Label(banner,text="PICO 2 W     /     BW-DOS     1.3",bg="#112944",fg="white").pack(side="right")
     ttk.Style().configure("Treeview",rowheight=24)
     status=tk.StringVar(value="Run WIFISYNC on the Atari, then enter the IP shown on the Atari.");progress=tk.DoubleVar()
     events=queue.Queue();busy=False;drag=None

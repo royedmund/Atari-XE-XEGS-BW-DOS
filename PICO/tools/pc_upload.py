@@ -63,8 +63,8 @@ def upload(port, path, name, area="TRANSFER", overwrite=False, progress=None):
         data=source.read(MAX_BYTES+1)
     if len(data)>MAX_BYTES:
         raise ValueError("File exceeds upload limit")
-    if area=="MIDI" and (not name.endswith(".MID") or not 14<=len(data)<=65536 or data[:4]!=b"MThd"):
-        raise ValueError("Expected an 8.3 .MID Standard MIDI File up to 64 KiB")
+    if area=="MIDI" and (not name.endswith(".MID") or len(data)<14 or data[:4]!=b"MThd"):
+        raise ValueError("Expected an 8.3 .MID Standard MIDI File")
     exchange(port,"PING",b"PICO-PC 2")
     if area=="UPDATE":
         if name!="ATARISIO.UPD":

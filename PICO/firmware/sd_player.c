@@ -1,4 +1,4 @@
-/* Core 0 owns FatFs and loads the immutable song buffer; core 1 owns USB. */
+/* Core 0 owns FatFs and prefetches song data; core 1 owns USB. */
 #include "sd_player.h"
 #include "drum_filter.h"
 #include "smf_player.h"
@@ -19,7 +19,29 @@ static bool duration_wait(uint64_t us,void *v){
 #include <stdatomic.h>
 #include <string.h>
 #define SONG_MAX (64u*1024u)
-static uint8_t song[SONG_MAX];
+#include "jukebox_stream.h"
+_Static_assert(sizeof(JsStream)<=SONG_MAX,"stream exceeds original RAM budget");
+static union { uint8_t song[SONG_MAX]; JsStream js; } storage;
+static FIL music;
+static bool streaming,opened,io_error,recovered;
+static atomic_uint stream_error;
+static bool js_read(uint32_t pos,uint8_t *out,unsigned n){
+    UINT got;
+    if(f_lseek(&music,pos)!=FR_OK||f_read(&music,out,n,&got)!=FR_OK||got!=n){
+        io_error=true;return false;
+    }
+    return true;
+}
+static bool close_music(void){
+    if(!opened)return true;
+    opened=false;
+    return f_close(&music)==FR_OK;
+}
+#ifdef ATARI_TRACKER
+static unsigned display_ms(uint64_t us){
+    return us/1000>UINT32_MAX?UINT32_MAX:(unsigned)(us/1000);
+}
+#endif
 static size_t size;
 static unsigned slot;
 static char selected_path[24];
@@ -37,6 +59,7 @@ static void set(unsigned s){atomic_store_explicit(&state,s,memory_order_release)
 static void fail(unsigned e){atomic_store(&err,e);set(MP_ERROR);}
 static bool can_select(void){return mp_state()!=MP_PLAYING&&mp_state()!=MP_LOADING;}
 static void select_path(unsigned n,const char *name){
+    close_music();streaming=false;recovered=false;
     memcpy(selected_path,"0:/MIDI/",8);
     strcpy(selected_path+8,name);
     slot=n;size=0;atomic_store(&err,0);set(MP_LOADING);
@@ -89,7 +112,15 @@ void mp_directory_refresh(void){
             unsigned char c=(unsigned char)info.fname[i];
             e->label[i]=(c>=32&&c<=126)?(char)c:'?';
         }
-        if(i==32&&info.fname[i])e->label[31]='~';
+        if(i==32&&info.fname[i]){
+            /* Preserve the suffix to distinguish long names sharing a prefix. */
+            const char *tail=info.fname+strlen(info.fname)-10;
+            memcpy(e->label+19,"...",3);
+            for(unsigned k=0;k<10;k++){
+                unsigned char c=(unsigned char)tail[k];
+                e->label[22+k]=(c>=32&&c<=126)?(char)c:'?';
+            }
+        }
         e->label[i]=0;
     }
     if(scanned==MP_DIR_SCAN_MAX)dir_truncated=true;
@@ -110,22 +141,65 @@ void mp_directory_reply(unsigned n,uint8_t r[40]){
 }
 void mp_load(void){
     if(mp_state()!=MP_LOADING)return;
-    FIL f;UINT got=0;
-    if(f_open(&f,selected_path,FA_READ)!=FR_OK){fail(MP_E_FILE);return;}
-    FSIZE_t n=f_size(&f);
-    if(!n||n>sizeof song){f_close(&f);fail(MP_E_SIZE);return;}
-    FRESULT rc=f_read(&f,song,(UINT)n,&got);
-    FRESULT close_rc=f_close(&f);
-    if(rc!=FR_OK||close_rc!=FR_OK||got!=n){fail(MP_E_FILE);return;}
-    size=got;
+    if(f_open(&music,selected_path,FA_READ)!=FR_OK){fail(MP_E_FILE);return;}
+    opened=true;io_error=false;
+    FSIZE_t n=f_size(&music);
+    if(!n||(FSIZE_t)(uint32_t)n!=n){close_music();fail(MP_E_SIZE);return;}
+    size=(size_t)n;
+    if(size<=SONG_MAX){
+        if(!js_read(0,storage.song,size)){close_music();fail(MP_E_FILE);return;}
 #ifdef ATARI_TRACKER
-    uint64_t duration=0;
-    if(smf_run_ex(song,size,duration_wait,NULL,NULL,&duration)){fail(MP_E_SMF);return;}
-    meta_reset(&metadata,(unsigned)duration);
+        uint64_t duration=0;
+        int rc=smf_run_ex(storage.song,size,duration_wait,NULL,NULL,&duration);
+        if(!rc)meta_reset(&metadata,display_ms(duration));
 #else
-    if(smf_run_ex(song,size,NULL,NULL,NULL,NULL)){fail(MP_E_SMF);return;}
+        int rc=smf_run_ex(storage.song,size,NULL,NULL,NULL,NULL);
 #endif
-    set(MP_LOADED);
+        if(!rc){
+            if(!close_music()){fail(MP_E_FILE);return;}
+            set(MP_LOADED);return;
+        }
+    }
+    streaming=true;
+    atomic_store(&stream_error,0);
+    if(!js_open(&storage.js,size,true)){
+        close_music();fail(io_error?MP_E_FILE:MP_E_SMF);
+    }
+}
+
+/* SIO idle time only. Validate before output, rewind, then prefill.
+ * Stop servicing once the stream ends or its owner has exited. */
+void mp_service(void){
+    if(!streaming||!opened)return;
+    unsigned state_now=mp_state();
+    if(state_now==MP_LOADED)return;
+    if(state_now!=MP_LOADING&&state_now!=MP_PLAYING){close_music();return;}
+    JsStream *j=&storage.js;
+    do {
+        if(!j->validate && js_depth(j)>JS_CAP-342){
+            if(state_now==MP_LOADING)set(MP_LOADED);
+            return;
+        }
+        if(!js_step(j))break;
+        if(!j->ended)return;
+        if(j->validate){
+#ifdef ATARI_TRACKER
+            meta_reset(&metadata,display_ms(j->total));
+#endif
+            recovered=j->recovered;
+            if(!js_open(j,size,false))break;
+        }else{
+            if(!close_music()){io_error=true;break;}
+            if(!js_push(0,0,0,0,j))break;
+            if(state_now==MP_LOADING)set(MP_LOADED);
+            return;
+        }
+        return;
+    }while(false);
+    close_music();
+    unsigned error=io_error?MP_E_FILE:MP_E_SMF;
+    if(state_now==MP_LOADING)fail(error);
+    else atomic_store(&stream_error,error);
 }
 static atomic_bool suppress_drums;
 bool mp_start(void){return mp_start_filtered(false);}
@@ -138,12 +212,17 @@ bool mp_start_filtered(bool mute_ch10){
     atomic_store(&suppress_drums,mute_ch10);
     atomic_store(&stop,false);set(MP_PLAYING);return true;
 }
-void mp_stop(void){if(mp_state()==MP_PLAYING)atomic_store(&stop,true);}
+void mp_stop(void){
+    if(mp_state()==MP_PLAYING)atomic_store(&stop,true);
+    else if(streaming&&(mp_state()==MP_LOADING||mp_state()==MP_LOADED)){
+        close_music();set(MP_STOPPED);
+    }
+}
 void mp_abort(void){if(mp_state()==MP_PLAYING)fail(MP_E_USB);}
 typedef struct {uint64_t due,start;bool mute_ch10;} Clock;
 #ifdef ATARI_TRACKER
 static void publish_elapsed(const Clock *c,uint64_t now){
-    uint64_t delta=now-c->start;
+    unsigned delta=display_ms(now-c->start);
     unsigned total=atomic_load(&metadata.duration);
     atomic_store(&metadata.elapsed,delta>total?total:(unsigned)delta);
 }
@@ -155,6 +234,7 @@ static bool wait_us(uint64_t us,void *v){
     Clock *c=v;c->due+=us;
     for(;;){
         if(atomic_load(&stop)||hcd_port_speed()!=HCD_SPEED_FULL)return false;
+        if(streaming&&atomic_load(&stream_error))return false;
         uint64_t now=time_us_64();
 #ifdef ATARI_TRACKER
         publish_elapsed(c,now);
@@ -193,9 +273,31 @@ static bool panic_all(void){
     }
     return ok;
 }
+static int play_stream(Clock *clock){
+    uint64_t prev=0,empty_since=0;
+    for(;;){
+        if(atomic_load(&stop)||hcd_port_speed()!=HCD_SPEED_FULL)return 2;
+        if(atomic_load(&stream_error))return 4;
+        JsEvent e;
+        if(!js_pop(&storage.js,&e)){
+            uint64_t now=time_us_64();
+            if(!empty_since)empty_since=now;
+            if(now-empty_since>2000000)return 4;
+            sleep_us(100);continue;
+        }
+        empty_since=0;
+        if(e.due>UINT64_MAX-clock->start)return 1;
+        if(!wait_us(e.due-prev,clock))return atomic_load(&stream_error)?4:2;
+        prev=e.due;
+        if(!e.cin)return 0;
+        if(e.cin<8){
+            if(!sysex_packet(e.cin,e.s,e.a,e.b,clock))return 3;
+        }else if(!send(e.s,e.a,e.b,clock))return 3;
+    }
+}
 bool mp_play(void){
     uint64_t start=time_us_64();Clock clock={start,start,atomic_load(&suppress_drums)};
-    int rc=smf_run_ex(song,size,wait_us,send,send_sysex,&clock);
+    int rc=streaming?play_stream(&clock):smf_run_ex(storage.song,size,wait_us,send,send_sysex,&clock);
 #ifdef ATARI_TRACKER
     publish_elapsed(&clock,time_us_64());
     if(rc==0)atomic_store(&metadata.elapsed,atomic_load(&metadata.duration));
@@ -203,6 +305,7 @@ bool mp_play(void){
     bool stopped=atomic_load(&stop);
     bool ok=panic_all();
     if(!ok||rc==3||(rc==2&&!stopped)){fail(MP_E_USB);return false;}
+    if(rc==4){fail(atomic_load(&stream_error)==MP_E_SMF?MP_E_SMF:MP_E_FILE);return true;}
     if(rc==1){fail(MP_E_SMF);return false;}
     set(stopped?MP_STOPPED:MP_DONE);return true;
 }
@@ -218,6 +321,7 @@ void mp_tracker_reply(uint8_t r[56]){
 void mp_peak_reply(uint8_t r[56]){
     memcpy(r,"TRK!",4);r[4]=(uint8_t)mp_state();r[5]=(uint8_t)atomic_load(&err);
     r[6]=(uint8_t)slot;r[7]=0;tracker_peaks(&telemetry,r+8);
+    if(r[4]==MP_PLAYING&&recovered)r[5]|=0x80;
 }
 void mp_metadata_reply(unsigned channel,uint8_t r[40]){meta_reply(&metadata,channel,r);}
 #endif

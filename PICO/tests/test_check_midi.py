@@ -34,13 +34,21 @@ class Test(unittest.TestCase):
         self.assertIn("10-minute",check(long,axiom=True)[1])
     def test_reasons(self):
         for data,reason in [
-            (smf(fmt=2),"format 2"),(smf(div=0x8001),"SMPTE"),
-            (smf(n=33),"track count"),(smf(b"\0\xf0\x02\x90\xf7\0\xff\x2f\0"),"SysEx"),
+            (smf(fmt=3),"format 3"),(smf(div=0x8001),"SMPTE"),
+            (smf(n=129),"track count"),(smf(b"\0\xf0\x02\x90\xf7\0\xff\x2f\0"),"SysEx"),
             (smf()+b"X","Trailing"),(smf()[:-1],"length"),(smf(b"\0\x01"),"running status"),
             (smf(b"\0\xff\x2f\0\0"),"end-of-track"),
-            (smf(b"\xff\xff\x7f\xff\x2f\0"),"20-minute"),
+
         ]:
             code,msg=check(data);self.assertEqual(code,3,msg);self.assertIn(reason,msg)
         self.assertEqual(check(b"")[0],2)
-        self.assertEqual(check(bytes(65537))[0],2)
+        self.assertEqual(check(bytes(65537))[0],3)
+        self.assertEqual(check(bytes(65537),axiom=True)[0],2)
+    def test_stream(self):
+        eot=b"\0\xff\x2f\0"
+        self.assertEqual(check(smf(b"\0\x90\x3c\x40"*20000+eot))[0],0)
+        self.assertEqual(check(smf(fmt=1,n=128)+smf()[14:]*127)[0],0)
+        self.assertIn("1.0 s",check(smf(b"\x60\xff\x2f\0",fmt=2,n=2)+smf(b"\x60\xff\x2f\0")[14:])[1])
+        self.assertIn("1.0 s",check(smf(b"\x19\xff\x2f\0",div=0xe701))[1])
+        self.assertEqual(check(smf(b"\xff\xff\x7f\xff\x2f\0"))[0],0)
 if __name__=="__main__":unittest.main()

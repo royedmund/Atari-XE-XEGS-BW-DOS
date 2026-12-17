@@ -26,10 +26,12 @@ typedef unsigned FIL,DIR,FRESULT,FSIZE_t,UINT;
 typedef struct {unsigned fattrib;char fname[64];} FILINFO;
 enum {FR_OK,FR_NO_PATH,FR_NO_FILE,AM_DIR=1,AM_HID=2,AM_SYS=4};
 #define f_opendir(...) FR_NO_PATH
+#define f_lseek(...) FR_NO_FILE
 #define f_readdir(...) FR_NO_FILE
 #define f_closedir(...) FR_OK
 #define f_open(...) FR_NO_FILE
 #define f_size(...) 0
+#define f_lseek(...) FR_NO_FILE
 #define f_read(...) FR_NO_FILE
 #define f_close(...) FR_OK
 static bool otg_send(unsigned cin,unsigned s,unsigned a,unsigned b,bool verbose){
@@ -46,7 +48,7 @@ static bool otg_send(unsigned cin,unsigned s,unsigned a,unsigned b,bool verbose)
 #include "sd_player.c"
 int main(void){
     FILE *f=fopen("RD6TEST.MID","rb");assert(f);
-    size=fread(song,1,sizeof song,f);fclose(f);
+    size=fread(storage.song,1,sizeof storage.song,f);fclose(f);
     Clock clock={0};
     assert(wait_us(0,&clock)&&reads==0);
     unplugged=true;assert(!wait_us(0,&clock));unplugged=false;

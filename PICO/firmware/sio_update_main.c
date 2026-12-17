@@ -416,6 +416,10 @@ int main(void)
         unsigned n = 0;
         bool invalid = false;
         while (gpio_get(CMD_PIN)) {
+#ifdef ATARI_SD_PLAYER
+            mp_service();
+            if(!gpio_get(CMD_PIN))break;
+#endif
             if (uart_is_readable(PORT)) (void)uart_getc(PORT);
 #ifdef ATARI_WIFI
             if (!wifi_active) {
@@ -489,6 +493,9 @@ int main(void)
             // ACK promptly. Radio initialisation may take longer than T2.
             send_byte(0x41);sleep_us(1000);
             if(!wifi_active){
+#ifdef ATARI_SD_PLAYER
+                mp_stop();
+#endif
                 midi_stop_request();
                 if(!midi_wait_stopped()){send_byte(0x45);continue;}
             }

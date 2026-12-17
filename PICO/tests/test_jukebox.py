@@ -140,6 +140,18 @@ class Machine:
     def complete(self):
         self.state=4;self.usb=3
 
+def test_scroll():
+    j=Machine(2);j.files[0]='Recovery Playback Demo.mid';j.run('main')
+    def label():
+        return ''.join(chr((x&127)+32) for x in j.m[SCREEN+185:SCREEN+199])
+    assert label()=='RECOVERY PLAYB'
+    for _ in range(12):j.advance(56);j.tick()
+    assert label()=='YBACK DEMO.MID' and j.m[SCREEN+199]==layout.RIGHT
+    assert len([op for op in j.ops if op[0]=='D'])==3
+    j.advance(60);j.tick();assert label()=='RECOVERY PLAYB'
+    j.key(35);assert j.get('scroll_max')==0
+    print('PASS cached scrolling, rail integrity, no directory refetch and selection reset')
+
 def test_time():
     for pal in [True,False]:
         j=Machine(1,pal)
@@ -278,6 +290,8 @@ def test():
     assert c.m[SCREEN+4*40+23]&128
     c.key(10);c.tick()
     assert c.state==3 and c.slot==1
+    c.err=128;c.tick();assert c.m[SCREEN+451]==ord('*')-32
+    c.err=0;c.tick();assert c.m[SCREEN+451]==0
     c.m[0xd012:0xd016]=[14]*4;c.m[0x2c0:0x2c4]=[14]*4;c.m[0xd01b]=0
     c.m[0x4d:0x50]=[128,0xf6,0xff]
     c.vel=127;c.peaks={1:127,4:127,8:127,15:127};c.tick()
@@ -368,4 +382,4 @@ def test():
     print('PASS: PAL/NTSC five-second delayed skip, RTC wrap, cancel, bounded pass, error descriptions, USB errors stop')
     print('PASS: native text display, blue palette, four PMG colors, meter masks and decay, browser, playback, auto advance, next/previous, stop, shuffle, page highlight, loop, empty, exit')
 
-if __name__=='__main__':test_time();test()
+if __name__=='__main__':test_scroll();test_time();test()

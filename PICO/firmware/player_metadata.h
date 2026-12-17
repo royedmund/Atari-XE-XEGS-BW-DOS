@@ -38,8 +38,10 @@ static inline void meta_event(player_metadata *m,uint8_t s,uint8_t a,uint8_t b){
         atomic_store(&m->program[ch],m->bank[ch]?128u:a);
     }
 }
-static inline void meta_time(uint8_t *r,unsigned us){
-    unsigned sec=us/1000000u,min=sec/60;sec%=60;
+static inline void meta_time(uint8_t *r,unsigned ms){
+    unsigned sec=ms/1000u;
+    if(sec>5999)sec=5999;
+    unsigned min=sec/60;sec%=60;
     r[0]='0'+min/10;r[1]='0'+min%10;r[2]=':';r[3]='0'+sec/10;r[4]='0'+sec%10;
 }
 static inline void meta_reply(const player_metadata *m,unsigned channel,uint8_t r[40]){

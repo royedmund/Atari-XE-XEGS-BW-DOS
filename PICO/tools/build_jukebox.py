@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""JUKEBOX V0.9.3: ANTIC 2 text and GTIA player/missile MIDI meters for the Pico SD MIDI player."""
+"""JUKEBOX V0.9.4: ANTIC 2 text and GTIA player/missile MIDI meters for the Pico SD MIDI player."""
 import argparse
 from pathlib import Path
 import pico_ui as ui
@@ -106,9 +106,9 @@ def build():
     load(BUF+4);R(0xd0,'direrror')
     load('fetch');E(0xaa);E(0x8a);A(0x9d,'order')
     A(0xbd,'cachelo');store('cache_write',1);A(0xbd,'cachehi');store('cache_write',2)
-    # Reserve one leading space after the selection marker.
-    I(0xa2,1);L('copy_name');A(0xbd,BUF+7);jsr('char')
-    L('cache_write');A(0x9d,CACHE);E(0xe8);I(0xe0,15);R(0xd0,'copy_name')
+    # Cache the entire directory label once, including any embedded spaces.
+    I(0xa2,0);L('copy_name');A(0xbd,BUF+8);jsr('char')
+    L('cache_write');A(0x9d,CACHE);E(0xe8);I(0xe0,32);R(0xd0,'copy_name')
     A(0xee,'fetch');load('fetch');A(0xcd,'count');R(0x90,'fetch_loop')
     jsr('list');jmp('main')
     L('busy');txt(11,3,'BUSY    ');jmp('wait_exit')
@@ -194,7 +194,19 @@ def build():
         else:
             jmp('profile_bad')
         L(tag+'data');E(*record(d))
-    L('poll');load('count');R(0xf0,'idle');jsr('pico_midi_peaks');check()
+    # Only redraw the 14 highlighted characters when the VBI interval elapses.
+    L('scroll');load('scroll_max');R(0xf0,'scroll_end')
+    load(RTC);E(0x38);A(0xed,'scroll_clock');A(0xcd,'delay');R(0x90,'scroll_end')
+    load(RTC);store('scroll_clock');setb('delay',10)
+    load('offset');A(0xcd,'scroll_max');R(0x90,'forward')
+    setb('offset',0);jmp('pause_scroll')
+    L('forward');A(0xee,'offset');load('offset');A(0xcd,'scroll_max');R(0xd0,'scroll_draw')
+    L('pause_scroll');setb('delay',55)
+    L('scroll_draw');A(0xae,'offset');I(0xa0,1)
+    L('scroll_src');A(0xbd,CACHE);I(0x09,128)
+    L('scroll_dst');A(0x99,SCREEN);E(0xe8,0xc8);I(0xc0,15);R(0xd0,'scroll_src')
+    L('scroll_end');E(0x60)
+    L('poll');jsr('scroll');load('count');R(0xf0,'idle');jsr('pico_midi_peaks');check()
     load(BUF+4);I(0xc9,7);R(0xb0,'fatal')
     jsr('palette');jsr('visual');jsr('status');jsr('time_poll')
     load('intent');R(0xf0,'idle')
@@ -259,7 +271,7 @@ def build():
     L('reduced');E(0xaa,0xe8);A(0xbd,'order');E(0x48);A(0xac,'i');A(0xb9,'order');A(0x9d,'order');E(0x68);A(0x99,'order')
     A(0xce,'i');jmp('shuffle_loop');L('shuffle_end');E(0x60)
     # Six-row page, selected filename highlighted via ANTIC 2 inverse video.
-    L('list');jsr('reset_time');load('selected');E(0xaa);A(0xbd,'pages');store('page')
+    L('list');setb('scroll_max',0);jsr('reset_time');load('selected');E(0xaa);A(0xbd,'pages');store('page')
     setb('row',0)
     L('list_row');load('row');E(0xaa);A(0xbd,'rowlo');store('marker_write',1);store('list_write',1)
     A(0xbd,'rowhi');store('marker_write',2);store('list_write',2)
@@ -271,10 +283,20 @@ def build():
     L('marker');L('marker_write');A(0x8d,SCREEN)
     A(0xec,'count');R(0xb0,'blankrow')
     A(0xbd,'cachelo');store('list_read',1);A(0xbd,'cachehi');store('list_read',2)
-    setb('row_valid',1);jmp('copyrow')
+    load('hilite');R(0xf0,'row_ready')
+    for k in (1,2):
+        load('list_read',k);store('scroll_src',k);store('tail_read',k)
+        load('list_write',k);store('scroll_dst',k)
+    I(0xa0,31);L('tail_read');A(0xb9,CACHE);R(0xd0,'has_tail')
+    E(0x88);I(0xc0,13);R(0xd0,'tail_read');jmp('row_ready')
+    L('has_tail');E(0x98,0x38);I(0xe9,13);store('scroll_max')
+    setb('offset',0);load(RTC);store('scroll_clock');setb('delay',55)
+    L('row_ready');setb('row_valid',1);jmp('copyrow')
     L('blankrow');setb('row_valid',0)
     L('copyrow');I(0xa0,0);L('copychar');load('row_valid');R(0xf0,'blankchar')
-    L('list_read');A(0xb9,CACHE);A(0x0d,'hilite');jmp('writechar')
+    E(0x98);R(0xf0,'gap');E(0x88)
+    L('list_read');A(0xb9,CACHE);E(0xc8)
+    L('gap');A(0x0d,'hilite');jmp('writechar')
     L('blankchar');I(0xa9,0)
     L('writechar');L('list_write');A(0x99,SCREEN);E(0xc8);I(0xc0,15);R(0xd0,'copychar')
     A(0xee,'row');load('row');I(0xc9,6);R(0x90,'list_row')
@@ -308,8 +330,9 @@ def build():
             A(0xcd,cell);E(0xf0,3*3)
             for y in range(3):store(cell+y)
     E(0x60)
-    L('status');setb(SCREEN+441,0);load(BUF+4);I(0xc9,3);R(0xd0,'no_icon')
+    L('status');setb(SCREEN+451,0);setb(SCREEN+441,0);load(BUF+4);I(0xc9,3);R(0xd0,'no_icon')
     setb(SCREEN+441,layout.PLAY)
+    load(BUF+5);I(0x29,128);R(0xf0,'no_icon');setb(SCREEN+451,ord('*')-32)
     L('no_icon');load(BUF+4);I(0xc9,6);R(0xd0,'normal_state')
     load(BUF+5);I(0xc9,5);R(0xb0,'unknown_error');jmp('error_index')
     L('unknown_error');I(0xa9,0)
@@ -322,8 +345,8 @@ def build():
     L('status_hex')
     load(BUF+5);jsr('hex');store(SCREEN+11*40+21);E(0x8a);store(SCREEN+11*40+20)
     E(0x60)
-    L('fatal');setb(SCREEN+441,0);txt(11,3,'SIO ERR ');jsr('pico_midi_stop');jmp('wait_exit')
-    L('exit');jsr('pico_midi_stop');I(0xc9,1);R(0xf0,'restore');setb(SCREEN+441,0);txt(11,3,'STOP ERR');jmp('wait_exit')
+    L('fatal');setb(SCREEN+451,0);setb(SCREEN+441,0);txt(11,3,'SIO ERR ');jsr('pico_midi_stop');jmp('wait_exit')
+    L('exit');jsr('pico_midi_stop');I(0xc9,1);R(0xf0,'restore');setb(SCREEN+451,0);setb(SCREEN+441,0);txt(11,3,'STOP ERR');jmp('wait_exit')
     L('wait_exit');setb(CH,255);L('wait_key');jsr('frame');load(CH);I(0xc9,28);R(0xd0,'wait_key')
     # META provides ASCII MM:SS fields and a pre-scaled 0..20 fraction.
     # Track requests clear the row before the old player has stopped.
@@ -385,7 +408,7 @@ def build():
     L('decimal');I(0xa2,16);L('dec_loop');I(0xc9,10);R(0x90,'dec_done');E(0x38);I(0xe9,10);E(0xe8);jmp('dec_loop');L('dec_done');E(0x18);I(0x69,16);E(0x60)
     L('hex');store('tmp');E(0x4a,0x4a,0x4a,0x4a,0xaa);A(0xbd,'hexdata');E(0xaa);load('tmp');I(0x29,15);E(0xa8);A(0xb9,'hexdata');E(0x60)
     pico_bus.bind(a,BUF,76,*services)
-    for name in ['mute10','wanted','keycode','intent','pending','random','loopflag','selected','pos','count','fetch','i','page','row','hilite','row_valid','tmp','skipflag','bad_run','delay_lo','delay_hi','deadline_lo','deadline_hi']:
+    for name in ['offset','scroll_max','scroll_clock','delay','mute10','wanted','keycode','intent','pending','random','loopflag','selected','pos','count','fetch','i','page','row','hilite','row_valid','tmp','skipflag','bad_run','delay_lo','delay_hi','deadline_lo','deadline_hi']:
         L(name);E(0)
     for name,n in [('saved',len(regs)),('levels',16),('order',64)]:L(name);E(*([0]*n))
     L('hexdata');E(*(ord(c)-32 for c in '0123456789ABCDEF'))

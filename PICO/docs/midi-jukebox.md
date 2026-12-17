@@ -1,10 +1,16 @@
-# PICO MIDI Jukebox V0.9.3
+# PICO MIDI Jukebox V0.9.4
+
+## Default playback
+
+The standard image installs this player in D2:>MUSIC. Launch JUKEBOX and press P. Firmware 0.7.13 tries the fast RAM path for small files and falls back to streaming validation. No recovery switch is needed.
+
+`PLAYING *` indicates that the player ignored trailing bytes, accepted a missing end marker at a complete event boundary or dropped a damaged final channel event. The last case requires a prior valid channel event, a clear boundary and a time step of at most two seconds. Playback may be incomplete. Files remain unchanged. Unclear event boundaries, invalid track lengths and unclosed SysEx still fail. The offline checker remains strict. In the V peak reply, byte 5 (zero-based) uses bit 7 for recovery only during playback.
 
 ## General MIDI and playback timing
 
-On Pico 2 W firmware 0.7.9 or newer, replace only JUKEBOX.COM in D2:>MUSIC. Stop with SPACE and press **5** in JUKEBOX for General MIDI Level 1. Look for 5 GENERAL MIDI. Press **P** to play. The same target is **8** in MIDIDEV because IDs 5–7 are already assigned. Use a GM-capable sound source in GM mode. This manual profile describes the target. It sends no reset, leaves file events and the normal SysEx policy intact, and cannot turn a non-GM synth into a GM module. D controls channel 10 independently.
+Install JUKEBOX.COM in D2:>MUSIC with firmware 0.7.13. The General MIDI profile requires at least 0.7.9. Stop with SPACE and press **5** in JUKEBOX for General MIDI Level 1. Look for 5 GENERAL MIDI. Press **P** to play. The same target is **8** in MIDIDEV because IDs 5–7 are already assigned. Use a GM-capable sound source in GM mode. This manual profile describes the target. It sends no reset, leaves file events and the normal SysEx policy intact, and cannot turn a non-GM synth into a GM module. D controls channel 10 independently.
 
-The Pico preloads and validates the song, merges tracks, calculates tempo changes, schedules USB events against absolute deadlines and supplies peaks and elapsed time. For simultaneous events 0.7.9 checks cancellation and USB connection without repeating the timer read or elapsed-time update. USB packets still go out in file order. The Atari assembles four channel heights in one register and writes only changed three-line meter segments.
+The Pico validates the song, merges tracks, calculates tempo changes, schedules USB events against absolute deadlines and supplies peaks and elapsed time. For simultaneous events 0.7.9 checks cancellation and USB connection without repeating the timer read or elapsed-time update. USB packets still go out in file order. The Atari assembles four channel heights in one register and writes only changed three-line meter segments.
 
 ### Commissioning and next experiments
 
@@ -47,11 +53,11 @@ Selection does not alter MIDI files, channel assignments, instrument patches or 
 
 ## Screen
 
-V0.9.3 uses 17 rows of 40-column ANTIC 2 text, with ANTIC F scanlines for spacing and continuous borders. The screen shows the series number 0.9. A RAM copy of the project MIDIMON font at $8800 adds rails, a play icon and fractional fill characters. The background and border use $82. Colours vary by video system and display.
+V0.9.4 uses 17 rows of 40-column ANTIC 2 text, with ANTIC F scanlines for spacing and continuous borders. The screen shows the series number 0.9. A RAM copy of the project MIDIMON font at $8800 adds rails, a play icon and fractional fill characters. The background and border use $82. Colours vary by video system and display.
 
 Four double-width GTIA players at $7800–$7FFF draw 16 independent Note On velocity meters. Each channel has twelve segments with a one-line gap. The labels 1–9 and A–G represent channels 1–16. Only changed segments update. The Pico handles playback timing.
 
-The track list shows six filenames per page, with a full inverse row and a > marker. N and B move across pages. Names display in uppercase up to 14 characters. Selection still uses the original directory index. The status row shows the selected track number, library count and elapsed / total time. WAIT 5S temporarily replaces the timer during error recovery.
+The track list shows six filenames per page, with a full inverse row and a > marker. N and B move across pages. The selected row scrolls a 14-character window across a cached uppercase label without extra SIO requests. Names longer than 32 bytes show the first 19 and last 10 separated by three dots. Use FAT32 with short aliases. Copy long .mid and .midi filenames directly to the card while powered off. Selection still uses the original directory index. The status row shows the selected track number, library count and elapsed / total time. WAIT 5S temporarily replaces the timer during error recovery.
 
 Launch from the normal DOS screen. JUKEBOX returns immediately if player/missile DMA is already active. On exit it disables players, resets write-only sprite registers to inactive defaults and restores the saved OS display, colour and priority shadows.
 
@@ -83,17 +89,25 @@ not alphabetical order. Directory refresh occurs on launch.
 The existing native player reads the SD FAT32 **/MIDI** directory.
 This is the music folder for direct playback, not the BW-DOS D3:
 MUSIC partition inside PICOHD.IMG. Use the Windows PicoSIO File
-Manager MIDI area to populate it. Existing firmware limits the
-snapshot to 64 playable entries, scans at most 1024 entries, and
-has a 64 KiB per-file SMF limit. Only supported SMF files play;
+Manager MIDI area to populate it. The snapshot holds up to 64 entries and scans at most 1024 directory entries.
+Firmware 0.7.13 keeps the old RAM path for compatible files up to 64 KiB.
+For larger or extended files, core 0 validates the entire song, rewinds and
+queues timed events from the SD card. Core 1 handles USB playback. Keep
+the card inserted. A long song can take longer to start. The existing
+MM:SS fields stop at 99:59 while playback continues.
+
+The streaming reader supports MThd/MTrk files with up to 128 tracks,
+formats 0 and 1, sequential format 2 patterns, PPQN and SMPTE timing.
+The optional Windows 1.3 Wi-Fi client accepts 8.3 .MID uploads up to
+8,388,480 bytes. Copy larger files directly to /MIDI on the FAT32 card.
+The [GM/GS SysEx policy](smf-058.md) remains in effect. A device-specific
+song can sound different on other modules. AXIOM editing limits remain separate.
+
 V0.6 enables skip by default. FILE ERR, SIZE ERR or SMF ERR and the numeric code remain visible on the highlighted failing track for five seconds (WAIT 5S) before advancing within the playlist, respecting loop and shuffle. S disables skipping; Space cancels, N/B advance manually and Escape exits during the wait. USB ERR and SIO ERR still stop immediately. One full consecutive failed pass stops even in loop mode; USB and SIO errors always stop.
-Next/Previous and Play permit manual recovery. Error 03 means the
-firmware's SMF validator rejected the file (format 2, SMPTE timing,
-more than 32 tracks, malformed events/chunks or duration over
-20 minutes; V0.5.7 and older also reject SysEx). Firmware V0.5.8
-accepts validated complete SysEx with the [GM/GS policy](smf-058.md). Error 02 means empty or larger than 64 KiB. Use the
-read-only `python PICO/tools/check_midi.py <file-or-directory>` tool
-for a host-side diagnostic; it mirrors V0.5.8 rules (use --legacy for V0.5.7). A + after the
+Next/Previous and Play permit manual recovery. Error 03 means invalid or unsupported MIDI data.
+Error 02 means an empty or unaddressable file. Run
+`python PICO/tools/check_midi.py <file-or-directory>` for a host check.
+A + after the
 library count indicates a truncated listing. No recursive scan,
 unlimited library, MIDI file editing or filesystem writes.
 
@@ -109,7 +123,7 @@ Optional instruction-level tests (mocked SIO, no physical USB):
     python PICO/tests/test_jukebox.py
 
 The CI workflow publishes JUKEBOX.COM and RD6TEST.MID in the JUKEBOX-COM artifact.
-No new ATARISIO.UPD or firmware installation is required.
+Use the full Pico 2 W build for the matching ATARISIO.UPD.
 
 ## Protocol and safety
 
