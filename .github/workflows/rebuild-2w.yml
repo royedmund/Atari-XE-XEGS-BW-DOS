@@ -1,0 +1,62 @@
+name: Full Pico 2 W release
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - rebuild_2w.py
+      - Rebuild-2W.ps1
+      - .github/workflows/rebuild-2w.yml
+permissions:
+  contents: read
+jobs:
+  firmware-and-disks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          python -m pip install py65==1.2.0
+          python PICO/tests/test_wifi_session.py
+          python PICO/tests/test_picohd_v003.py
+          python PICO/tests/test_picoupd.py
+          python PICO/tests/test_pc_sync.py
+          python PICO/tests/test_wifi.py
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib ninja-build
+          python -B rebuild_2w.py "$RUNNER_TEMP/release"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pico2W-clean
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+  managers:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install pyserial pyinstaller
+          python PICO/tests/test_picohd_windows.py sample.img
+          if ($LASTEXITCODE) { throw 'Image tests failed' }
+          python -m PyInstaller --onefile --windowed --name PICOHD-File-Manager PICO/tools/picohd_windows.py
+          if ($LASTEXITCODE) { throw 'Offline manager build failed' }
+          python -m PyInstaller --onefile --windowed --name PicoSIO-WiFi PICO/tools/pc_fileman.py
+          if ($LASTEXITCODE) { throw 'Remote manager build failed' }
+          foreach ($name in 'PICOHD-File-Manager','PicoSIO-WiFi') {
+            $opts = if ($name -eq 'PICOHD-File-Manager') { '--smoke-test sample.img' } else { '--smoke-test' }
+            $proc = Start-Process "dist/$name.exe" -ArgumentList $opts -Wait -PassThru
+            if ($proc.ExitCode) { throw "Smoke test failed for $name" }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Windows-managers
+          path: dist/*.exe
+          if-no-files-found: error
