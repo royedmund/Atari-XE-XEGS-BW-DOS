@@ -12,6 +12,8 @@ on:
       - 'PICO/tools/pico_ui.py'
       - 'PICO/tools/asm6502.py'
       - 'PICO/tests/test_jukebox.py'
+      - 'PICO/tests/test_jukebox_clock.py'
+      - 'PICO/firmware/sd_player.c'
       - 'PICO/tools/check_midi.py'
       - 'PICO/tests/test_check_midi.py'
       - '.github/workflows/midi-jukebox.yml'
@@ -28,6 +30,7 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install py65
       - run: python PICO/tests/test_jukebox.py
+      - run: python PICO/tests/test_jukebox_clock.py
       - run: python PICO/tests/test_check_midi.py
       - run: python PICO/tools/build_jukebox.py build/ATARI/JUKEBOX.COM
       - run: python PICO/tools/build_rd6_test.py build/ATARI/RD6TEST.MID

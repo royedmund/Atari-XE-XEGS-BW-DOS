@@ -1,4 +1,18 @@
-# PICO MIDI Jukebox V0.9.1
+# PICO MIDI Jukebox V0.9.2
+
+## General MIDI and playback timing
+
+Install firmware 0.7.9, then replace JUKEBOX.COM and MIDIDEV.COM in D2:>MUSIC. Stop with SPACE and press **5** in JUKEBOX for General MIDI Level 1. Look for GENERAL MIDI / GM1 / MANUAL OK. Press **P** to play. The same target is **8** in MIDIDEV because IDs 5–7 are already assigned. Use a GM-capable sound source in GM mode. This manual profile describes the target. It sends no reset, leaves file events and the normal SysEx policy intact, and cannot turn a non-GM synth into a GM module. D controls channel 10 independently.
+
+The Pico preloads and validates the song, merges tracks, calculates tempo changes, schedules USB events against absolute deadlines and supplies peaks and elapsed time. For simultaneous events 0.7.9 checks cancellation and USB connection without repeating the timer read or elapsed-time update. USB packets still go out in file order. The Atari assembles four channel heights in one register and writes only changed eight-scanline meter cells.
+
+### Commissioning and next experiments
+
+Run RD6TEST.MID twice, with D on and off. Compare the 32 melody beats over 16 seconds, then repeat after opening and closing TELNET80. Use the same output device. The host regression uses simulated USB transfers and cannot measure real adapter jitter.
+
+1. Measure lateness and USB transfer time on the Pico first. Return maximum lateness and a count of late events after stop, keeping diagnostics out of the playback loop.
+2. If USB stalls dominate, trial bounded same-tick packet batches on tested adapters. Respect endpoint size, order, stop and SysEx boundaries. Retain single packets for incompatible adapters.
+3. Combine meter peaks, elapsed time and progress in a versioned SIO reply to avoid the second metadata transaction. Keep legacy calls for existing clients.
 
 ## Elapsed time and track length
 
@@ -10,7 +24,7 @@ Install JUKEBOX.COM in D2:>MUSIC on v003. The existing tracker-enabled Pico 2 fi
 
 ## Optional RD-6 channel 10 playback
 
-Use the experimental 0.6.7 firmware and matching XEX suite. Connect the Pico USB-MIDI adapter DIN OUT to RD-6 MIDI IN. Set the RD-6 OUT/THRU to THRU and connect it to the Roland or Yamaha MIDI IN. Set RD-6 receive to channel 10 and stop the internal pattern. Monitor both audio outputs. See [Behringer's guide](https://mediadl.musictribe.com/media/PLM/data/docs/RD-6/RD-6_QSG_WW.pdf).
+Use the matching firmware and Atari suite. Connect the Pico USB-MIDI adapter DIN OUT to RD-6 MIDI IN. Set the RD-6 OUT/THRU to THRU and connect it to the Roland or Yamaha MIDI IN. Set RD-6 receive to channel 10 and stop the internal pattern. Monitor both audio outputs. See [Behringer's guide](https://mediadl.musictribe.com/media/PLM/data/docs/RD-6/RD-6_QSG_WW.pdf).
 
 Press Space to stop, D to change the setting and P to play. ON is the default on launch and passes the original song. OFF suppresses channel 10 voice messages across all tracks before USB output and meter updates. The setting survives next, shuffle, loop and automatic advance within this run. Older firmware can still play normally. If the muted request fails, playback stops and a warning appears.
 
@@ -20,12 +34,12 @@ Copy RD6TEST.MID to /MIDI on SD. Select it with N or B. Listen for 32 melody not
 
 ## Test the shared MIDI device configuration
 
-Use the matching experimental Pico 2 firmware 0.6.7 and Atari suite. The [JSON files](../devices) are compiled into the build. JUKEBOX compares all 58 bytes of the shared profile record with the Pico reply at launch, after choosing a profile and on manual Play. No extra traffic occurs in the playback meter loop.
+Use Pico 2 W firmware 0.7.9 and the matching Atari suite. The [JSON files](../devices) are compiled into the build. JUKEBOX compares all 58 bytes of the shared profile record with the Pico reply at launch, after choosing a profile and on manual Play. No extra traffic occurs in the playback meter loop.
 
 1. Start JUKEBOX.COM. Even an empty /MIDI directory allows selection.
-2. While stopped press 1 for Roland GAIA SH-01, 2 for Roland Sound Canvas SC-55, 3 for Yamaha FB-01 or 4 for Yamaha EMT-10. The second line shows the choices and the third shows the model, SysEx family and result.
+2. While stopped press 1 for Roland GAIA SH-01, 2 for Roland Sound Canvas SC-55, 3 for Yamaha FB-01 4 for Yamaha EMT-10 or 5 for General MIDI. The second line shows the choices and the third shows the model, SysEx family and result.
 3. MANUAL OK confirms the selected configuration matches the Pico. It cannot prove which instrument is connected. Press P to play a suitable MIDI file. Space stops playback before changing profiles. Exit with ESC and reopen to check the Pico session retained the selection.
-4. For a physical GAIA identity test, save any GAIA work first. In MIDIDEV.XEX press RETURN with one target connected. Discovery replaces the GAIA cache and undo history. Exit with ESC and open JUKEBOX without pressing a number. ID MATCH followed by a hexadecimal address indicates a previously detected GAIA. The other three models currently use manual selection.
+4. For a physical GAIA identity test, save any GAIA work first. In MIDIDEV.COM press RETURN with one target connected. Discovery replaces the GAIA cache and undo history. Exit with ESC and open JUKEBOX without pressing a number. ID MATCH followed by a hexadecimal address indicates a previously detected GAIA. The other four targets currently use manual selection.
 
 CONFIG MISMATCH indicates an unexpected record or ID. PROFILE OFFLINE indicates that the profile call failed. Check firmware and use matching builds. Legacy playback remains available. OTHER DEVICE leaves the existing selection untouched. The banner is a snapshot, so press P again after stopping to refresh it.
 
@@ -59,6 +73,7 @@ truncated to 20 display characters. Controls remain at the bottom.
 
 | Key | Action |
 | --- | --- |
+| 1–5 | Select a profile while stopped |
 | P | Play selected track from the beginning; automatically advance |
 | SPACE | Stop, clear automatic advance |
 | N | Next (wrap manually); play it if playback was active |
@@ -107,8 +122,7 @@ Optional instruction-level tests (mocked SIO, no physical USB):
     python -m pip install py65
     python PICO/tests/test_jukebox.py
 
-The branch CI workflow builds the XEX and publishes JUKEBOX-XEX
-on a successful run. Rename JUKEBOX.XEX to JUKEBOX.COM for BW-DOS, or enable XEX to COM in the offline image manager.
+The CI workflow publishes JUKEBOX.COM and RD6TEST.MID in the JUKEBOX-COM artifact.
 No new ATARISIO.UPD or firmware installation is required.
 
 ## Protocol and safety

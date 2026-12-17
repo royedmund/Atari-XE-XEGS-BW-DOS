@@ -1,6 +1,6 @@
 # MIDI device profiles v1
 
-[One JSON file per model](../devices) provides shared details for Python builders and the Pico. Use MIDIDEV.XEX with the experimental Pico 2 build 0.6.6. Install the matching Atari suite too. Older GAIA editors may refuse the new firmware.
+[One JSON file per model](../devices) provides shared details for Python builders and the Pico. Use MIDIDEV.COM with Pico 2 W firmware 0.7.9. Install the matching Atari suite too. Older GAIA editors may refuse the new firmware.
 
 | Key / profile ID | Device | Identity |
 | --- | --- | --- |
@@ -11,6 +11,7 @@
 | 5 | M-Audio Axiom 25 | Manual |
 | 6 | Arturia MiniLab 3 | Manual |
 | 7 | Behringer RD-6 | Manual |
+| 8 | General MIDI Level 1 | Manual, JUKEBOX shortcut 5 |
 
 Press a number to choose a model, C to clear or ESC to return to DOS. The Pico retains the selection for other apps in the session. Reset, disconnect or starting a fresh discovery clears it. A manual choice does not send MIDI or grant write access. It describes one target and does not route USB ports or set MIDI channels.
 
@@ -35,7 +36,7 @@ Check A=1, reply byte 7 matching the operation (15 for polling), state at 5 (1/2
 | 11 | Stable application profile ID, zero for no match |
 | 12–13 | Little-endian flags, bits 0 through 14 in order keys, sound, cc, program, layers, gm, gs, drums, fm, awm, pads, mmc, sliders, clock, sequencer |
 | 14 | DIN bit 0, USB bit 1. Model capabilities only |
-| 15, 16–18 | Manufacturer length and MIDI ID bytes |
+| 15, 16–18 | Manufacturer length and MIDI ID bytes (length zero for vendor-neutral GM) |
 | 19–21 | Keys, parts, tones. Zero means unspecified |
 | 22–43, 44–53, 54–67 | Atari screen codes for name, role and SysEx protocol |
 | 68 | Actual MIDI unit address, $FF if unavailable |

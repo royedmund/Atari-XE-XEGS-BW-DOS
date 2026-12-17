@@ -1,4 +1,4 @@
-# Pico 2 W · Wi-Fi 0.7.8
+# Pico 2 W · Wi-Fi 0.7.9
 
 Use a backed-up card for commissioning. Keep a known working firmware and disk image for recovery.
 
@@ -42,7 +42,7 @@ FTP supports one passive EPSV binary download at a time on port 21. Set FTP_HOST
 If Windows reports SYNC STALE, check the foreground Atari session and reconnect once sharing is ready.
 
 
-Use firmware 0.7.8 and PicoSIO-WiFi 1.2 together. [Installation and upgrade](../../README.md#wi-fi-file-manager-and-wifisync).
+Use firmware 0.7.9 and PicoSIO-WiFi 1.2 together. [Installation and upgrade](../../README.md#wi-fi-file-manager-and-wifisync).
 Keep the Wi-Fi password. Set FILE_MANAGER=YES and keep WIRELESS_UPDATE=NO for file transfers.
 Run WIFISYNC, or start PCSYNC and press W. Both display the Pico IP on launch and refresh after DHCP.
 Enter that address in Windows and click Connect. Press SELECT to exit when idle.
