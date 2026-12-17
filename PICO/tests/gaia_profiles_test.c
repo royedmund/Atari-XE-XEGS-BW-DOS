@@ -19,12 +19,13 @@ static void feed(gaia_session *s,const uint8_t *p,size_t n){
 int main(void){
     gaia_session s={0};
     uint8_t out[76];
-    for(unsigned i=1;i<=7;i++){
+    for(unsigned i=1;i<=8;i++){
         assert(midi_profile_reply(&s,i,out));
         assert(out[5]==3&&out[7]==16&&out[8]==59&&out[10]==1&&out[11]==i&&out[68]==255);
         assert(midi_profile_reply(&s,0,out)&&out[11]==i);
         assert(!gaia_submit(&s,6));
     }
+    assert(!out[15] && (out[12]&32) && (out[12]&128) && !packets);
     assert(!midi_profile_reply(&s,126,out));
     assert(midi_profile_reply(&s,127,out)&&!out[11]);
     uint8_t id[]={0xf0,126,16,6,2,65,65,2,0,0,0,3,0,0,247};

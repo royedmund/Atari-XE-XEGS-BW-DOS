@@ -149,6 +149,9 @@ static void publish_elapsed(const Clock *c,uint64_t now){
 }
 #endif
 static bool wait_us(uint64_t us,void *v){
+    // Same-tick chord events share the deadline we just reached. Keep
+    // cancellation and disconnect checks, skip timer and telemetry traffic.
+    if(!us)return !atomic_load(&stop)&&hcd_port_speed()==HCD_SPEED_FULL;
     Clock *c=v;c->due+=us;
     for(;;){
         if(atomic_load(&stop)||hcd_port_speed()!=HCD_SPEED_FULL)return false;

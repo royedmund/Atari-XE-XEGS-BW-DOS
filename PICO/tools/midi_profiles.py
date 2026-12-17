@@ -32,8 +32,13 @@ def load(folder=ROOT/'devices'):
         if type(n)!=int or not 1<=n<=126 or n in ids or d['schema']!=1:
             raise ValueError(path)
         ids.add(n)
-        m=octets(d['manufacturer_hex'],(1,3))
-        if (m[0]==0)!=(len(m)==3) or m[0]>=0x7e:raise ValueError(path)
+        if path.stem=='GM':
+            # Vendor-neutral target. A zero-length ID can never match an identity reply.
+            if n!=8 or d['manufacturer_hex']!='' or d['identity'] is not None or 'gm' not in d['capabilities']:
+                raise ValueError(path)
+        else:
+            m=octets(d['manufacturer_hex'],(1,3))
+            if (m[0]==0)!=(len(m)==3) or m[0]>=0x7e:raise ValueError(path)
         if not re.fullmatch('[A-Z0-9]{1,8}',path.stem):raise ValueError(path)
         ident=d['identity']
         if ident is not None:

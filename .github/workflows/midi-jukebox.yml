@@ -29,10 +29,10 @@ jobs:
       - run: python -m pip install py65
       - run: python PICO/tests/test_jukebox.py
       - run: python PICO/tests/test_check_midi.py
-      - run: python PICO/tools/build_jukebox.py build/ATARI/JUKEBOX.XEX
+      - run: python PICO/tools/build_jukebox.py build/ATARI/JUKEBOX.COM
       - run: python PICO/tools/build_rd6_test.py build/ATARI/RD6TEST.MID
       - uses: actions/upload-artifact@v4
         with:
-          name: JUKEBOX-XEX
+          name: JUKEBOX-COM
           path: build/ATARI/*
           if-no-files-found: error

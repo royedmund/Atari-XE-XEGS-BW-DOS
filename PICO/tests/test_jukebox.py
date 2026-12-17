@@ -182,6 +182,16 @@ def test_profiles():
         j.key(key)
         assert j.profile==n and profiles[n]['label'] in banner() and 'MANUAL OK' in banner(),banner()
         assert profiles[n]['sysex']['protocol'] in banner()
+    j.key(29)
+    assert j.profile==8 and 'GENERAL MIDI' in banner() and 'MANUAL OK' in banner(),banner()
+    j.key(58);j.key(10);j.tick()
+    assert j.state==3 and j.get('mute10') and ('P',10) in j.ops
+    before=len(j.ops)
+    j.key(31);j.complete();j.tick();j.tick();j.tick()
+    assert j.profile==8 and j.slot==2 and ('P',10) in j.ops[before:]
+    assert all(op!='l' for op,_ in j.ops[before:])
+    j.key(33);j.profile_fault='offline';j.key(29)
+    assert '0.7.9' in banner()
     for fault in ('ignored','corrupt','offline'):
         j.profile_fault=fault
         j.key(31)
@@ -195,7 +205,7 @@ def test_profiles():
     assert j.profile==4
     j=Machine();j.profile=7;j.run('main')
     assert j.profile==7 and 'OTHER DEVICE' in banner()
-    print('PASS JUKEBOX profile read, four selections, mismatch, legacy playback, busy, RD-6 preserved')
+    print('PASS JUKEBOX profile read, five selections, mismatch, legacy playback, busy, RD-6 preserved')
 
 def test_drums():
     j=Machine(3)
@@ -237,7 +247,7 @@ def test():
         start=PM_PLAYERS+player*256
         assert c.m[start+PM_SWATCH:start+PM_SWATCH+4]==[255]*4
     assert c.m[0xd000:0xd004]==[52,68,84,100] and c.m[0xd008:0xd00c]==[1]*4
-    assert ''.join(chr((v&127)+32) for v in c.m[SCREEN:SCREEN+40]).strip()=='PICO  /  MIDI JUKEBOX'.ljust(33)+'0.9.1'
+    assert ''.join(chr((v&127)+32) for v in c.m[SCREEN:SCREEN+40]).strip()=='PICO  /  MIDI JUKEBOX'.ljust(33)+'0.9.2'
     assert c.m[SCREEN]&128 and c.m[SCREEN+21*40+1]&128
     assert c.m[SCREEN+4*40+19]&128
     c.key(10);c.tick()

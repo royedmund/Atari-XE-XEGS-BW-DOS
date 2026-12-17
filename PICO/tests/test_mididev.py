@@ -9,7 +9,7 @@ from pathlib import Path
 def test():
     profiles=load()
     assert HEADER.read_text()==generate(profiles)
-    assert [i['id'] for i in profiles.values()][:7]==list(range(1,8))
+    assert [i['id'] for i in profiles.values()]==list(range(1,9))
     raw=bytes.fromhex('F0 7E 10 06 02 41 41 02 00 00 00 03 00 00 F7')
     assert match(profiles,raw)==profiles['GAIA']
     for offset,value in [(2,32),(5,67),(6,66),(8,1),(14,0)]:
@@ -73,6 +73,7 @@ def test():
     for k,d in zip(KEYS,profiles.values()):
         tick(k)
         assert line(18).strip()==" ".join(d["capabilities"]).upper(),line(18)
+        if d['id']==8:assert line(15)[11:].strip()==''
         assert active==d['id'] and d['label'] in line(13) and d['sysex']['protocol'] in line(14),line(13)
     tick(18)
     assert not active and 'SELECT A NUMBER' in line(20)
@@ -81,7 +82,7 @@ def test():
         for _ in range(7):tick()
         if mode=='unknown':assert 'F0 7E 10' in line(18) and '08 F7' in line(19)
         assert {'ok':'PROFILE ACTIVE','unknown':'UNKNOWN DEVICE','nak':'CHECK SIO'}[mode] in line(20),line(20)
-    print('PASS seven profiles, selector, identity, unknown, NAK, validation')
+    print('PASS eight profiles, selector, identity, unknown, NAK, validation')
 
 
 if __name__=='__main__':test()

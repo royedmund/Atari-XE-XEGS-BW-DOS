@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "id": 8,
+  "manufacturer": "Generic",
+  "model": "General MIDI Level 1",
+  "label": "GENERAL MIDI",
+  "role": "module",
+  "ports": ["DIN", "USB"],
+  "capabilities": ["sound", "cc", "program", "gm", "drums"],
+  "manufacturer_hex": "",
+  "identity": null,
+  "sysex": {
+    "protocol": "GM1",
+    "detail": "Manual playback target. No device inquiry match or automatic reset.",
+    "policy": "describe_only"
+  },
+  "source": "General MIDI Level 1",
+  "parts": 16
+}

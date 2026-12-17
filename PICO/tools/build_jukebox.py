@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""JUKEBOX V0.9.1: ANTIC 2 text and GTIA player/missile MIDI meters for the Pico SD MIDI player."""
+"""JUKEBOX V0.9.2: ANTIC 2 text and GTIA player/missile MIDI meters for the Pico SD MIDI player."""
 import argparse
 from pathlib import Path
 import pico_ui as ui
@@ -43,8 +43,8 @@ def build():
     panel_ui = ui.UI(a, SCREEN)
     txt = panel_ui.text
     models=registry()
-    targets=[models[k] for k in ('GAIA','SC55','FB01','EMT10')]
-    keys=(31,30,26,24)
+    targets=[models[k] for k in ('GAIA','SC55','FB01','EMT10','GM')]
+    keys=(31,30,26,24,29)
     services = ('profile_current','profile_select','midi_stop','midi_peaks','midi_directory','midi_select','midi_play','midi_play_no_drums')
     def check():
         I(0xc9,1); R(0xd0,'fatal')
@@ -77,13 +77,13 @@ def build():
     I(0xa2,0);I(0xa9,0);L('clear')
     for p in range(0,1024,256):A(0x9d,SCREEN+p)
     E(0xe8);R(0xd0,'clear')
-    for row,col,s in [(0,0,ui.title('MIDI JUKEBOX','0.9.1')),
+    for row,col,s in [(0,0,ui.title('MIDI JUKEBOX','0.9.2')),
         (3,1,'MIDI ACTIVITY'),(3,19,'TRACK LIST'),(13,1,'123456789ABCDEFG'),
         (15,1,'TRACK:'),(16,1,'STATE:'),(17,1,'RANDOM: OFF'),(18,1,'LOOP:   OFF'),
         (19,1,'LIBRARY:'),(21,1,'P PLAY   SPACE STOP   N NEXT'),
         (22,1,'B PREV   R RANDOM     L LOOP'),(23,1,'ESC EXIT  D RD-6 CH10 ON '),(23,29,'S SKIP ON ')]:txt(row,col,ui.options(s) if row>=21 else s)
-    for index,(col,d) in enumerate(zip((1,10,20,30),targets),1):
-        txt(1,col,bytes([144+index])+ui.codes(' '+d['label'].split()[0]))
+    for index,(col,d) in enumerate(zip((1,8,16,24,33),targets),1):
+        txt(1,col,bytes([144+index])+ui.codes(' '+('GM' if d['id']==8 else d['label'].split()[0])))
     jsr('reset_time')
     setb('mute10',0);setb(CH,255);setb('intent',0);setb('pending',0);setb('random',0);setb('loopflag',0)
     setb('selected',0);setb('pos',0);setb('skipflag',1);setb('bad_run',0)
@@ -156,9 +156,11 @@ def build():
         I(0xc9,d['id']);R(0xf0,'target'+str(d['id']))
     def banner(value):
         txt(2,1,value.ljust(38));E(0x60)
-    banner('OTHER DEVICE / CHOOSE 1-4')
-    L('profile_none');banner('NO PROFILE / CHOOSE 1-4')
-    L('profile_missing');banner('PROFILE OFFLINE / CHECK FW 0.6.6')
+    banner('OTHER DEVICE / CHOOSE 1-5')
+    L('profile_none');banner('NO PROFILE / CHOOSE 1-5')
+    L('profile_missing');load('wanted');I(0xc9,8);R(0xd0,'offline')
+    banner('GM NEEDS PICO FW 0.7.9 OR NEWER')
+    L('offline');banner('PROFILE OFFLINE / CHECK FW 0.6.6')
     L('profile_bad');banner('CONFIG MISMATCH / CHECK BUILD')
     for d in targets:
         tag='target'+str(d['id'])
@@ -286,13 +288,14 @@ def build():
     # per cell and never touch text memory (including the track list).
     for player in range(4):
         for h in range(1,9):
-            setb('pm_bits',0)
+            # Compare channel heights in X and accumulate the mask in A.
+            # All eight lines in a cell always hold the same byte.
+            cell=PM_PLAYERS+player*256+PM_BOTTOM-h*8
+            I(0xa9,0)
             for col,mask in enumerate(PM_MASKS):
-                load('levels',player*4+col);I(0xc9,h);R(0x90,f'pm_skip_{player}_{h}_{col}')
-                load('pm_bits');I(0x09,mask);store('pm_bits')
-                L(f'pm_skip_{player}_{h}_{col}')
-            load('pm_bits')
-            for y in range(8):store(PM_PLAYERS+player*256+PM_BOTTOM-h*8+y)
+                A(0xae,'levels',player*4+col);I(0xe0,h);E(0x90,2);I(0x09,mask)
+            A(0xcd,cell);E(0xf0,8*3)
+            for y in range(8):store(cell+y)
     E(0x60)
     L('status');load(BUF+4);I(0xc9,6);R(0xd0,'normal_state')
     load(BUF+5);I(0xc9,5);R(0xb0,'unknown_error');jmp('error_index')
@@ -361,7 +364,7 @@ def build():
     L('decimal');I(0xa2,16);L('dec_loop');I(0xc9,10);R(0x90,'dec_done');E(0x38);I(0xe9,10);E(0xe8);jmp('dec_loop');L('dec_done');E(0x18);I(0x69,16);E(0x60)
     L('hex');store('tmp');E(0x4a,0x4a,0x4a,0x4a,0xaa);A(0xbd,'hexdata');E(0xaa);load('tmp');I(0x29,15);E(0xa8);A(0xb9,'hexdata');E(0x60)
     pico_bus.bind(a,BUF,76,*services)
-    for name in ['mute10','wanted','keycode','intent','pending','random','loopflag','selected','pos','count','fetch','i','page','row','hilite','row_valid','tmp','pm_bits','skipflag','bad_run','delay_lo','delay_hi','deadline_lo','deadline_hi']:
+    for name in ['mute10','wanted','keycode','intent','pending','random','loopflag','selected','pos','count','fetch','i','page','row','hilite','row_valid','tmp','skipflag','bad_run','delay_lo','delay_hi','deadline_lo','deadline_hi']:
         L(name);E(0)
     for name,n in [('saved',len(regs)),('levels',16),('order',64)]:L(name);E(*([0]*n))
     L('hexdata');E(*(ord(c)-32 for c in '0123456789ABCDEF'))
@@ -379,5 +382,5 @@ def build():
     return b'\xff\xff'+seg(BASE,code) +seg(BUF,bytes(120))+seg(PMBASE,bytes(2048))+seg(SCREEN,bytes(1024))+seg(DL,dl)+seg(CACHE,bytes(2048))+seg(0x2e0,bytes([BASE&255,BASE>>8])),a.labels
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('output',type=Path,nargs='?',default=Path('JUKEBOX.XEX'));args=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('output',type=Path,nargs='?',default=Path('JUKEBOX.COM'));args=p.parse_args()
     data,_=build();args.output.parent.mkdir(parents=True,exist_ok=True);args.output.write_bytes(data);print(args.output,len(data))
