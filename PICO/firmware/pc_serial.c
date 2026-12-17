@@ -101,7 +101,10 @@ bool pc_terminal_reply(unsigned cmd,unsigned op,bool allowed,uint8_t *reply,unsi
             if(!term_close(&terminal))return false;
             uart_tx_wait_blocking(PC);term_reset_rx();term_status(reply);return true;
         }
-        bool idle=allowed&&!active&&!hd_unit&&!hd_hold&&!failed&&
+        // A late Atari poll must never revive a lapsed upload.
+    uint64_t now=time_us_64();
+    if(expired_update(now))cancel();
+    bool idle=allowed&&!active&&!hd_unit&&!hd_hold&&!failed&&
             !sio_disk_patch_fault()&&!pcs_locked(&sync_session)&&
             !used&&!discard&&!pc_rx_overflow&&pc_rx_head==pc_rx_tail;
         if(!term_open(&terminal,idle,op,now))return false;
@@ -129,6 +132,10 @@ bool pc_terminal_reply(unsigned cmd,unsigned op,bool allowed,uint8_t *reply,unsi
     return true;
 }
 #endif
+static bool cancel(void);
+static bool expired_update(uint64_t now){
+    return active && !reading && updating && !pcs_fresh(&sync_session,now);
+}
 bool pc_sync_reply(unsigned op,bool allowed,uint8_t reply[8]){
     if(op>3)return false;
 #ifdef ATARI_PC_TERMINAL
@@ -138,7 +145,7 @@ bool pc_sync_reply(unsigned op,bool allowed,uint8_t reply[8]){
     if(op==1){
         if(!pcs_arm(&sync_session,idle&&sio_disk_patch_available(),time_us_64()))return false;
     }else if(op==0){
-        pcs_poll(&sync_session,time_us_64(),allowed&&hd_hold&&!active&&!hd_unit&&!failed);
+        pcs_poll(&sync_session,now,allowed&&hd_hold&&!active&&!hd_unit&&!failed);
     }else if(op==2){
         if(!pcs_cancel(&sync_session,idle))return false;
     }else if(!pcs_release(&sync_session))return false;
@@ -378,6 +385,7 @@ static void command(bool allowed){
             if(strcmp(safe,"ATARISIO.UPD")||len<4144u||len>UPDATE_MAX||(len-48u)%4096u){
                 say("ERR UPDATE\n");return;
             }
+            if(!pcs_fresh(&sync_session,time_us_64())){say("ERR SYNC NOT_READY\n");return;}
             dir="0:/UPDATE/";
         }else{say("ERR DIR\n");return;}
         replace=!strcmp(op,"PUTR");
@@ -398,6 +406,9 @@ static void command(bool allowed){
         say("OK\n");return;
     }
     if(!active){say("ERR STATE\n");return;}
+    if(expired_update(time_us_64())){
+        say(cancel()?"ERR SYNC NOT_READY\n":"ERR SD\n");return;
+    }
     if(!strcmp(op,"DATA")){
         uint32_t pos;uint8_t data[BLOCK];unsigned n;
         if(!a||!b||c||!number(a,10,&pos)||pos!=offset||
@@ -429,6 +440,11 @@ static void command(bool allowed){
                 char msg[64];snprintf(msg,sizeof msg,"ERR PATCH %s\n",reason);say(msg);return;
             }
         }
+        // SD flush/close can block. Recheck before touching the old package.
+        if(updating&&!pcs_fresh(&sync_session,time_us_64())){
+            if(f_unlink(temp)!=FR_OK)failed=true;
+            say(failed?"ERR SD\n":"ERR SYNC NOT_READY\n");return;
+        }
         /* Keep the old file until the verified stage is closed. FatFs
          * rename is not power-loss atomic; preserve recovery files on error. */
         if(replace&&f_rename(dest,backup)!=FR_OK){failed=true;say("ERR BACKUP\n");return;}
@@ -459,7 +475,8 @@ void pc_serial_poll(bool allowed){
         return;
     }
 #endif
-    if((active||hd_unit)&&time_us_64()>=deadline){hd_unit=0;cancel();used=0;discard=false;}
+    uint64_t now=time_us_64();
+    if(expired_update(now)||((active||hd_unit)&&now>=deadline)){hd_unit=0;cancel();used=0;discard=false;}
 #ifdef ATARI_WIFI
     if(network_owns){
         pc_rx_tail=pc_rx_head;
