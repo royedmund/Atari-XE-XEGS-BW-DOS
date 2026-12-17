@@ -14,3 +14,5 @@ void telnet_out(const uint8_t *bytes,unsigned count);
 void console_reset(void);
 void console_feed(uint8_t c);
 unsigned console_row(uint8_t *dest);
+void console_start(bool wide);
+unsigned console_scrolls(void);

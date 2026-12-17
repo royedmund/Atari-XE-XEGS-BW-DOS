@@ -50,43 +50,60 @@ bool parse_settings(Settings *cfg,char *data){
     return *cfg->ssid && strlen(cfg->password)>=8;
 }
 
-static uint8_t screen[960],x,y,sx,sy,inv,esc,tn,verb,sub,option;
+static uint8_t screen[2000],sent[2000],x,y,sx,sy,inv,esc,tn,verb,sub,option;
 static unsigned param[8],idx,next;
-static uint32_t dirty;
+static unsigned cols,rows,blocks,scrolls;
+static uint64_t dirty;
+static uint64_t all_blocks(void){return (UINT64_C(1)<<blocks)-1;}
 static bool wrap,visible;
 static unsigned clip(unsigned n,unsigned limit){return n>limit?limit:n;}
-static void mark(void){dirty|=1u<<y;}
-void console_reset(void){
-    x=y=sx=sy=inv=esc=tn=next=0;
-    dirty=0xffffff;visible=true;wrap=false;
+// A WF1 payload is one 40-cell block. Track the transmitted cursor too.
+static void mark(void){dirty|=UINT64_C(1)<<((y*cols+x)/40);}
+void console_start(bool wide){
+    cols=wide?80:40;rows=wide?25:24;blocks=cols*rows/40;
+    x=y=sx=sy=inv=esc=tn=next=scrolls=0;
+    dirty=all_blocks();visible=true;wrap=false;
     memset(screen,0,sizeof screen);
+    memset(sent,0,sizeof sent);
+}
+void console_reset(void){console_start(false);}
+unsigned console_scrolls(void){
+    unsigned n=scrolls;scrolls=0;return n;
 }
 static void lf(void){
-    if(y<23)y++;
+    if(y+1u<rows)y++;
     else{
-        memmove(screen,screen+40,920);
-        memset(screen+920,0,40);
-        dirty=0xffffff;
+        unsigned size=(rows-1)*cols;
+        memmove(screen,screen+cols,size);
+        memset(screen+size,0,cols);
+        if(cols==80){
+            // The Atari rotates its LMS pointers and blanks the recycled row.
+            memmove(sent,sent+cols,size);
+            memset(sent+size,0,cols);
+            if(scrolls<rows)scrolls++;
+            dirty=(dirty>>2)|(UINT64_C(3)<<48);
+        }else dirty=all_blocks();
     }
 }
 static void csi(uint8_t c){
-    unsigned n=param[0]?param[0]:1,at=y*40+x;
+    unsigned n=param[0]?param[0]:1,at=y*cols+x;
     switch(c){
     case 'A': y-=clip(n,y);break;
-    case 'B': y=clip(y+n,23);break;
-    case 'C': x=clip(x+n,39);break;
+    case 'B': y=clip(y+n,rows-1);break;
+    case 'C': x=clip(x+n,cols-1);break;
     case 'D': x-=clip(n,x);break;
-    case 'H':case 'f':y=clip(n-1,23);x=param[1]?clip(param[1]-1,39):0;break;
-    case 'G':x=clip(n-1,39);break;
+    case 'H':case 'f':y=clip(n-1,rows-1);x=param[1]?clip(param[1]-1,cols-1):0;break;
+    case 'G':x=clip(n-1,cols-1);break;
     case 'J':
-        if(param[0]==0)memset(screen+at,0,960-at);
+        if(param[0]==0)memset(screen+at,0,cols*rows-at);
         if(param[0]==1)memset(screen,0,at+1);
-        if(param[0]==2)memset(screen,0,960);
-        dirty=0xffffff;break;
+        if(param[0]==2)memset(screen,0,cols*rows);
+        dirty=all_blocks();break;
     case 'K':
-        if(param[0]==0)memset(screen+at,0,40-x);
-        if(param[0]==1)memset(screen+40*y,0,x+1);
-        if(param[0]==2)memset(screen+40*y,0,40);
+        if(cols==80)dirty|=UINT64_C(3)<<(2*y);
+        if(param[0]==0)memset(screen+at,0,cols-x);
+        if(param[0]==1)memset(screen+cols*y,0,x+1);
+        if(param[0]==2)memset(screen+cols*y,0,cols);
         break;
     case 'm':
         for(unsigned i=0;i<=idx;i++){
@@ -103,7 +120,7 @@ static void negotiate(uint8_t c){
     bool yes=verb==253?(c==31||c==24||c==3):(c==1||c==3);
     uint8_t msg[]={255,verb==253?(yes?251:252):(yes?253:254),c};
     if(verb==253||verb==251)telnet_out(msg,3);
-    if(verb==253&&c==31)telnet_out((uint8_t[]){255,250,31,0,40,0,24,255,240},9);
+    if(verb==253&&c==31)telnet_out((uint8_t[]){255,250,31,0,cols,0,rows,255,240},9);
 }
 void console_feed(uint8_t c){
     if(tn==1){
@@ -133,20 +150,27 @@ void console_feed(uint8_t c){
     else if(c==13){x=0;wrap=false;}
     else if(c==10){lf();wrap=false;}
     else if(c==8){if(x)x--;wrap=false;}
-    else if(c==9){x=clip((x/8+1)*8,39);wrap=false;}
+    else if(c==9){x=clip((x/8+1)*8,cols-1);wrap=false;}
     else if(c>=32&&c<127){
         if(wrap){x=0;lf();wrap=false;}
-        screen[40*y+x]=(c<96?c-32:c)|inv;
-        if(x<39)x++;else wrap=true;
+        screen[cols*y+x]=(cols==80||c<96?c-32:c)|inv;
+        if(x<cols-1)x++;else wrap=true;
     }
     mark();
 }
 unsigned console_row(uint8_t *dest){
-    if(!dirty)return 255;
-    while(!(dirty&(1u<<next)))next=(next+1)%24;
-    unsigned row=next;
-    dirty&=~(1u<<row);next=(next+1)%24;
-    memcpy(dest,screen+40*row,40);
-    if(visible&&row==y)dest[x]^=128;
-    return row;
+    while(dirty){
+        while(!(dirty&(UINT64_C(1)<<next)))next=(next+1)%blocks;
+        unsigned block=next,at=y*cols+x;
+        dirty&=~(UINT64_C(1)<<block);next=(next+1)%blocks;
+        memcpy(dest,screen+40*block,40);
+        if(visible&&block==at/40)dest[at%40]^=128;
+        if(cols==80){
+            uint8_t *old=sent+40*block;
+            if(!memcmp(old,dest,40))continue;
+            memcpy(old,dest,40);
+        }
+        return block;
+    }
+    return 255;
 }

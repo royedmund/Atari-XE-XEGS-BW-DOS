@@ -27,6 +27,7 @@ static uint64_t nonce;
 static uint8_t last_tag,last_arg,cache[48];
 static char endpoint[40];
 static unsigned length,mode;
+static bool wide;
 static bool editing;
 #include "echo.h"
 
@@ -45,7 +46,7 @@ static err_t receive(void *a,struct tcp_pcb *p,struct pbuf *b,err_t err){
     tcp_recved(p,b->tot_len);pbuf_free(b);return ERR_OK;
 }
 static err_t joined(void *a,struct tcp_pcb *p,err_t e){
-    timeout=0;connected=true;session="ONLINE";console_reset();tcp_nagle_disable(p);
+    timeout=0;connected=true;session="ONLINE";console_start(wide);tcp_nagle_disable(p);
     return ERR_OK;
 }
 static unsigned port;
@@ -207,10 +208,10 @@ static void key(uint8_t c){
 bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
     if((tag&0xfc)!=0x58)return false;
     if(!wifi_active){
-        if((tag&2)||(arg!=4&&arg!=5&&arg!=6&&arg!=8&&arg!=10))return false;
+        if((tag&2)||(arg!=4&&arg!=5&&arg!=6&&arg!=8&&arg!=10&&arg!=11))return false;
         wifi_start(false);wifi_active=true;last_tag=0;
     }
-    if(!(tag&2)&&arg>=4&&arg<=6&&tag!=last_tag){
+    if(!(tag&2)&&((arg>=4&&arg<=6)||arg==11)){
         serve=false;
         wifi_files(false,false,NULL,false);
     }
@@ -243,9 +244,13 @@ bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
     else if(arg==9&&mode==3&&online)ftp_begin(&cfg);
     else if(arg==6){mode=2;waiting_for_time=false;ntp_due=0;}
     else if(arg==3&&mode==2){want=true;cfg.sync=true;waiting_for_time=true;ntp_due=0;}
-    else if(arg==4){drop("RETURN CONNECT");mode=1;editing=false;length=0;endpoint[0]=0;}
+    else if(arg==4||arg==11){wide=arg==11;drop("RETURN CONNECT");mode=1;editing=false;length=0;endpoint[0]=0;}
     else if(arg==5){mode=0;}
     out[3]=online;out[4]=connected;
+    if(mode==1&&wide){
+        out[7]=80;
+        if(connected)out[6]=console_scrolls();
+    }
     if(connected)out[5]=console_row(out+8);
     else{
         static unsigned row;

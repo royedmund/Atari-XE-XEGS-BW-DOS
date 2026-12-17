@@ -106,6 +106,19 @@ int main(void){
     now+=2000000;assert(wifi_reply(0,88,out));now+=1100000;
     wifi_poll(true);assert(!echo_pcb&&strstr(echo_result,"TIMED OUT"));
     assert(wifi_reply(2,89,out));assert(!wifi_active&&online&&!files);
+    assert(wifi_reply(11,88,out)&&out[7]==80&&!out[4]);
+    joined(NULL,NULL,0);
+    for(const char *p="\033[?25l\033[25;80Hz";*p;p++)console_feed(*p);
+    assert(wifi_reply(0,89,out)&&out[4]&&out[5]==49&&out[47]=='z'-32);
+    console_feed('\n');
+    assert(wifi_reply(0,88,out)&&out[6]==1&&out[5]==255);
+    assert(wifi_reply(0,88,out)&&out[6]==1); // retransmit the same scroll
+    assert(wifi_reply(0,89,out)&&!out[6]&&out[5]==255);
+    assert(wifi_reply(2,88,out));
+    assert(wifi_reply(4,88,out)&&!out[7]);
+    joined(NULL,NULL,0);
+    assert(wifi_reply(0,89,out)&&out[5]==0&&out[8]==128);
+    assert(wifi_reply(2,88,out));
     char fixed[]="SSID=X\nPASSWORD=abcdefgh\n[TIME]\nOFFSET=+10\nTIMEZONE=Australia/Sydney";
     char west[]="SSID=X\nPASSWORD=abcdefgh\n[TIME]\nOFFSET=-05";
     char invalid[]="SSID=X\nPASSWORD=abcdefgh\n[TIME]\nOFFSET=+15";

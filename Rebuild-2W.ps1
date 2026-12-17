@@ -62,7 +62,7 @@ foreach ($tool in $required) { Get-Command $tool -ErrorAction Stop | Out-Null }
 $packages = @('py65==1.2.0','pyserial')
 if (!$ImageOnly) { $packages += 'pyinstaller' }
 Invoke-BuildPython -m pip install --target "$work/deps" @packages
-foreach ($test in 'pc_sync','pc_upload','pc_download','wifi','picoupd','picohd_v003','rebuild_picohd') {
+foreach ($test in 'pc_sync','pc_upload','pc_download','wifi','telnet80','picoupd','picohd_v003','rebuild_picohd') {
     Invoke-BuildPython "PICO/tests/test_$test.py"
 }
 $buildArgs = @('rebuild_2w.py',"$work/release")

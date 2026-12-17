@@ -10,7 +10,9 @@ SHFLOK=0x02be  # OS keyboard shift lock, saved across Telnet sessions
 APPS={'WIFI':5,'WIFITERM':4,'NETTIME':6,'FTP':8,'TELNET':4,'IPCONFIG':5,'PING':10}
 
 def build(name):
-    op=APPS[name]
+    wide=name=='TELNET80'
+    if wide:import telnet80
+    op=4 if wide else APPS[name]
     term=op==4
     ping=op==10
     ipconfig=name=='IPCONFIG'
@@ -43,9 +45,13 @@ def build(name):
     put(0x22f,0);js('frame');js('menu')
     for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,0xe0),*ui.PALETTE,(0x26f,0),(0x22f,0x22)]:
         put(p,v)
-    put(CH,255);put('action',op);put('tag',0x58)
+    put(CH,255);put('action',11 if wide else op);put('tag',0x58)
     L('loop')
-    js('frame')
+    if wide:
+        A(0xad,'live');R(0xd0,'poll')
+        js('frame');L('poll')
+        A(0xad,'action');R(0xd0,'send')
+    else:js('frame')
     A(0xad,0xd01f);I(0x29,2);far(0xf0,'exit')
     A(0xad,CH);I(0xc9,255);R(0xf0,'send')
     put(0x358,0);put(0x359,0);cio(7)
@@ -65,20 +71,32 @@ def build(name):
     A(0xad,'action');js('transfer');far(0xf0,'error')
     put('action',0)
     A(0xad,'tag');I(0x29,0xfd);I(0x49,1);A(0x8d,'tag')
+    if wide:
+        A(0xad,BUF+7);I(0xc9,80);far(0xd0,'error')
     if term:
         A(0xad,BUF+4);A(0xcd,'live');R(0xf0,'row')
         A(0x8d,'live');I(0xc9,0);R(0xf0,'disconnected')
         put(SHFLOK,0)  # New connection only. Honour later Caps changes.
-        js('clear');j('row')
+        if wide:
+            js('bitmap')
+            put(0x2c5,14);put(0x2c6,0);put(0x2c8,0)
+            put(0x231,telnet80.LIST>>8)
+        else:js('clear')
+        j('row')
         L('disconnected');js('menu')
     L('row')
+    if wide:
+        A(0xad,'live');R(0xf0,'status')
+        js('update80');j('loop')
+        L('status')
     A(0xae,BUF+5);I(0xe0,24);far(0xb0,'loop')
     for i,label in enumerate(('low','high')):
         A(0xbd,label);A(0x8d,'store',1+i)
     I(0xa2,39);L('copy');A(0xbd,BUF+8)
     L('store');A(0x9d,SCREEN);E(0xca);R(0x10,'copy');j('loop')
     L('error')
-    js('clear');panel.text(9,3,'PING NEEDS PICO 2 W FW 0.7.2+' if ping else 'NO WI-FI RESPONSE / PICO 2 W')
+    if wide:js('normal')
+    js('clear');panel.text(9,3,'CHECK WI-FI / NEED 2 W FW 0.7.4+' if wide else 'PING NEEDS PICO 2 W FW 0.7.2+' if ping else 'NO WI-FI RESPONSE / PICO 2 W')
     panel.text(12,3,'PRESS ANY KEY TO EXIT')
     L('wait');A(0xad,CH);I(0xc9,255);R(0xf0,'wait');j('restore')
     L('exit');put('tag',0x58);I(0xa9,2);js('transfer')
@@ -89,8 +107,11 @@ def build(name):
     L('clear');I(0xa2,0);I(0xa9,0);L('blank')
     for i in range(4):A(0x9d,SCREEN+256*i)
     E(0xe8);R(0xd0,'blank');E(0x60)
-    L('menu');js('clear')
+    L('menu')
+    if wide:js('normal')
+    js('clear')
     title={4:'TELNET  /  40 X 24',5:'IP CONFIG' if ipconfig else 'WI-FI',6:'NETWORK TIME',8:'FTP GET',10:'PING  /  IPV4'}
+    if wide:title[4]='TELNET  /  80 X 25'
     panel.text(0,0,ui.title(title[op],'0.7.4' if term else '0.7.2'))
     if term:
         panel.text(11,0,'BBS HOST:PORT    OR RETURN FOR DEFAULT')
@@ -113,10 +134,16 @@ def build(name):
     L('keyboard');E(75,58,155)
     L('saved');E(*bytes(len(regs)))
     for label in ('tag','action','live','key'):L(label);E(0)
+    if wide:
+        L('normal');put(0x231,DL>>8)
+        for p,v in ui.PALETTE:put(p,v)
+        E(0x60)
+        telnet80.emit(a,BUF)
     code=panel.finish()
-    assert BASE+len(code)<BUF
-    return b'\xff\xff'+seg(BASE,code)+seg(DL,ui.display(SCREEN,DL))+seg(0x2e0,bytes([0,BASE>>8]))
+    assert BASE+len(code)<(0x5000 if wide else BUF)
+    extra=telnet80.segments() if wide else b''
+    return b'\xff\xff'+seg(BASE,code)+seg(DL,ui.display(SCREEN,DL))+extra+seg(0x2e0,bytes([0,BASE>>8]))
 
 if __name__=='__main__':
-    for app in APPS:
+    for app in (*APPS,'TELNET80'):
         (Path(sys.argv[1])/(app+'.COM')).write_bytes(build(app))

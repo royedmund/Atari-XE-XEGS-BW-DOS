@@ -16,7 +16,7 @@
 
 Pico 2 **0.6.9** and Pico 2 W **0.7.1** require an active Atari session for serial and Wi-Fi firmware uploads. Run `D2:>COMMS>PCSYNC` and wait for **READY**. For wireless uploads press **W** in PCSYNC 1.1. Leave it running until the Windows manager finishes staging. Press **SELECT** to exit, then run `D2:>TOOLS>PICOUPD` to review and install. [Setup, heartbeat and recovery](PICO/docs/pcsync-update.md).
 
-## Pico 2 W Wi-Fi · experimental 0.7.3
+## Pico 2 W Wi-Fi · experimental 0.7.4
 
 [Installation and commands](PICO/docs/wifi.md) · [SD configuration template](PICO/firmware/wifi/WIFI.CFG.example) · [Firmware builds](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml) · [Atari and Windows builds](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi-client.yml)
 
@@ -29,10 +29,33 @@ With `AUTOCONNECT=YES` in `WIFI.CFG`, the Pico 2 W joins at startup and stays co
 | IPCONFIG | Show the assigned IPv4 address and gateway. |
 | PING | Enter a host and press RETURN, or press RETURN alone to test the gateway. Requires 0.7.2. |
 | TELNET | Enter a BBS host and optional port in the 40-column terminal. SELECT exits. |
+| TELNET80 | Experimental 80 × 25 bitmap terminal. Requires Pico 2 W firmware 0.7.4. |
 | FTP | Press G to download the configured file to the SD TRANSFER folder. |
 | NETTIME | Request network time. |
 
 Use a spare Pico 2 W and a backed-up SD copy for commissioning. The Windows client can stage a newer W firmware package when explicitly enabled. Installation requires local confirmation on the Atari. Use a trusted LAN because file data, FTP and Telnet are unencrypted.
+
+### TELNET80 hardware trial
+
+Build with `Rebuild-2W.ps1 -FromScratch` and use the matching Pico 2 W firmware. Add just
+`release/D2/COMMS/TELNET80.COM` to `D2:>COMMS` with the offline image manager.
+Keep the Minimal boot image and the existing 40-column TELNET command.
+Run `D2:>COMMS>TELNET80`, enter a host or host:port and press RETURN.
+An empty entry uses WIFI.CFG. SELECT disconnects and restores the DOS display and keyboard.
+
+The connection menu stays in 40 columns. The session uses ANTIC F at 320 × 200,
+white on black, with 4 × 8 cells. The Pico advertises 80 × 25 when asked for
+Telnet window size. Check with `stty size` on Linux (expected `25 80`).
+Try `seq 1 100` for scrolling. If the server ignores negotiation, use
+`stty rows 25 cols 80`. Use a trusted LAN. The client supports printable ASCII,
+reverse video and a subset of ANSI cursor and erase commands.
+
+WF1 action 11 selects wide mode. Reply byte 7 confirms width 80. While connected,
+byte 6 counts pending line scrolls and byte 5 selects one changed 40-cell block
+(0–49, or 255 for none). Apply scrolls first, including on an otherwise idle reply.
+Glyphs use ASCII minus 32 with bit 7 for reverse video. The Atari rotates display
+list pointers and clears only recycled strips. Bursts may skip intermediate states
+as the Pico coalesces output. A fully changed screen takes up to 50 data replies.
 
 ### Wi-Fi setup details
 
