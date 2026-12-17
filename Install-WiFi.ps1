@@ -1,7 +1,9 @@
 # Copy only WIFI.CFG to a single, identifiable Atari SD card in a USB reader.
 [CmdletBinding()]
 param(
-    [string]$ValidateOnly
+    [string]$ValidateOnly,
+    [ValidatePattern('^[E-Z]:?$')]
+    [string]$Drive
 )
 $ErrorActionPreference = 'Stop'
 $source = 'D:\downloads\WIFI.CFG'
@@ -30,22 +32,36 @@ $sha = [Security.Cryptography.SHA256]::Create()
 try { $hash = [BitConverter]::ToString($sha.ComputeHash($payload)).Replace('-','') }
 finally { $sha.Dispose() }
 if ($PSBoundParameters.ContainsKey('ValidateOnly')) { Write-Host 'WIFI.CFG validation passed.'; return }
-$cards = @(foreach ($disk in (Get-Disk | Where-Object { $_.BusType -eq 'USB' -and !$_.IsBoot -and !$_.IsSystem -and !$_.IsReadOnly })) {
-    foreach ($part in (Get-Partition -DiskNumber $disk.Number)) {
-        if (!$part.DriveLetter -or $part.DriveLetter -in 'C','D') { continue }
-        $volume = Get-Volume -DriveLetter $part.DriveLetter
-        if ($volume.FileSystem -ne 'FAT32') { continue }
-        $root = "$($part.DriveLetter):\"
-        $image = Join-Path $root 'PICOHD.IMG'
-        if (!(Test-Path -LiteralPath $image -PathType Leaf)) { continue }
-        $stream = [IO.File]::OpenRead($image)
-        try {
-            $header = New-Object byte[] 8
-            if ($stream.Read($header,0,8) -eq 8 -and [Text.Encoding]::ASCII.GetString($header) -eq ("PICOHD1" + [char]0)) { $root }
-        } finally { $stream.Dispose() }
+# An explicit drive never enumerates other reader slots or falls back to another card.
+$letters = if ($Drive) {
+    $Drive.Substring(0,1).ToUpperInvariant()
+} else {
+    foreach ($disk in (Get-Disk | Where-Object { $_.BusType -eq 'USB' -and !$_.IsBoot -and !$_.IsSystem -and !$_.IsReadOnly })) {
+        foreach ($part in (Get-Partition -DiskNumber $disk.Number -ErrorAction SilentlyContinue)) {
+            if ([string]$part.DriveLetter -match '^[E-Z]$') { [string]$part.DriveLetter }
+        }
     }
+}
+$cards = @(foreach ($letter in $letters) {
+    $root = "$($letter):\"
+    $volume = Get-Volume -DriveLetter $letter -ErrorAction SilentlyContinue
+    if ($volume.FileSystem -ne 'FAT32') {
+        if ($Drive) { throw "Cannot find a mounted FAT32 volume at $root" }
+        continue
+    }
+    $image = Join-Path $root 'PICOHD.IMG'
+    if (!(Test-Path -LiteralPath $image -PathType Leaf)) {
+        if ($Drive) { throw "Missing $image. Nothing copied." }
+        continue
+    }
+    $stream = [IO.File]::OpenRead($image)
+    try {
+        $header = New-Object byte[] 8
+        if ($stream.Read($header,0,8) -eq 8 -and [Text.Encoding]::ASCII.GetString($header) -ceq ("PICOHD1" + [char]0)) { $root }
+        elseif ($Drive) { throw "Invalid PICOHD header in $image. Nothing copied." }
+    } finally { $stream.Dispose() }
 })
-if ($cards.Count -ne 1) { throw 'Connect exactly one FAT32 Atari SD card with PICOHD.IMG in a USB reader. Nothing copied.' }
+if ($cards.Count -ne 1) { throw 'Specify one FAT32 Atari SD card containing PICOHD.IMG using -Drive H: (change the letter as needed). Nothing copied.' }
 $dest = Join-Path $cards[0] 'WIFI.CFG'
 if ([IO.File]::Exists($dest)) {
     if ((Get-FileHash -LiteralPath $dest).Hash -eq $hash) { Write-Host "Already verified $dest"; return }

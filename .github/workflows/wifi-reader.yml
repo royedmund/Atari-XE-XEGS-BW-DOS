@@ -30,3 +30,35 @@ jobs:
             try { & .\Install-WiFi.ps1 -ValidateOnly $path } catch { $rejected = $true }
             if (!$rejected) { throw 'Invalid file accepted' }
           }
+      - name: Exercise direct and automatic card selection on a simulated reader
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tmp = $env:RUNNER_TEMP
+          $card = New-Item -ItemType Directory "$tmp\card"
+          if (Test-Path H:\) { throw 'Test letter occupied' }
+          subst H: $card.FullName
+          if ($LASTEXITCODE) { throw 'subst failed' }
+          try {
+            $installer = "$tmp\reader.ps1"
+            [IO.File]::WriteAllText($installer,[IO.File]::ReadAllText("$pwd\Install-WiFi.ps1").Replace('D:\downloads',$tmp))
+            [IO.File]::WriteAllLines("$tmp\WIFI.CFG",@('SSID=Test-radio','PASSWORD=12345678'))
+            function Get-Volume { param($DriveLetter,$ErrorAction) if ($DriveLetter -eq 'H') { [pscustomobject]@{FileSystem='FAT32'} } }
+            function Get-Disk { throw 'Direct mode unexpectedly scanned disks' }
+            [IO.File]::WriteAllText('H:\PICOHD.IMG','bad')
+            try { & $installer -Drive H:; throw 'Bad header accepted' } catch { if ($_ -notlike '*Invalid PICOHD header*') { throw } }
+            [IO.File]::WriteAllText('H:\PICOHD.IMG',('PICOHD1'+[char]0))
+            [IO.File]::WriteAllText('H:\WIFI.CFG','previous')
+            & $installer -Drive H:
+            & $installer -Drive H
+            $backup = @(Get-ChildItem "$tmp\WIFI-backup-*.CFG")
+            if ($backup.Count -ne 1 -or [IO.File]::ReadAllText($backup[0].FullName) -ne 'previous') { throw 'Backup mismatch' }
+            function Get-Disk { foreach ($n in 4,5) { [pscustomobject]@{BusType='USB';Number=$n} } }
+            function Get-Partition {
+              [CmdletBinding()]param($DiskNumber)
+              if ($DiskNumber -eq 4) { Write-Error 'Empty slot'; return }
+              [pscustomobject]@{DriveLetter='H'}
+            }
+            & $installer
+            if ((Get-FileHash H:\WIFI.CFG).Hash -ne (Get-FileHash "$tmp\WIFI.CFG").Hash) { throw 'Copy mismatch' }
+          } finally { subst H: /D }
