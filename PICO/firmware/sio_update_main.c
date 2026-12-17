@@ -6,11 +6,9 @@
 #include <stdbool.h>
 #include "pico/stdlib.h"
 #include "hardware/uart.h"
-#ifdef ATARI_PC_SERIAL
-#include "pc_serial.h"
 #ifdef ATARI_WIFI
+#include "pc_files.h"
 #include "wifi.h"
-#endif
 #endif
 #ifdef ATARI_SD_DISK
 #include "sio_disk.h"
@@ -369,12 +367,8 @@ int main(void)
      * recovery gate remains closed even if the firmware is accepted. */
     fw_boot_accept(sio_disk_mounted()||sio_disk_patch_fault());
 #endif
-#ifdef ATARI_PC_SERIAL
-    pc_serial_init();
 #ifdef ATARI_WIFI
     wifi_boot();
-#endif
-
 #endif
     /* Wait for an idle bus rather than starting mid-command. */
     while (!gpio_get(CMD_PIN)) tight_loop_contents();
@@ -383,15 +377,13 @@ int main(void)
         bool invalid = false;
         while (gpio_get(CMD_PIN)) {
             if (uart_is_readable(PORT)) (void)uart_getc(PORT);
-#ifdef ATARI_PC_SERIAL
+#ifdef ATARI_WIFI
             bool allowed = !fw_busy() && !sio_xfer_active() && usb_status()!=USB_PLAYING;
 #ifdef ATARI_MIDIMON
             allowed = allowed && !piano_busy();
 #endif
-            pc_serial_poll(allowed);
-#ifdef ATARI_WIFI
+            pc_files_poll();
             if(gpio_get(CMD_PIN))wifi_poll(allowed);
-#endif
 #endif
         }
         uint64_t deadline = time_us_64() + 20000;
@@ -421,7 +413,7 @@ int main(void)
         if (invalid || n != sizeof frame ||
             checksum(frame, 4) != frame[4])
             continue;
-#ifdef ATARI_PC_SERIAL
+#ifdef ATARI_WIFI
         /* Explicit PC upload maintenance session: do not start SIO operations
          * (including MIDI/flash) while the staging file is open. */
         /* PCSYNC's single private command remains available while ordinary
@@ -440,27 +432,12 @@ int main(void)
             pc_sync_service();
             continue;
         }
-#ifdef ATARI_PC_TERMINAL
-        if(frame[0]==MIDI_DEVICE&&frame[1]>=0x69&&frame[1]<=0x6b&&frame[3]==0x54){
-            bool allowed=!fw_busy()&&!sio_xfer_active()&&usb_status()!=USB_PLAYING;
-#ifdef ATARI_MIDIMON
-            allowed=allowed&&!piano_busy();
-#endif
-            uint8_t reply[68];unsigned length=0;
-            sleep_us(1000);
-            if(!gpio_get(CMD_PIN))continue;
-            if(!pc_terminal_reply(frame[1],frame[2],allowed,reply,&length)){send_byte(0x4e);continue;}
-            send_byte(0x41);sleep_us(1000);send_byte(0x43);sleep_us(1000);
-            send_bytes(reply,length);send_byte(checksum(reply,length));continue;
-        }
-#endif
-#ifdef ATARI_WIFI
         if(frame[0]==MIDI_DEVICE&&frame[1]==0x71){
             uint8_t row[48];
             sleep_us(1000);
             if(!gpio_get(CMD_PIN))continue;
             if(fw_busy()||sio_xfer_active()||usb_status()==USB_PLAYING||
-               (!wifi_active&&pc_serial_active())){send_byte(0x4e);continue;}
+               (!wifi_active&&pc_files_busy())){send_byte(0x4e);continue;}
             // ACK promptly. Radio initialisation may take longer than T2.
             send_byte(0x41);sleep_us(1000);
             if(!wifi_reply(frame[2],frame[3],row)){send_byte(0x45);continue;}
@@ -468,8 +445,7 @@ int main(void)
             send_bytes(row,48);send_byte(checksum(row,48));continue;
         }
         if(wifi_active)wifi_stop();
-#endif
-        if(pc_serial_active()) continue;
+        if(pc_files_busy()) continue;
 #endif
 #ifdef ATARI_SD_DISK
         if (frame[0] == 0x31
@@ -526,13 +502,6 @@ int main(void)
         }
         /* No competing MIDI, updater or FAT transfer commands during a request. */
         if(gaia_busy(&gs)){send_byte(0x4e);continue;}
-#endif
-#ifdef ATARI_PC_SERIAL
-        if(frame[1]==0x66 && !frame[2] && !frame[3]){
-            uint8_t reply[8]={'P','C','S','!',2,ATARI_FW_MAJOR,ATARI_FW_MINOR,ATARI_FW_PATCH};
-            send_byte(0x41);sleep_us(1000);send_byte(0x43);sleep_us(1000);
-            send_bytes(reply,sizeof reply);send_byte(checksum(reply,sizeof reply));continue;
-        }
 #endif
 #ifdef ATARI_FILE_TRANSFER
         if((frame[1]>=0x60 && frame[1]<=0x65)||frame[1]==0x67){

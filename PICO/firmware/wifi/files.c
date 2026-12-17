@@ -1,13 +1,12 @@
 // One local request at a time. Never run FatFs inside lwIP callbacks.
 #include "wifi.h"
+#include "../pc_files.h"
 #include "lwip/tcp.h"
 #include "pico/stdlib.h"
 #include "lwip/netif.h"
 #include "local_peer.h"
 #include <stdio.h>
 #include <string.h>
-extern void pc_network(char *cmd,char *reply,bool allowed,bool updates);
-extern void pc_network_end(void);
 static struct tcp_pcb *listener,*peer;
 static uint64_t expires;
 static char input[304],output[550],reply[544];

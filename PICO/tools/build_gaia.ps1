@@ -37,21 +37,22 @@ try {
         $FatFsPath = (Resolve-Path $FatFsPath).Path
         $BuildDir = Join-Path $Root 'build-gaia'
         $Flags = @(
-            '-DPICO_BOARD=pico2', "-DPICO_FATFS_PATH=$FatFsPath",
+            '-DPICO_BOARD=pico2_w', "-DPICO_FATFS_PATH=$FatFsPath",
             '-DATARI_BUILD_UPDATER=ON','-DATARI_UPDATE_FLASH=ON','-DATARI_UPDATE_TBYB=ON',
             '-DATARI_DISK_WRITE=ON','-DATARI_SD_PLAYER=ON','-DATARI_TRACKER=ON',
             '-DATARI_FOUR_DRIVES=ON','-DATARI_PICOHD=ON','-DATARI_MIDIMON=ON',
-            '-DATARI_GAIA_STUDIO=ON','-DATARI_FILE_TRANSFER=ON','-DATARI_PC_SERIAL=ON',
-            '-DATARI_FW_MAJOR=0','-DATARI_FW_MINOR=6','-DATARI_FW_PATCH=9',
+            '-DATARI_GAIA_STUDIO=ON','-DATARI_FILE_TRANSFER=ON',
+            '-DATARI_FW_MAJOR=0','-DATARI_FW_MINOR=7','-DATARI_FW_PATCH=7',
             '-DATARI_HD_EXPERIMENTAL_WRITE=ON','-DATARI_HD_ROLLBACK_TEST=OFF',
-            '-DATARI_PC_TERMINAL=ON','-DATARI_SMF_RAW_SYSEX=OFF'
+           '-DATARI_SMF_RAW_SYSEX=OFF'
         )
         Invoke-Checked 'cmake' (@('-S','PICO/firmware','-B',$BuildDir,'-G','Ninja') + $Flags)
         Invoke-Checked 'cmake' @('--build',$BuildDir,'--target','atari_sio_updater')
         $Package = Join-Path $BuildDir 'GAIA-UPDATE/ATARISIO.UPD'
-        Invoke-Checked $Python @('PICO/tools/package_update.py',(Join-Path $BuildDir 'atari_sio_updater.bin'),$Package)
+        New-Item -ItemType Directory -Force (Split-Path $Package) | Out-Null
+        Invoke-Checked $Python @('PICO/tools/package_wifi.py',(Join-Path $BuildDir 'atari_sio_updater.bin'),$Package)
         Get-FileHash -Algorithm SHA256 $Package
-        Write-Warning 'Experimental 0.6.8 package: no automatic flashing; only install if firmware is older and hardware rollback is available.'
+        Write-Warning 'Experimental 0.7.7 package: no automatic flashing; only install if firmware is older and hardware rollback is available.'
     }
     if ($Sync) {
         Invoke-Checked 'git' @('push','origin',$Branch)

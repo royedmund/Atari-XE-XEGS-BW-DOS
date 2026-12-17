@@ -1,43 +1,28 @@
-/* UART1 PC upload, core 0 only. Stop-and-wait ASCII, no unsolicited logs.
- * SIO is unavailable during the explicit upload maintenance session.
- * Do not run Atari applications during PC transfer. */
+/* WF2 file and disk service. Only core 0 touches FatFs. */
 #include <stdint.h>
 #include <stdbool.h>
 #include <string.h>
 #include "pico/stdlib.h"
-#include "hardware/uart.h"
-#include "hardware/structs/uart.h"
-#include "hardware/irq.h"
 #include "pc_sync_state.h"
-#ifdef ATARI_PC_TERMINAL
-#include "pc_terminal_state.h"
-#include "hardware/sync.h"
-#endif
 #include "ff.h"
-#include "pc_serial.h"
+#include "pc_files.h"
 #include "xfer_name.h"
 #include "transfer_dir.h"
 #include "fw_update.h"
 #include "sio_disk.h"
 #include <stdio.h>
 
-#define PC uart1
-#ifdef ATARI_WIFI
 #define UPDATE_MAX (1024u*1024u+48u)
 static char *network_reply;
-static bool network_owns, network_updates;
-#else
-#define UPDATE_MAX (256u*1024u+48u)
-#endif
+static bool network_updates;
 #define STR1(x) #x
 #define STR(x) STR1(x)
 #define MAX_BYTES 8388480u
 #define BLOCK 128u
 static FIL file;
-static bool active, failed, discard, replace, updating, reading;
+static bool active, failed, replace, updating, reading;
 static char temp[32], backup[32];
-static char line[300], dest[32];
-static unsigned used;
+static char dest[32];
 static uint32_t size, offset, want_crc, crc;
 static uint64_t deadline;
 static unsigned hd_unit,hd_patch_unit;
@@ -48,96 +33,15 @@ static pc_sync_state sync_session;
 #ifdef ATARI_HD_ROLLBACK_TEST
 static bool rollback_requested;
 #endif
-/* UART1 RX must survive the short Atari PCSYNC SIO poll/reply windows.
- * ISR only buffers bytes; parser, protocol and all FatFs remain on core 0. */
-#ifdef ATARI_PC_TERMINAL
-static term_session terminal;
-static uint8_t term_errors; /* bit 0 RX overflow, bit 1 UART error */
-#define PC_RX_COUNT 4096u
-#else
-#define PC_RX_COUNT 1024u
-#endif
-static volatile uint16_t pc_rx[PC_RX_COUNT];
-static volatile unsigned pc_rx_head,pc_rx_tail;
-static volatile bool pc_rx_overflow;
-static void pc_rx_irq(void){
-    while(uart_is_readable(PC)){
-        uint32_t v=uart_get_hw(PC)->dr;
-        if(v&0xf00u)uart_get_hw(PC)->rsr=0;
-        unsigned next=(pc_rx_head+1u)&(PC_RX_COUNT-1u);
-        if(next==pc_rx_tail){pc_rx_overflow=true;continue;}
-        pc_rx[pc_rx_head]=(uint16_t)v;
-        pc_rx_head=next;
-    }
-}
-bool pc_serial_active(void){
-#ifdef ATARI_PC_TERMINAL
-    if(terminal.state==TERM_RAW)return true;
-#endif
+bool pc_files_busy(void){
     return active||hd_unit||hd_hold||sio_disk_patch_fault()||pcs_locked(&sync_session);
 }
-#ifdef ATARI_PC_TERMINAL
-static void term_reset_rx(void){
-    uint32_t irq=save_and_disable_interrupts();
-    while(uart_is_readable(PC))(void)uart_get_hw(PC)->dr;
-    uart_get_hw(PC)->rsr=0;
-    pc_rx_tail=pc_rx_head;pc_rx_overflow=false;
-    restore_interrupts(irq);
-}
-static void term_status(uint8_t *reply){
-    memcpy(reply,"TRM!",4);reply[4]=1;reply[5]=(uint8_t)terminal.state;
-    reply[6]=term_errors;reply[7]=(uint8_t)terminal.rate;
-}
-/* Control $69: discover=0, open 9600=1, 19200=2, close=3, 4800=4.
- * TX $6A: one raw byte in AUX1. RX $6B: bounded packet, 64 data bytes.
- * No storage calls, no interpreting terminal bytes as PC commands. */
-bool pc_terminal_reply(unsigned cmd,unsigned op,bool allowed,uint8_t *reply,unsigned *length){
-    uint64_t now=time_us_64();
-    term_expire(&terminal,now);
-    *length=8;
-    if(cmd==0x69){
-        if(op==0){term_status(reply);return true;}
-        if(op==3){
-            if(!term_close(&terminal))return false;
-            uart_tx_wait_blocking(PC);term_reset_rx();term_status(reply);return true;
-        }
-        bool idle=allowed&&!active&&!hd_unit&&!hd_hold&&!failed&&
-            !sio_disk_patch_fault()&&!pcs_locked(&sync_session)&&
-            !used&&!discard&&!pc_rx_overflow&&pc_rx_head==pc_rx_tail;
-        if(!term_open(&terminal,idle,op,now))return false;
-        uart_tx_wait_blocking(PC);
-        uart_set_baudrate(PC,op==1?9600:op==2?19200:4800);
-        term_reset_rx();term_errors=0;term_status(reply);return true;
-    }
-    if((cmd!=0x6a&&cmd!=0x6b)||(cmd==0x6b&&op))return false;
-    if(!allowed||!term_touch(&terminal,now))return false;
-    if(cmd==0x6a){
-        uart_putc_raw(PC,(char)(uint8_t)op);
-        term_status(reply);return true;
-    }
-    memset(reply,0,68);reply[0]='T';reply[1]=1;*length=68;
-    uint32_t irq=save_and_disable_interrupts();
-    if(pc_rx_overflow){term_errors|=1;pc_rx_overflow=false;}
-    restore_interrupts(irq);
-    unsigned n=0;
-    while(n<64&&pc_rx_tail!=pc_rx_head){
-        uint16_t v=pc_rx[pc_rx_tail];pc_rx_tail=(pc_rx_tail+1u)&(PC_RX_COUNT-1u);
-        if(v&0xf00u){term_errors|=2;continue;}
-        reply[4+n++]=(uint8_t)v;
-    }
-    reply[2]=(uint8_t)n;reply[3]=term_errors;
-    return true;
-}
-#endif
 static bool cancel(void);
 static bool expired_update(uint64_t now){
     return active && !reading && updating && !pcs_fresh(&sync_session,now);
 }
 bool pc_sync_reply(unsigned op,bool allowed,uint8_t reply[8]){
     if(op>3)return false;
-#ifdef ATARI_PC_TERMINAL
-    if(!term_parser_allowed(&terminal))return false;
-#endif
     // A late Atari poll must never revive a lapsed upload.
     uint64_t now=time_us_64();
     if(expired_update(now))cancel();
@@ -181,10 +85,7 @@ static const char *sync_status(void){
     }
 }
 static void say(const char *s){
-#ifdef ATARI_WIFI
-    if(network_reply){snprintf(network_reply,544,"%s",s);return;}
-#endif
-    uart_puts(PC,s);
+    snprintf(network_reply,544,"%s",s);
 }
 static void touch(void){deadline=time_us_64()+10000000u;}
 static uint32_t crc_add(uint32_t v,const uint8_t *p,unsigned n){
@@ -206,7 +107,7 @@ static bool number(const char *s,unsigned radix,uint32_t *v){
     }
     *v=n;return true;
 }
-/* CRC of the actual closed SD staging file, not just incoming UART bytes. */
+/* CRC of the actual closed SD staging file, not just incoming data. */
 static bool verify_stage(void){
     FIL *check=&stage_check;uint8_t *data=stage_check_bytes;UINT n=0;uint32_t total=0,hash=UINT32_MAX;
     if(f_open(check,temp,FA_READ)!=FR_OK)return false;
@@ -368,9 +269,7 @@ static void command(char *request,bool allowed){
         if(!xfer_name(raw,safe)||!strcmp(safe,"SERPART.BAK")){say("ERR NAME\n");return;}
         const char *dir=NULL;
         updating=!strcmp(a,"UPDATE");
-#ifdef ATARI_WIFI
-        if(updating&&network_reply&&!network_updates){say("ERR DISABLED\n");return;}
-#endif
+        if(updating&&!network_updates){say("ERR DISABLED\n");return;}
         hd_patch_upload=!strcmp(a,"HDPATCH");
         if(hd_patch_upload){
             if(!patch_handoff||strcmp(op,"PUT")||strcmp(safe,"HDWRITE.PND")||len<672u||len>148u+512u*524u||
@@ -458,80 +357,27 @@ static void command(char *request,bool allowed){
     }
     say("ERR CMD\n");
 }
-void pc_serial_init(void){
-    uart_init(PC,115200);uart_set_format(PC,8,1,UART_PARITY_NONE);
-    uart_set_hw_flow(PC,false,false);
-    gpio_set_function(4,GPIO_FUNC_UART);gpio_set_function(5,GPIO_FUNC_UART);
-    gpio_pull_up(5);
-    irq_set_exclusive_handler(UART1_IRQ,pc_rx_irq);
-    irq_set_enabled(UART1_IRQ,true);
-    uart_set_irq_enables(PC,true,false);
-}
-void pc_serial_poll(bool allowed){
-#ifdef ATARI_PC_TERMINAL
-    term_expire(&terminal,time_us_64());
-    if(!term_parser_allowed(&terminal)){
-        if(terminal.state==TERM_QUARANTINE)term_reset_rx();
-        return;
-    }
-#endif
+void pc_files_poll(void){
     uint64_t now=time_us_64();
-    if(expired_update(now)||((active||hd_unit)&&now>=deadline)){hd_unit=0;cancel();used=0;discard=false;}
-#ifdef ATARI_WIFI
-    if(network_owns){
-        pc_rx_tail=pc_rx_head;
-        return;
-    }
-#endif
-    /* Bounded receive polling. The PC waits for a response to each line.
-     * FatFs calls may still block: use only with the Atari idle. */
-    for(unsigned i=0;i<64&&gpio_get(2)&&pc_rx_tail!=pc_rx_head;i++){
-        uint32_t v=pc_rx[pc_rx_tail];pc_rx_tail=(pc_rx_tail+1u)&(PC_RX_COUNT-1u);
-        if(pc_rx_overflow){discard=true;pc_rx_overflow=false;}
-        if(v&0xf00u){discard=true;continue;}
-        char ch=(char)(uint8_t)v;
-        if(ch=='\n'){
-            if(discard)say("ERR FRAME\n");
-            else {line[used]=0;command(line,allowed);}
-            used=0;discard=false;return;
-        }
-        if(ch=='\r')continue;
-        if(ch<32||ch>126||used>=sizeof line-1){discard=true;continue;}
-        if(!discard)line[used++]=ch;
-    }
+    if(expired_update(now)||((active||hd_unit)&&now>=deadline)){hd_unit=0;cancel();}
 }
-
-#ifdef ATARI_WIFI
 bool pc_wifi_ready(void){
     return pcs_fresh(&sync_session,time_us_64());
 }
 void pc_network_end(void){
-    if(network_owns){
-        if(active)cancel();
-        hd_unit=0;network_owns=false;used=0;discard=false;
-    }
+    if(active)cancel();
+    hd_unit=0;
 }
 void pc_network(char *cmd,char *reply,bool allowed,bool updates){
     if(!allowed){strcpy(reply,"ERR BUSY DEVICE");return;}
-    if(strlen(cmd)>=sizeof line){strcpy(reply,"ERR FRAME");return;}
-#ifdef ATARI_PC_TERMINAL
-    if(!term_parser_allowed(&terminal)){strcpy(reply,"ERR BUSY TERMINAL");return;}
-#endif
-    // A partial UART line or a framing error is not a transfer. The complete
-    // WF2 request has its own buffer. Never take over an open UART file/drive.
-    if(!network_owns&&active){strcpy(reply,"ERR BUSY SERIAL_TRANSFER");return;}
-    if(!network_owns&&hd_unit){strcpy(reply,"ERR BUSY SERIAL_DRIVE");return;}
+    if(strlen(cmd)>=300){strcpy(reply,"ERR FRAME");return;}
     // Keep the final acknowledgement readable while the Atari is restarting.
     if(!pc_wifi_ready() && strcmp(cmd,"SYNCSTATUS") && strcmp(cmd,"HDSTATUS")){
         snprintf(reply,544,"ERR %s",sync_status());return;
     }
-    // Hold the transport through the whole connection, including the gaps
-    // between PING, HDBEGIN, HDEND and HDINSTALL. Release on TCP close.
-    network_owns=true;
     strcpy(reply,"ERR CMD");
     network_updates=updates;
     network_reply=reply;
     command(cmd,allowed);
     network_reply=NULL;
 }
-#endif

@@ -4,10 +4,10 @@ on:
     branches: [main]
     paths:
       - 'PICO/firmware/hd_transaction.h'
-      - 'PICO/firmware/pc_serial.c'
+      - 'PICO/firmware/pc_files.c'
       - 'PICO/tools/pc_hd_write.py'
       - 'PICO/tools/hd_patch.py'
-      - 'PICO/tools/pc_fileman.py'
+      - 'PICO/tools/file_manager_ui.py'
       - 'PICO/tests/test_hd*'
       - '.github/workflows/multidrive.yml'
   workflow_dispatch:
@@ -26,4 +26,4 @@ jobs:
       - run: python PICO/tests/test_hd_validator.py
       - run: python PICO/tests/test_bwdos_write.py
       - run: python PICO/tests/test_pc_sync.py
-      - run: python -m py_compile PICO/tools/pc_fileman.py
+      - run: python -m py_compile PICO/tools/file_manager_ui.py

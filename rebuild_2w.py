@@ -20,7 +20,7 @@ import build_rd6_test
 from pc_upload import check_package
 from package_wifi import package
 
-VERSION = (0, 7, 6)
+VERSION = (0, 7, 7)
 SDK = '2.3.0'
 FAT = '417fca7fa519a915a7a697e3edf7b9a183243eaa'
 
@@ -105,7 +105,7 @@ def firmware(out, work, cache):
     fat = dependency(cache,'fat-'+FAT[:10],'elehobica/pico_fatfs',FAT)
     os.environ['PICO_SDK_PATH'] = str(sdk)
     build = work/'fw'
-    options = 'BUILD_UPDATER UPDATE_FLASH DISK_WRITE SD_PLAYER TRACKER FOUR_DRIVES PICOHD MIDIMON GAIA_STUDIO FILE_TRANSFER PC_SERIAL HD_EXPERIMENTAL_WRITE PC_TERMINAL'
+    options = 'BUILD_UPDATER UPDATE_FLASH DISK_WRITE SD_PLAYER TRACKER FOUR_DRIVES PICOHD MIDIMON GAIA_STUDIO FILE_TRANSFER HD_EXPERIMENTAL_WRITE'
     cfg = ['cmake','-S',ROOT/'PICO/firmware','-B',build]
     run(*cfg,'-G','Ninja','-DPICO_BOARD=pico2_w','-DPICO_FATFS_PATH='+fat.as_posix(),
         '-DPICO_SDK_PATH='+sdk.as_posix(),'-DCMAKE_EXPORT_NO_PACKAGE_REGISTRY=ON',

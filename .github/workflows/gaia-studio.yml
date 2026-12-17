@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, gaia-studio-v01]
     paths:
-      - 'PICO/firmware/pc_serial.c'
+      - 'PICO/firmware/pc_files.c'
       - 'PICO/firmware/pc_sync_state.h'
       - 'PICO/tools/midi_profiles.py'
       - 'PICO/tools/pico_keyboard.py'
@@ -52,7 +52,7 @@ jobs:
     needs: host-and-atari
     steps:
       - uses: actions/checkout@v4
-      - name: Install established Pico 2 toolchain
+      - name: Install established Pico 2 W toolchain
         run: |
           sudo apt-get update
           sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib ninja-build
@@ -63,13 +63,14 @@ jobs:
       - name: Compile and package GAIA temporary-edit experimental updater
         run: |
           export PICO_SDK_PATH="$RUNNER_TEMP/pico-sdk"
-          cmake -S PICO/firmware -B build-gaia -G Ninja -DPICO_BOARD=pico2 -DPICO_FATFS_PATH="$RUNNER_TEMP/pico_fatfs" -DATARI_BUILD_UPDATER=ON -DATARI_UPDATE_FLASH=ON -DATARI_UPDATE_TBYB=ON -DATARI_DISK_WRITE=ON -DATARI_SD_PLAYER=ON -DATARI_TRACKER=ON -DATARI_FOUR_DRIVES=ON -DATARI_PICOHD=ON -DATARI_MIDIMON=ON -DATARI_GAIA_STUDIO=ON -DATARI_FILE_TRANSFER=ON -DATARI_PC_SERIAL=ON -DATARI_FW_MAJOR=0 -DATARI_FW_MINOR=6 -DATARI_FW_PATCH=9 -DATARI_HD_EXPERIMENTAL_WRITE=ON -DATARI_HD_ROLLBACK_TEST=OFF -DATARI_PC_TERMINAL=ON -DATARI_SMF_RAW_SYSEX=OFF
+          cmake -S PICO/firmware -B build-gaia -G Ninja -DPICO_BOARD=pico2_w -DPICO_FATFS_PATH="$RUNNER_TEMP/pico_fatfs" -DATARI_BUILD_UPDATER=ON -DATARI_UPDATE_FLASH=ON -DATARI_UPDATE_TBYB=ON -DATARI_DISK_WRITE=ON -DATARI_SD_PLAYER=ON -DATARI_TRACKER=ON -DATARI_FOUR_DRIVES=ON -DATARI_PICOHD=ON -DATARI_MIDIMON=ON -DATARI_GAIA_STUDIO=ON -DATARI_FILE_TRANSFER=ON -DATARI_FW_MAJOR=0 -DATARI_FW_MINOR=7 -DATARI_FW_PATCH=7 -DATARI_HD_EXPERIMENTAL_WRITE=ON -DATARI_HD_ROLLBACK_TEST=OFF -DATARI_SMF_RAW_SYSEX=OFF
           cmake --build build-gaia --target atari_sio_updater
-          python3 PICO/tools/package_update.py build-gaia/atari_sio_updater.bin GAIA-UPDATE/ATARISIO.UPD
+          mkdir -p GAIA-UPDATE
+          python3 PICO/tools/package_wifi.py build-gaia/atari_sio_updater.bin GAIA-UPDATE/ATARISIO.UPD
           sha256sum GAIA-UPDATE/ATARISIO.UPD
       - uses: actions/upload-artifact@v4
         with:
-          name: GAIA-PICO2-EXPERIMENTAL-069
+          name: GAIA-PICO2W-077
           path: |
             GAIA-UPDATE/ATARISIO.UPD
             build-gaia/atari_sio_updater.elf.map
