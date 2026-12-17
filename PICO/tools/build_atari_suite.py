@@ -12,6 +12,7 @@ ROOT=Path(__file__).resolve().parents[2]
 PY=ROOT/"PICO/tools"
 AT=ROOT/"PICO/atari"
 GENERATORS={
+    "TIMESYNC.XEX":PY/"build_timesync.py",
     "DARK.XEX":PY/"build_dark.py",
     "PICOUPD.XEX":PY/"build_picoupd.py",
     "MIDIDEV.XEX":PY/"build_mididev.py",

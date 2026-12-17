@@ -30,7 +30,7 @@ Exiting an app or missing its three-second heartbeat closes its services. With a
 
 TELNET and its WIFITERM alias start in lowercase and reset Caps Lock to lowercase on every successful connection, including reconnects. Hold Shift for capitals or use Caps to switch case during the session. The terminal restores the previous BW-DOS shift lock on exit. Server output retains its original case. Client 0.7.4 works with Pico 2 W firmware 0.7.2.
 
-TELNET is a 40-column, 24-row monochrome terminal with Telnet window negotiation, cursor movement, erase and inverse video. It is a subset of ANSI, with no 80-column emulation. NETTIME keeps the clock in Pico RAM until reset. It does not set the BW-DOS clock. Only NETTIME sends NTP requests.
+TELNET is a 40-column, 24-row monochrome terminal with Telnet window negotiation, cursor movement, erase and inverse video. It is a subset of ANSI, with no 80-column emulation. NETTIME keeps the clock in Pico RAM until reset. It does not set the BW-DOS clock. NETTIME and TIMESYNC can request NTP time.
 
 PING requires firmware 0.7.2 or later. Press RETURN again to repeat. A reply shows the responding IPv4 address and elapsed milliseconds. DNS has an eight-second deadline and echo has a three-second deadline. A timeout may mean the target filters ICMP. TELNET and PING accept up to 39 characters inside the application. These commands do not parse BW-DOS command-line arguments.
 
@@ -57,3 +57,26 @@ The updater checks the W-specific marker, version, SHA-256 and slot layout, stre
 The wifi.yml and wifi-client.yml workflows build the RP2350 firmware and Windows program. The factory and trial builds use different boot flags. The W firmware uses the existing 64 KiB offset and two 1 MiB application slots. The wireless firmware is included in each application.
 
 For local client builds create an output directory and run `python PICO/tools/build_wifi.py output`. Run `python PICO/tests/test_wifi.py` with py65 installed. On a host with a C compiler run `python PICO/tests/test_wifi_session.py` for the simulated radio lifecycle. The console C test exercises Telnet negotiation and row boundaries. These checks do not establish physical SIO timing, RF behaviour or flash recovery.
+
+## BW-DOS clock
+
+Copy TIMESYNC.COM into D2:>TOOLS. At the BW-DOS 1.5 prompt, load the software clock once per boot if no clock driver is already installed. Then run the sync command.
+
+```text
+D1:>DOS>CLOCK.SYS ON
+D2:>TOOLS>TIMESYNC
+```
+
+The utility requests network time, sets the date and time through BW_SETTD and verifies them through BW_GETTD. It reports DD.MM.YY and 24-hour HH:MM:SS and returns to DOS. Run TIMESYNC again to correct software clock drift. No startup changes are required. CLOCK.SYS uses the Atari timer and can lose time during heavy SIO. NETTIME remains a display utility.
+
+Keep a single [TIME] section in the SD root WIFI.CFG. The existing Sydney setting works with firmware 0.7.2 and automatically follows NSW daylight saving.
+
+```ini
+[TIME]
+NTP_SERVER=au.pool.ntp.org
+TIMEZONE=Australia/Sydney
+```
+
+For fixed standard time on firmware 0.7.3 or later, add `OFFSET=+10` under [TIME]. It overrides TIMEZONE in either order. Use a whole hour from -12 to +14. Invalid or duplicate offsets prevent the configuration loading. Remove or comment out OFFSET to resume the timezone rule. Power cycle the Pico after editing the file. Never commit private credentials.
+
+Firmware 0.7.2 ignores OFFSET and may return its running clock before the fresh NTP response arrives. Firmware 0.7.3 waits for a new reply to the explicit sync request. A timeout leaves the BW-DOS clock untouched. Check Wi-Fi and outbound UDP port 123 if this happens.

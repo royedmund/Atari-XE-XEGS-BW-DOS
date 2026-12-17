@@ -19,6 +19,7 @@ static const char *state="CHECK WIFI.CFG";
 static const char *session="RETURN CONNECT";
 static uint64_t retry,timeout,clock_base,ntp_due;
 static uint32_t utc;
+static bool waiting_for_time;
 static unsigned generation,clock_gen;
 static struct tcp_pcb *client;
 static struct udp_pcb *ntp;
@@ -81,7 +82,7 @@ static void clock_rx(void *a,struct udp_pcb *u,struct pbuf *p,const ip_addr_t *i
         uint32_t sec=((uint32_t)b[40]<<24)|((uint32_t)b[41]<<16)|(b[42]<<8)|b[43];
         sec-=2208988800u;
         if(sec>1704067200u&&sec<4102444800u){
-            utc=sec;clock_base=time_us_64();ntp_due=clock_base+3600000000ull;
+            waiting_for_time=false;utc=sec;clock_base=time_us_64();ntp_due=clock_base+3600000000ull;
             udp_remove(ntp);ntp=NULL;
         }
     }
@@ -108,6 +109,12 @@ static void sync_clock(uint64_t now){
 static void clock_text(char *line){
     if(!utc){strcpy(line,"TIME   AWAITING NTP");return;}
     time_t t=utc+(time_us_64()-clock_base)/1000000;
+    if(cfg.fixed_offset){
+        t+=cfg.offset_hours*3600;
+        snprintf(line,9,"UTC%+03d  ",cfg.offset_hours);
+        strftime(line+8,33,"%Y-%m-%d  %H:%M:%S",gmtime(&t));
+        return;
+    }
     if(cfg.sydney){
         t+=36000;
         struct tm d=*gmtime(&t);
@@ -234,8 +241,8 @@ bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
     }
     else if(arg==8){mode=3;want=true;}
     else if(arg==9&&mode==3&&online)ftp_begin(&cfg);
-    else if(arg==6){mode=2;ntp_due=0;}
-    else if(arg==3&&mode==2){want=true;cfg.sync=true;ntp_due=0;}
+    else if(arg==6){mode=2;waiting_for_time=false;ntp_due=0;}
+    else if(arg==3&&mode==2){want=true;cfg.sync=true;waiting_for_time=true;ntp_due=0;}
     else if(arg==4){drop("RETURN CONNECT");mode=1;editing=false;length=0;endpoint[0]=0;}
     else if(arg==5){mode=0;}
     out[3]=online;out[4]=connected;
@@ -248,6 +255,7 @@ bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
         case 1:out[5]=6;snprintf(line,sizeof line,"IP      %s",online&&netif_default?ip4addr_ntoa(netif_ip4_addr(netif_default)):"-");break;
         case 2:out[5]=8;
             if(mode==0&&online&&netif_default)snprintf(line,sizeof line,"GATEWAY %s",ip4addr_ntoa(netif_ip4_gw(netif_default)));
+            else if(mode==2&&waiting_for_time)strcpy(line,"TIME   AWAITING NTP");
             else if(mode==2||utc)clock_text(line);
             break;
         case 3:out[5]=13;if(mode==1)snprintf(line,sizeof line,"%s",editing||*endpoint?endpoint:cfg.host);

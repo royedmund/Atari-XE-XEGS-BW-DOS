@@ -6,8 +6,10 @@
 bool parse_settings(Settings *cfg,char *data){
     memset(cfg,0,sizeof *cfg);cfg->port=23;cfg->automatic=cfg->sync=cfg->sydney=true;
     strcpy(cfg->ntp,"au.pool.ntp.org");
+    bool time_section=false;
     for(char *k=strtok(data,"\r\n");k;k=strtok(NULL,"\r\n")){
-        if(*k=='['||*k=='#'||*k==';')continue;
+        if(*k=='['){time_section=!strcmp(k,"[TIME]");continue;}
+        if(*k=='#'||*k==';')continue;
         char *v=strchr(k,'=');
         if(!v)return false;
         *v++=0;
@@ -22,6 +24,15 @@ bool parse_settings(Settings *cfg,char *data){
         FIELD("NTP_SERVER",ntp)
         FIELD("FILE_KEY",key)
 #undef FIELD
+        if(time_section&&!strcmp(k,"OFFSET")){
+            const char *digits=v+(*v=='+'||*v=='-');
+            if(cfg->fixed_offset||!*digits||strlen(digits)>2||
+               strspn(digits,"0123456789")!=strlen(digits))return false;
+            int hours=atoi(v);
+            if(hours < -12 || hours > 14)return false;
+            cfg->fixed_offset=true;
+            cfg->offset_hours=hours;
+        }
         if(!strcmp(k,"PORT")){
             char *end;
             unsigned long p=strtoul(v,&end,10);

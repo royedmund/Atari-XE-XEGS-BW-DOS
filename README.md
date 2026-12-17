@@ -12,9 +12,11 @@
 
 Pico 2 **0.6.9** and Pico 2 W **0.7.1** require an active Atari session for serial and Wi-Fi firmware uploads. Run `D2:>COMMS>PCSYNC` and wait for **READY**. For wireless uploads press **W** in PCSYNC 1.1. Leave it running until the Windows manager finishes staging. Press **SELECT** to exit, then run `D2:>TOOLS>PICOUPD` to review and install. [Setup, heartbeat and recovery](PICO/docs/pcsync-update.md).
 
-## Pico 2 W Wi-Fi · experimental 0.7.2
+## Pico 2 W Wi-Fi · experimental 0.7.3
 
 [Installation and commands](PICO/docs/wifi.md) · [SD configuration template](PICO/firmware/wifi/WIFI.CFG.example) · [Firmware builds](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml) · [Atari and Windows builds](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi-client.yml)
+
+**BW-DOS clock** · Run `D1:>DOS>CLOCK.SYS ON` once per boot if needed, then `D2:>TOOLS>TIMESYNC`. [Sydney daylight saving and fixed UTC offsets](PICO/docs/wifi.md#bw-dos-clock).
 
 With `AUTOCONNECT=YES` in `WIFI.CFG`, the Pico 2 W joins at startup and stays connected after the Atari application exits. File sharing still requires **WIFI** then **F**, or **PCSYNC** then **W**. RS-232 remains available.
 

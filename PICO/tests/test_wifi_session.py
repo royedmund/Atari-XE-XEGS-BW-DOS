@@ -106,6 +106,19 @@ int main(void){
     now+=2000000;assert(wifi_reply(0,88,out));now+=1100000;
     wifi_poll(true);assert(!echo_pcb&&strstr(echo_result,"TIMED OUT"));
     assert(wifi_reply(2,89,out));assert(!wifi_active&&online&&!files);
+    char fixed[]="SSID=X\nPASSWORD=abcdefgh\n[TIME]\nOFFSET=+10\nTIMEZONE=Australia/Sydney";
+    char west[]="SSID=X\nPASSWORD=abcdefgh\n[TIME]\nOFFSET=-05";
+    char invalid[]="SSID=X\nPASSWORD=abcdefgh\n[TIME]\nOFFSET=+15";
+    char fraction[]="SSID=X\nPASSWORD=abcdefgh\n[TIME]\nOFFSET=+10:30";
+    char line[41];
+    utc=1798725600;clock_base=now; // 2026-12-31 14:00 UTC
+    clock_text(line);assert(!strcmp(line,"SYDNEY  2027-01-01  01:00:00"));
+    assert(parse_settings(&cfg,fixed));
+    clock_text(line);assert(!strcmp(line,"UTC+10  2027-01-01  00:00:00"));
+    assert(parse_settings(&cfg,west));
+    clock_text(line);assert(!strcmp(line,"UTC-05  2026-12-31  09:00:00"));
+    assert(!parse_settings(&cfg,invalid));
+    assert(!parse_settings(&cfg,fraction));
     cfg.automatic=false;wifi_stop();assert(!ready&&stops==1);
 }
 '''

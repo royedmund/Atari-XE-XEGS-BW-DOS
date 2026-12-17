@@ -11,6 +11,8 @@ PORT=23
 [TIME]
 NTP_SERVER=au.pool.ntp.org
 TIMEZONE=Australia/Sydney
+# Firmware 0.7.3+ only. Uncomment for fixed UTC+10 without daylight saving.
+#OFFSET=+10
 
 [NETWORK]
 FILE_MANAGER=NO

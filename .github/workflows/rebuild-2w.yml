@@ -24,6 +24,7 @@ jobs:
       - run: |
           python -m pip install py65==1.2.0
           python PICO/tests/test_wifi_session.py
+          python PICO/tests/test_timesync.py
           python PICO/tests/test_picohd_v003.py
           python PICO/tests/test_picoupd.py
           python PICO/tests/test_pc_sync.py
