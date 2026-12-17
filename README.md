@@ -28,8 +28,11 @@ Use a spare Pico 2 W and a backed-up SD copy for commissioning. The Windows clie
 
 ![PICOHD File Manager with WIFI.COM selected on the PC and staged in D2 COMMS. The status bar prompts you to save the image.](PICO/docs/images/wifi-com-install.webp)
 
-4. Click **Save**, wait for the write to finish, then safely eject the SD card.
-5. Reinsert the card with the Atari powered off. Boot BW-DOS and run `D2:>COMMS>WIFI` to check the connection and IP address.
+4. Click **Save**. Wait for **Verified and saved** in the status bar. The backup filename appears beside it.
+
+![PICOHD File Manager after saving WIFI.COM in D2 COMMS, with the verified save and backup filename visible at the bottom.](PICO/docs/images/wifi-com-saved.webp)
+
+5. Safely eject the SD card. Reinsert the card with the Atari powered off. Boot BW-DOS and run `D2:>COMMS>WIFI` to check the connection and IP address.
 
 ## Windows PICOHD File Manager
 
