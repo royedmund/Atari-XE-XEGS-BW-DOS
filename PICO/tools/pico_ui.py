@@ -138,6 +138,13 @@ class UI:
         a.label(tag+'_end')
 
 
+def console_text(screen_codes):
+    """Convert PICO UI uppercase screen codes to ATASCII, retaining inverse video."""
+    if any((c & 127) >= 64 for c in screen_codes):
+        raise ValueError('expected screen codes for ASCII 32-95')
+    return bytes(c + 32 for c in screen_codes).decode('latin1')
+
+
 def console_title(name,version):
     """ATASCII E: variant within the default 38-column editor margins."""
     return (' PICO / '+name).ljust(31)+version.rjust(5)

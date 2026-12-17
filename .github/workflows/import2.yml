@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'PICO/atari/bwtools/transfer/**'
+      - 'PICO/tools/pico_ui.py'
       - '.github/workflows/import2.yml'
   workflow_dispatch:
 permissions:
@@ -17,16 +18,16 @@ jobs:
         with:
           python-version: '3.12'
       - run: python PICO/atari/bwtools/transfer/test_transfer.py
-      - run: python PICO/atari/bwtools/transfer/build_transfer.py build-xfer-v04
+      - run: python PICO/atari/bwtools/transfer/build_transfer.py build-xfer-v05
       - run: |
-          cd build-xfer-v04
-          cmp IMPORT2.XEX IMPNEW.XEX
-          sha256sum IMPORT2.XEX IMPNEW.XEX > SHA256SUMS.txt
+          cd build-xfer-v05
+          cmp IMPORT2.COM IMPNEW.COM
+          sha256sum IMPORT2.COM IMPNEW.COM > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: IMPORT2-XEX
+          name: IMPORT2-COM
           path: |
-            build-xfer-v04/IMPORT2.XEX
-            build-xfer-v04/IMPNEW.XEX
-            build-xfer-v04/SHA256SUMS.txt
+            build-xfer-v05/IMPORT2.COM
+            build-xfer-v05/IMPNEW.COM
+            build-xfer-v05/SHA256SUMS.txt
           if-no-files-found: error

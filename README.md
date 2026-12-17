@@ -203,7 +203,7 @@ GAIAEDIT V0.4 adds active control highlighting and selective ADSR redraw; GAIALI
 - PicoSIO File Manager V0.4.4: dual-pane Windows GUI, local/remote directories, drag-and-drop, multiple selection, uploads/downloads, progress/status, explicit overwrite, drive backup and Verify installed.
 - Native BW-DOS browsing and downloads for D1–D4 and optional D8 using validated file maps and CRC-checked sector reads.
 - Experimental direct native D2–D4 file creation and overwrite in existing directories, including directory expansion; identical-file uploads skip filesystem modification.
-- IMPORT2.XEX V0.4 / EXPORT2.XEX V0.2: Atari-side binary exchange between FAT TRANSFER and BW-DOS, proportional import progress/byte counters, explicit Y/[N] overwrite with RETURN defaulting to No. [Latest IMPORT2 build](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/import2.yml).
+- IMPORT2.COM V0.5 / EXPORT2.COM V0.2: Atari-side binary exchange between FAT TRANSFER and BW-DOS, solid-block progress and automatic Atari cold start after successful IMPORT2 transfers, explicit Y/[N] overwrite with RETURN defaulting to No. [Latest IMPORT2 build](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/import2.yml).
 - XFERSYNC.XEX: manual new-files-only import from TRANSFER, not background synchronization or changed-file replacement.
 - PCSTAT.XEX firmware/protocol discovery; REBOOT.XEX invokes the Atari OS cold start (not Pico restart).
 - Python CLI tools and packaged Windows executables.

@@ -30,8 +30,9 @@ def build(export=False,sync=False):
         addr(0x344,name);word(0x348,len(data));setb(0x342,11);M(0xa2,0);jsr(CIO);E(0xd8)
     def printbuf(label, length):
         addr(0x344,label);word(0x348,length);setb(0x342,11);M(0xa2,0);jsr(CIO);E(0xd8)
-    # Protocol v1 has no total size. Show a cycling activity marker, not a
+    # Without a directory size, show a cycling activity marker, not a
     # misleading percentage. The seven decimal digits count accepted bytes.
+    full=ord(ui.console_text([ui.SOLID_SCREEN])) if interactive_import else ord(ui.FULL)
     line_template=ui.console_progress()
     line_length=len(line_template)
     def get_line():
@@ -43,13 +44,30 @@ def build(export=False,sync=False):
     def close():jsr('close')
     def finish(commit):setb('finisharg',int(commit));xfer(0x65,8,'ident',aux='finisharg')
     L('start');E(0xd8)
+    if interactive_import:
+        # Wrap all DOS returns so a failed or cancelled transfer restores DARK too.
+        for i,(reg,value) in enumerate(ui.PALETTE):
+            load(reg);store('palette',i);setb(reg,value)
+        jsr('transfer')
+        for i,(reg,_) in enumerate(ui.PALETTE):
+            load('palette',i);store(reg)
+        E(0x60)
+        L('palette');E(*bytes(len(ui.PALETTE)))
+        L('transfer')
     for p in ['opened','session','block','status','count','created','progress_active']:setb(p,0)
     setb('block',0,1);setb('marker',15)
     for i in range(7):setb('digits',ord('0'),i)
     jsr('reset_bar')
     for i,v in enumerate(b'COPY'):setb('progress_line',v,i)
-    banner=ui.console_title('EXPORT2' if export else 'XFERSYNC' if sync else 'IMPORT2', '0.4' if interactive_import else '0.2' if export else '0.3')
-    say('\n'+banner+'\n'+('BW-DOS -> SD /TRANSFER' if export else 'SD /TRANSFER -> BW-DOS')+'\n')
+    if interactive_import:
+        # Shorten the title padding for the 38-column E: editor margins.
+        title=ui.title('IMPORT2','0.5')
+        say('\x7d'+ui.console_text(title[:30]+title[34:])+'\n\n'
+            'SD /TRANSFER  ->  BW-DOS\n'
+            'AUTO REBOOT AFTER SUCCESS\n\n')
+    else:
+        banner=ui.console_title('EXPORT2' if export else 'XFERSYNC', '0.2' if export else '0.3')
+        say('\n'+banner+'\n'+('BW-DOS -> SD /TRANSFER' if export else 'SD /TRANSFER -> BW-DOS')+'\n')
     load(I);eq(255,'channel_ok');say('IOCB 1 busy. Return to DOS.\n');E(0x60)
     L('channel_ok');xfer(0x60,8,'ident');require()
     for j,v in enumerate(b'XFER\x01\x80'):load('ident',j);M(0xc9,v);branch_if(0xd0,'protocol')
@@ -62,7 +80,7 @@ def build(export=False,sync=False):
         load('entry');eq(1,'sync_done');M(0xc9,0);branch_if(0xd0,'protocol')
         M(0xa2,0);L('sync_name');A(0xbd,'entry',1);A(0x9d,'name');E(0xe8);M(0xe0,13);R(0xd0,'sync_name')
         jmp('make_spec')
-    say('Filename (8.3, e.g. TEST.XEX):\n');get_line()
+    say('FILE NAME  /  8.3   E.G. TEST.COM\n' if interactive_import else 'Filename (8.3, e.g. TEST.XEX):\n');get_line()
     M(0xa2,0);M(0xa9,0);L('clearname');A(0x9d,'name');E(0xe8);M(0xe0,13);R(0xd0,'clearname')
     # Same name on both sides. Validate before DOS or FAT can interpret it.
     setb('basecount',0);setb('extcount',0);setb('dot',0);M(0xa2,0)
@@ -76,7 +94,7 @@ def build(export=False,sync=False):
     L('dotchar');M(0xe0,0);branch_if(0xf0,'badname');load('dot');branch_if(0xd0,'badname');setb('dot',1)
     L('savechar');load('char');A(0x9d,'name');E(0xe8);jmp('name_loop')
     L('name_end');M(0xe0,0);branch_if(0xf0,'badname');load('dot');R(0xf0,'askdrive');load('extcount');branch_if(0xf0,'badname')
-    L('askdrive');say('Source drive 1-4 or 8?\n' if export else 'Destination drive 2-4 or 8?\n');get_line();load('line',1);M(0xc9,0x9b);branch_if(0xd0,'badname');load('line');M(0xc9,ord('1' if export else '2'));branch_if(0x90,'badname');M(0xc9,ord('8'));R(0xf0,'drive_ok');M(0xc9,ord('5'));branch_if(0xb0,'badname');L('drive_ok');store('spec',1)
+    L('askdrive');say('Source drive 1-4 or 8?\n' if export else 'DESTINATION  /  D2 D3 D4 D8  (DIGIT)\n' if interactive_import else 'Destination drive 2-4 or 8?\n');get_line();load('line',1);M(0xc9,0x9b);branch_if(0xd0,'badname');load('line');M(0xc9,ord('1' if export else '2'));branch_if(0x90,'badname');M(0xc9,ord('8'));R(0xf0,'drive_ok');M(0xc9,ord('5'));branch_if(0xb0,'badname');L('drive_ok');store('spec',1)
     L('make_spec');prefix=13 if sync else 3
     M(0xa2,0);L('spec_loop');A(0xbd,'name');R(0xf0,'spec_end');A(0x9d,'spec',prefix);E(0xe8);jmp('spec_loop');L('spec_end');M(0xa9,0x9b);A(0x9d,'spec',prefix)
     if export:
@@ -101,12 +119,24 @@ def build(export=False,sync=False):
         L('exists');close();require()
         if sync:
             say('Existing file retained.\n');jmp('sync_advance')
-        L('confirm');say('Destination exists. Overwrite Y/[N]?\n');get_line()
+        L('confirm')
+        if interactive_import:
+            say('FILE EXISTS  /  OVERWRITE?\n'+ui.console_text(ui.options('Y YES   N NO   RETURN CANCEL'))+'\n')
+        else:
+            say('Destination exists. Overwrite Y/[N]?\n')
+        get_line()
         load('line');eq(0x9b,'declined') # RETURN alone is No
         load('line',1);M(0xc9,0x9b);branch_if(0xd0,'confirm')
         load('line');M(0x29,0xdf);eq(ord('Y'),'start_import');eq(ord('N'),'declined');jmp('confirm')
         L('declined');say('Cancelled. Original file retained.\n');E(0x60)
-    L('done');close();require();setb('opened',0);finish(True);require();setb('session',0);jsr('progress_done');say('Transfer complete.\n')
+    L('done');close();require();setb('opened',0);finish(True);require();setb('session',0);jsr('progress_done')
+    if interactive_import:
+        say('TRANSFER COMPLETE  /  REBOOTING...\n')
+        # Allow the completed bar to be seen for 60 frames, including clock wrap.
+        M(0xa2,60);L('frame');load(0x14);L('wait');A(0xcd,0x14);R(0xf0,'wait')
+        E(0xca);R(0xd0,'frame');jmp(0xe477)  # OS COLDSV, same as REBOOT
+    else:
+        say('Transfer complete.\n')
     if sync:
         setb('created',0);setb('progress_active',0)
         L('sync_advance');A(0xee,'listing');R(0xd0,'sync_again');A(0xee,'listing',1);L('sync_again');jmp('sync_next')
@@ -139,9 +169,9 @@ def build(export=False,sync=False):
         load('known');R(0xf0,'activity');jsr('scaled_progress');jmp('progress_redraw')
         L('activity')
     load('marker');E(0xaa);M(0xa9,ord(ui.EMPTY));A(0x9d,'bar')
-    A(0xee,'marker');load('marker');M(0x29,15);store('marker');E(0xaa);M(0xa9,ord(ui.FULL));A(0x9d,'bar')
+    A(0xee,'marker');load('marker');M(0x29,15);store('marker');E(0xaa);M(0xa9,full);A(0x9d,'bar')
     jmp('progress_redraw')
-    L('progress_done');M(0xa2,0);M(0xa9,ord(ui.FULL));L('fill_bar');A(0x9d,'bar');E(0xe8);M(0xe0,16);R(0xd0,'fill_bar')
+    L('progress_done');M(0xa2,0);M(0xa9,full);L('fill_bar');A(0x9d,'bar');E(0xe8);M(0xe0,16);R(0xd0,'fill_bar')
     for i,v in enumerate(b'DONE'):setb('progress_line',v,i)
     jsr('progress_redraw');say('\n');setb('progress_active',0);E(0x60)
     L('progress_redraw');printbuf('cursor_left',line_length);printbuf('progress_line',line_length);E(0x60)
@@ -180,7 +210,7 @@ def build(export=False,sync=False):
         L('scaled_fill');E(0x38)
         for i in range(3):
             load('remainder',i);A(0xed,'total',i);store('remainder',i)
-        load('filled');E(0xaa);M(0xa9,ord(ui.FULL));A(0x9d,'bar')
+        load('filled');E(0xaa);M(0xa9,full);A(0x9d,'bar')
         A(0xee,'filled');load('filled');M(0xc9,15);R(0x90,'scaled_compare')
         L('scaled_done');E(0x60)
     L('next');A(0xee,'block');R(0xd0,'next_ok');A(0xee,'block',1);R(0xd0,'next_ok');M(0xa9,255);store('status');E(0x60);L('next_ok');M(0xa9,1);E(0x60)
@@ -207,4 +237,6 @@ if __name__=='__main__':
     for exp,name in [(False,'IMPORT2.XEX'),(True,'EXPORT2.XEX')]:
         data,_=build(exp);(args.output/name).write_bytes(data);print(name,len(data))
     (args.output/'IMPNEW.XEX').write_bytes((args.output/'IMPORT2.XEX').read_bytes())
+    for stem in ('IMPORT2','IMPNEW'):
+        (args.output/(stem+'.COM')).write_bytes((args.output/(stem+'.XEX')).read_bytes())
     data,_=build(sync=True);(args.output/'XFERSYNC.XEX').write_bytes(data);print('XFERSYNC.XEX',len(data))

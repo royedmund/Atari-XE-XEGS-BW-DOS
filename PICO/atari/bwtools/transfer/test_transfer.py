@@ -7,6 +7,8 @@ class CPU:
         while p<len(data):
             s,e=struct.unpack_from('<HH',data,p);p+=4;n=e-s+1;self.m[s:e+1]=data[p:p+n];p+=n
         self.a=self.x=self.y=0;self.z=self.c=self.n=False;self.stack=[];self.exited=False;self.m[0x350]=255
+        self.reboot=False;self.frames=0;self.m[0x14]=240
+        self.m[0x2c5:0x2c9]=b'\x0e\0\0\0'
         self.input=[name.encode()+b'\x9b',drive.encode()+b'\x9b']+[v.encode()+b'\x9b' for v in answers];self.probe_status=probe_status;self.close_status=close_status;self.write_open_status=write_open_status;self.opens=[];self.screen=b'';self.fat=({'TEST.BIN':payload} if not export else ({'TEST.BIN':b'OLD'} if exists else {}));self.atr=({'D'+drive+':TEST.BIN':payload} if export else ({'D'+drive+':TEST.BIN':b'OLD'} if exists else {}));self.mode=0;self.file=None;self.pos=0;self.fatname=None;self.temp=bytearray();self.commands=[];self.fail_cmd=fail_cmd;self.listing_available=listing_available;self.extra_entries=extra_entries or {}
     def f(self,v):v&=255;self.z=v==0;self.n=bool(v&128);return v
     def byte(self):v=self.m[self.pc];self.pc+=1;return v
@@ -67,6 +69,14 @@ class CPU:
         if out is not None:m[buf:buf+len(out)]=out
         m[0x303]=status;self.a=0x91;self.x=0x77;self.y=self.f(status)
     def step(self):
+        if self.pc==0xe477:
+            assert self.file is None and self.mode==0 and self.commands[-1]==(0x65,1)
+            assert self.frames==60 and b'REBOOTING' in self.screen
+            self.reboot=self.exited=True
+            return
+        if self.pc==self.labels.get('wait'):
+            self.frames+=1
+            self.m[0x14]=(self.m[0x14]+1)&255
         op=self.byte();m=self.m
         if op in (0xa9,0xa2,0xa0):setattr(self,{0xa9:'a',0xa2:'x',0xa0:'y'}[op],self.f(self.byte()))
         elif op==0xad:self.a=self.f(m[self.word()])
@@ -105,13 +115,16 @@ class CPU:
         else:raise AssertionError((hex(op),hex(self.pc-1)))
     def run(self):
         for _ in range(5000000):
-            if self.exited:return self
+            if self.exited:
+                assert self.reboot==(b'TRANSFER COMPLETE' in self.screen)
+                if not self.reboot:assert self.m[0x2c5:0x2c9]==b'\x0e\0\0\0'
+                return self
             self.step()
         raise AssertionError('timeout')
 if __name__=='__main__':
     for n in [0,1,127,128,129,256,257,8193]:
         v=bytes(i%256 for i in range(n))
-        c=CPU(False,v).run();assert c.atr.get('D4:TEST.BIN')==v and b'Transfer complete' in c.screen,(n,c.screen)
+        c=CPU(False,v).run();assert c.atr.get('D4:TEST.BIN')==v and c.reboot,(n,c.screen)
         c=CPU(True,v).run();assert c.fat.get('TEST.BIN')==v and b'Transfer complete' in c.screen,(n,c.screen)
     for exp in (False,True):
         c=CPU(exp,b'NEW',exists=True,answers=('N',)).run();assert (c.fat if exp else c.atr).get('TEST.BIN' if exp else 'D4:TEST.BIN')==b'OLD' and b'Transfer complete' not in c.screen
@@ -128,6 +141,10 @@ if __name__=='__main__':
     for exp in (False,True):
         for n in (0,1,127,128,129,259,2048,2049,8193):
             v=bytes(i%256 for i in range(n));c=CPU(exp,v,listing_available=False).run()
+            # Compare layout after checking the actual inverse-space ATASCII.
+            if not exp:
+                assert b'#' not in c.screen and b'\xa0'*16 in c.screen and c.reboot
+                c.screen=c.screen.replace(b'\xa0',b'#')
             assert f'DONE [################] {n:07d} B'.encode() in c.screen,(exp,n,c.screen)
             assert b'COPY [................] 0000000 B' in c.screen
             if n>=128:assert b'COPY [#...............] 0000128 B' in c.screen
@@ -136,21 +153,24 @@ if __name__=='__main__':
             assert c.screen.count(b'\x1e')==33*((n+127)//128+1)
         for fail in ((0x64 if exp else 0x62,1),(0x65,1)):
             c=CPU(exp,bytes(259),fail_cmd=fail,listing_available=False).run()
+            if not exp:
+                assert not c.reboot
+                c.screen=c.screen.replace(b'\xa0',b'#')
             assert b'DONE [' not in c.screen and b'Transfer failed' in c.screen and c.mode==0
             assert b'COPY [#...............] 0000128 B' in c.screen
     for answer in ('Y','y'):
         for payload in (b'', b'X', bytes(range(256))+b'END'):
             c=CPU(False,payload,exists=True,answers=(answer,)).run()
-            assert c.atr['D4:TEST.BIN']==payload and c.opens==[4,8] and b'Transfer complete' in c.screen
+            assert c.atr['D4:TEST.BIN']==payload and c.opens==[4,8] and c.reboot
     for answers in (('N',),('n',),('',),('YES', 'x', 'N')):
         c=CPU(False,b'NEW',exists=True,answers=answers).run()
         assert c.atr['D4:TEST.BIN']==b'OLD' and c.opens==[4] and c.commands==[(0x60,0)] and b'Original file retained' in c.screen
-        assert c.screen.count(b'Overwrite Y/[N]?')==len(answers)
+        assert c.screen.count(b'OVERWRITE?')==len(answers)
     c=CPU(False,b'NEW',exists=True,answers=('?', 'y')).run();assert c.atr['D4:TEST.BIN']==b'NEW'
     c=CPU(False,b'NEW',exists=True,answers=('Y',),fail_cmd=0x61).run();assert c.atr['D4:TEST.BIN']==b'OLD' and c.opens==[4] and c.mode==0
     c=CPU(False,b'NEW',exists=True,answers=('Y',),write_open_status=167).run();assert c.atr['D4:TEST.BIN']==b'OLD' and c.mode==0 and b'Transfer failed' in c.screen
-    c=CPU(False,b'NEW',exists=True,probe_status=167).run();assert c.atr['D4:TEST.BIN']==b'OLD' and c.opens==[4] and b'Overwrite' not in c.screen
-    c=CPU(False,b'NEW',exists=True,close_status=144).run();assert c.atr['D4:TEST.BIN']==b'OLD' and c.opens==[4] and b'Overwrite' not in c.screen
+    c=CPU(False,b'NEW',exists=True,probe_status=167).run();assert c.atr['D4:TEST.BIN']==b'OLD' and c.opens==[4] and b'OVERWRITE?' not in c.screen
+    c=CPU(False,b'NEW',exists=True,close_status=144).run();assert c.atr['D4:TEST.BIN']==b'OLD' and c.opens==[4] and b'OVERWRITE?' not in c.screen
     c=CPU(False,b'NEW',exists=True,answers=('Y',),fail_cmd=0x62).run();assert b'Destination may be incomplete' in c.screen and c.mode==0
     c=CPU(False,b'NEW',drive='8',exists=True,answers=('Y',)).run();assert c.atr['D8:TEST.BIN']==b'NEW'
     # Determinate import: exact floor(16 * accepted / size), capped at 15
@@ -159,13 +179,22 @@ if __name__=='__main__':
         payload=bytes(i%256 for i in range(n))
         c=CPU(False,payload,extra_entries={'OTHER.BIN':b'X'}).run()
         assert c.atr['D4:TEST.BIN']==payload and (0x67,1) in c.commands
+        assert c.reboot and c.screen.startswith(b'\x7d\xa0\xd0\xc9\xc3\xcf')
+        assert c.m[0x2c5:0x2c9]==bytes([0x9e,0x94,0,0x94])
+        assert b'DONE ['+b'\xa0'*16+b']' in c.screen
+        c.screen=c.screen.replace(b'\xa0',b'#')
         for copied in range(128,n,128):
             filled=min(15,copied*16//n)
             assert f'COPY [{"#"*filled}{"."*(16-filled)}] {copied:07d} B'.encode() in c.screen,(n,copied)
         assert f'COPY [{"#"*15}.] {n:07d} B'.encode() in c.screen
         assert f'DONE [################] {n:07d} B'.encode() in c.screen
     c=CPU(False,bytes(2048),fail_cmd=(0x65,1)).run()
-    assert b'COPY [###############.] 0002048 B' in c.screen and b'DONE [' not in c.screen
+    assert not c.reboot and b'COPY ['+b'\xa0'*15+b'.] 0002048 B' in c.screen and b'DONE [' not in c.screen
+    c=CPU(False,b'NEW',close_status=144).run()
+    assert not c.reboot and c.commands[-1]==(0x65,0) and b'DONE [' not in c.screen
+    for drive in '2348':
+        assert CPU(False,b'NEW',drive=drive).run().reboot
+    print('PASS inverse title, solid blocks, palette restore, success-only COLDSV and frame wrap')
     print('PASS proportional import progress, directory lookup, 64 KiB boundary, commit-only completion, default No')
     print('PASS explicit Y/y overwrite, N/n preservation, invalid answer retry, D8, source failure before truncation, probe/close/write-open errors and partial-write warning')
     print('PASS live byte count, cycling activity, empty files, 16-block wrap, commit-only DONE, failed block and commit')
