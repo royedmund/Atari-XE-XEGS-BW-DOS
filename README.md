@@ -8,6 +8,10 @@
 
 > Main now contains the experimental integration. Hardware-tested features and source-only candidates are distinguished below. Experimental write and terminal capabilities remain opt-in build options; this is not a production-certified release.
 
+## PICOHD v004 startup image
+
+[Build and test the optional PATH.SYS image](PICO/docs/path-image.md) with automatic clock synchronisation, DARK and command lookup across DOS, TOOLS, MUSIC and COMMS. Hardware testing is pending.
+
 ## Remote firmware updates require PCSYNC
 
 Pico 2 **0.6.9** and Pico 2 W **0.7.1** require an active Atari session for serial and Wi-Fi firmware uploads. Run `D2:>COMMS>PCSYNC` and wait for **READY**. For wireless uploads press **W** in PCSYNC 1.1. Leave it running until the Windows manager finishes staging. Press **SELECT** to exit, then run `D2:>TOOLS>PICOUPD` to review and install. [Setup, heartbeat and recovery](PICO/docs/pcsync-update.md).
