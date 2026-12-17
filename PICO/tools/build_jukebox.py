@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""JUKEBOX V0.9: ANTIC 2 text and GTIA player/missile MIDI meters for the Pico SD MIDI player."""
+"""JUKEBOX V0.9.1: ANTIC 2 text and GTIA player/missile MIDI meters for the Pico SD MIDI player."""
 import argparse
 from pathlib import Path
 import pico_ui as ui
@@ -77,7 +77,7 @@ def build():
     I(0xa2,0);I(0xa9,0);L('clear')
     for p in range(0,1024,256):A(0x9d,SCREEN+p)
     E(0xe8);R(0xd0,'clear')
-    for row,col,s in [(0,0,ui.title('MIDI JUKEBOX','0.9')),
+    for row,col,s in [(0,0,ui.title('MIDI JUKEBOX','0.9.1')),
         (3,1,'MIDI ACTIVITY'),(3,19,'TRACK LIST'),(13,1,'123456789ABCDEFG'),
         (15,1,'TRACK:'),(16,1,'STATE:'),(17,1,'RANDOM: OFF'),(18,1,'LOOP:   OFF'),
         (19,1,'LIBRARY:'),(21,1,'P PLAY   SPACE STOP   N NEXT'),

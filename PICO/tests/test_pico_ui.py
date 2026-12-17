@@ -47,7 +47,7 @@ def test_all():
         r.progress(0,1,0x2000,39)
         cpu=execute(a,r,n)
         count=n*16//39
-        assert bytes(cpu.memory[0x8001:0x8013])==ui.codes('['+'#'*count+'.'*(16-count)+']')
+        assert bytes(cpu.memory[0x8001:0x8013])==ui.codes('[')+bytes([0x80])*count+ui.codes('.'*(16-count)+']')
         assert cpu.memory[0x8000]==cpu.memory[0x8013]==0
     print('PASS PICO UI: ANTIC boundaries, inverse keys, text pooling, registers, 40 progress states')
 

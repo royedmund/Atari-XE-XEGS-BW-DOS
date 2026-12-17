@@ -10,7 +10,7 @@ The cross-platform equivalent is `python PICO/tools/build_pico_suite.py`. Output
 
 - Use a blue playfield and border ($94), bright lettering ($9E) and the Atari ROM character set. Preserve specialist glyphs and GTIA colour meters. The header is a 40-cell inverse strip with PICO, the application name, and a right-aligned normal-video version.
 - Put current values and the working surface above the action strip. Use inverse legends for available keys. Preserve application-specific shortcuts, confirmation prompts and ESC behaviour. In mixed screens six rows precede and six follow the 320×96 bitmap. The two text blocks can point to separate offsets.
-- For determinate work, show 16 cells in brackets. The last cell lights only on completion. The GAIA restore bar counts processed controls, including unchanged controls. DOS file tools keep their byte counter and use a moving marker for unknown sizes. Their title fits the E: editor margins.
+- For determinate work, use a bracketed bar with 16 cells by default and 20 for JUKEBOX. In ANTIC 2, use inverse space (screen byte $80, ATASCII $A0) for a continuous solid fill and dots for the unplayed portion. The last cell lights only on completion. The GAIA restore bar counts processed controls, including unchanged controls. DOS file tools keep their byte counter and use a moving marker for unknown sizes. Their title fits the E: editor margins.
 - Maintain live displays incrementally. The GAIA panels compare ADSR values, the tutors update key masks and the monitor family avoids rewriting its idle text. The UI does not install DLIs or replace OS vertical blank routines. Leave MIDI and disk servicing to the application.
 
 ## Adding a tool

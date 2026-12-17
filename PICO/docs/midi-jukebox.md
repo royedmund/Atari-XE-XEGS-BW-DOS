@@ -1,8 +1,8 @@
-# PICO MIDI Jukebox V0.9
+# PICO MIDI Jukebox V0.9.1
 
 ## Elapsed time and track length
 
-The row above the keys shows elapsed / total time in minutes and seconds and a 20-step PICO UI bar. Press P to load and play. Browsing alone leaves the times blank (shown as dashes) because the Pico calculates the duration when it parses the MIDI file, including tempo changes. Stop holds the last reading. Changing tracks or replaying clears the previous reading. S toggles automatic error skipping and its status now sits beside the key legend.
+The row above the keys shows elapsed / total time in minutes and seconds and a 20-step PICO UI bar with a solid inverse-space fill. Press P to load and play. Browsing alone leaves the times blank (shown as dashes) because the Pico calculates the duration when it parses the MIDI file, including tempo changes. Stop holds the last reading. Changing tracks or replaying clears the previous reading. S toggles automatic error skipping and its status now sits beside the key legend.
 
 The Atari reads the existing 40-byte META response (command $4D, AUX1=1, AUX2=0) at start, roughly twice per second during playback and on completion. Bytes 4–13 contain two ASCII times, byte 14 is the completed fraction scaled to 20 and byte 15 echoes the requested channel. The separate reply buffer preserves the current meter snapshot. A failed or invalid timing response disables timing for that track and leaves playback available.
 

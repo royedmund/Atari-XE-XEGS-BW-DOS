@@ -155,7 +155,7 @@ def test_time():
             j.timing=b'01:5103:42'+bytes([i])
             j.advance(25);j.tick()
             assert '01:51 / 03:42' in row(20)
-            assert '['+'#'*i+'.'*(20-i)+']' in row(20)
+            assert j.m[SCREEN+817:SCREEN+839]==[59]+[0x80]*i+[14]*(20-i)+[61]
         j.timing=b'03:4203:42'+bytes([20]);j.complete();j.tick()
         assert '03:42 / 03:42' in row(20) and j.get('intent')==0
         j.key(62);assert 'S SKIP OFF' in row(23)
@@ -237,7 +237,7 @@ def test():
         start=PM_PLAYERS+player*256
         assert c.m[start+PM_SWATCH:start+PM_SWATCH+4]==[255]*4
     assert c.m[0xd000:0xd004]==[52,68,84,100] and c.m[0xd008:0xd00c]==[1]*4
-    assert ''.join(chr((v&127)+32) for v in c.m[SCREEN:SCREEN+40]).strip()=='PICO  /  MIDI JUKEBOX'.ljust(35)+'0.9'
+    assert ''.join(chr((v&127)+32) for v in c.m[SCREEN:SCREEN+40]).strip()=='PICO  /  MIDI JUKEBOX'.ljust(33)+'0.9.1'
     assert c.m[SCREEN]&128 and c.m[SCREEN+21*40+1]&128
     assert c.m[SCREEN+4*40+19]&128
     c.key(10);c.tick()

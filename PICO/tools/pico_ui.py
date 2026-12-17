@@ -5,7 +5,8 @@ BLUE = 0x94
 INK = 0x9e
 PALETTE = ((0x2c5, INK), (0x2c6, BLUE), (0x2c8, BLUE))
 BAR_WIDTH = 16
-EMPTY, FULL = '.', '#'
+EMPTY, FULL = '.', '#'  # ASCII console transfer tools
+SOLID_SCREEN = 0x80  # inverse space in ANTIC 2 screen memory (ATASCII $A0)
 
 
 def codes(s):
@@ -125,7 +126,7 @@ class UI:
         a.a(0xdd,tag+'_limits')
         a.i(0xa9,ord(EMPTY)-32)
         a.r(0x90,tag+'_write')
-        a.i(0xa9,ord(FULL)-32)
+        a.i(0xa9,SOLID_SCREEN)
         a.label(tag+'_write')
         a.a(0x9d,self.screen+40*row+col+1)
         a.e(0xe8)
