@@ -69,14 +69,6 @@ class CPU:
         if out is not None:m[buf:buf+len(out)]=out
         m[0x303]=status;self.a=0x91;self.x=0x77;self.y=self.f(status)
     def step(self):
-        if self.pc==0xe477:
-            assert self.file is None and self.mode==0 and self.commands[-1]==(0x65,1)
-            assert self.frames==60 and b'REBOOTING' in self.screen
-            self.reboot=self.exited=True
-            return
-        if self.pc==self.labels.get('wait'):
-            self.frames+=1
-            self.m[0x14]=(self.m[0x14]+1)&255
         op=self.byte();m=self.m
         if op in (0xa9,0xa2,0xa0):setattr(self,{0xa9:'a',0xa2:'x',0xa0:'y'}[op],self.f(self.byte()))
         elif op==0xad:self.a=self.f(m[self.word()])
@@ -115,32 +107,51 @@ class CPU:
         else:raise AssertionError((hex(op),hex(self.pc-1)))
     def run(self):
         for _ in range(5000000):
-            if self.exited:
-                assert self.reboot==(b'TRANSFER COMPLETE' in self.screen)
-                if not self.reboot:assert self.m[0x2c5:0x2c9]==b'\x0e\0\0\0'
-                return self
+            if self.exited:return self
             self.step()
         raise AssertionError('timeout')
+
+
+class TransferCPU(CPU):
+    """Keep IMPORT2 timing and reboot assertions out of the shared emulator."""
+    def step(self):
+        if self.pc==0xe477:
+            assert self.file is None and self.mode==0 and self.commands[-1]==(0x65,1)
+            assert self.frames==60 and b'REBOOTING' in self.screen
+            self.reboot=self.exited=True
+            return
+        if self.pc==self.labels.get('wait'):
+            self.frames+=1
+            self.m[0x14]=(self.m[0x14]+1)&255
+        super().step()
+
+    def run(self):
+        super().run()
+        assert self.reboot==(b'TRANSFER COMPLETE' in self.screen)
+        if not self.reboot:assert self.m[0x2c5:0x2c9]==b'\x0e\0\0\0'
+        return self
+
+
 if __name__=='__main__':
     for n in [0,1,127,128,129,256,257,8193]:
         v=bytes(i%256 for i in range(n))
-        c=CPU(False,v).run();assert c.atr.get('D4:TEST.BIN')==v and c.reboot,(n,c.screen)
-        c=CPU(True,v).run();assert c.fat.get('TEST.BIN')==v and b'Transfer complete' in c.screen,(n,c.screen)
+        c=TransferCPU(False,v).run();assert c.atr.get('D4:TEST.BIN')==v and c.reboot,(n,c.screen)
+        c=TransferCPU(True,v).run();assert c.fat.get('TEST.BIN')==v and b'Transfer complete' in c.screen,(n,c.screen)
     for exp in (False,True):
-        c=CPU(exp,b'NEW',exists=True,answers=('N',)).run();assert (c.fat if exp else c.atr).get('TEST.BIN' if exp else 'D4:TEST.BIN')==b'OLD' and b'Transfer complete' not in c.screen
+        c=TransferCPU(exp,b'NEW',exists=True,answers=('N',)).run();assert (c.fat if exp else c.atr).get('TEST.BIN' if exp else 'D4:TEST.BIN')==b'OLD' and b'Transfer complete' not in c.screen
         for invalid in ['../BOOT.ATR','A*','A.','ABCDEFGHI','1ABC','A.ABCD','']:
-            c=CPU(exp,name=invalid).run();assert b'Invalid name' in c.screen and c.commands==[(0x60,0)]
-    c=CPU(False,b'ABC',drive='1').run();assert b'Invalid name' in c.screen and not c.atr
+            c=TransferCPU(exp,name=invalid).run();assert b'Invalid name' in c.screen and c.commands==[(0x60,0)]
+    c=TransferCPU(False,b'ABC',drive='1').run();assert b'Invalid name' in c.screen and not c.atr
     for exp,cmd in [(False,0x62),(True,0x64)]:
-        c=CPU(exp,b'ABC',fail_cmd=cmd).run();assert b'Transfer failed' in c.screen and c.commands[-1]==(0x65,0) and c.mode==0
-    c=CPU(False,b'ABC',name='test.bin').run();assert c.atr['D4:TEST.BIN']==b'ABC'
+        c=TransferCPU(exp,b'ABC',fail_cmd=cmd).run();assert b'Transfer failed' in c.screen and c.commands[-1]==(0x65,0) and c.mode==0
+    c=TransferCPU(False,b'ABC',name='test.bin').run();assert c.atr['D4:TEST.BIN']==b'ABC'
     for exp in (False, True):
-        c=CPU(exp,b'BW-DOS',drive='8').run(); assert (c.fat.get('TEST.BIN') if exp else c.atr.get('D8:TEST.BIN'))==b'BW-DOS'
+        c=TransferCPU(exp,b'BW-DOS',drive='8').run(); assert (c.fat.get('TEST.BIN') if exp else c.atr.get('D8:TEST.BIN'))==b'BW-DOS'
         for invalid_drive in ('5','6','7','9'):
-            c=CPU(exp,drive=invalid_drive).run();assert b'Invalid name' in c.screen
+            c=TransferCPU(exp,drive=invalid_drive).run();assert b'Invalid name' in c.screen
     for exp in (False,True):
         for n in (0,1,127,128,129,259,2048,2049,8193):
-            v=bytes(i%256 for i in range(n));c=CPU(exp,v,listing_available=False).run()
+            v=bytes(i%256 for i in range(n));c=TransferCPU(exp,v,listing_available=False).run()
             # Compare layout after checking the actual inverse-space ATASCII.
             if not exp:
                 assert b'#' not in c.screen and b'\xa0'*16 in c.screen and c.reboot
@@ -152,7 +163,7 @@ if __name__=='__main__':
             if n>=2049:assert b'COPY [#...............] ' in c.screen
             assert c.screen.count(b'\x1e')==33*((n+127)//128+1)
         for fail in ((0x64 if exp else 0x62,1),(0x65,1)):
-            c=CPU(exp,bytes(259),fail_cmd=fail,listing_available=False).run()
+            c=TransferCPU(exp,bytes(259),fail_cmd=fail,listing_available=False).run()
             if not exp:
                 assert not c.reboot
                 c.screen=c.screen.replace(b'\xa0',b'#')
@@ -160,24 +171,24 @@ if __name__=='__main__':
             assert b'COPY [#...............] 0000128 B' in c.screen
     for answer in ('Y','y'):
         for payload in (b'', b'X', bytes(range(256))+b'END'):
-            c=CPU(False,payload,exists=True,answers=(answer,)).run()
+            c=TransferCPU(False,payload,exists=True,answers=(answer,)).run()
             assert c.atr['D4:TEST.BIN']==payload and c.opens==[4,8] and c.reboot
     for answers in (('N',),('n',),('',),('YES', 'x', 'N')):
-        c=CPU(False,b'NEW',exists=True,answers=answers).run()
+        c=TransferCPU(False,b'NEW',exists=True,answers=answers).run()
         assert c.atr['D4:TEST.BIN']==b'OLD' and c.opens==[4] and c.commands==[(0x60,0)] and b'Original file retained' in c.screen
         assert c.screen.count(b'OVERWRITE?')==len(answers)
-    c=CPU(False,b'NEW',exists=True,answers=('?', 'y')).run();assert c.atr['D4:TEST.BIN']==b'NEW'
-    c=CPU(False,b'NEW',exists=True,answers=('Y',),fail_cmd=0x61).run();assert c.atr['D4:TEST.BIN']==b'OLD' and c.opens==[4] and c.mode==0
-    c=CPU(False,b'NEW',exists=True,answers=('Y',),write_open_status=167).run();assert c.atr['D4:TEST.BIN']==b'OLD' and c.mode==0 and b'Transfer failed' in c.screen
-    c=CPU(False,b'NEW',exists=True,probe_status=167).run();assert c.atr['D4:TEST.BIN']==b'OLD' and c.opens==[4] and b'OVERWRITE?' not in c.screen
-    c=CPU(False,b'NEW',exists=True,close_status=144).run();assert c.atr['D4:TEST.BIN']==b'OLD' and c.opens==[4] and b'OVERWRITE?' not in c.screen
-    c=CPU(False,b'NEW',exists=True,answers=('Y',),fail_cmd=0x62).run();assert b'Destination may be incomplete' in c.screen and c.mode==0
-    c=CPU(False,b'NEW',drive='8',exists=True,answers=('Y',)).run();assert c.atr['D8:TEST.BIN']==b'NEW'
+    c=TransferCPU(False,b'NEW',exists=True,answers=('?', 'y')).run();assert c.atr['D4:TEST.BIN']==b'NEW'
+    c=TransferCPU(False,b'NEW',exists=True,answers=('Y',),fail_cmd=0x61).run();assert c.atr['D4:TEST.BIN']==b'OLD' and c.opens==[4] and c.mode==0
+    c=TransferCPU(False,b'NEW',exists=True,answers=('Y',),write_open_status=167).run();assert c.atr['D4:TEST.BIN']==b'OLD' and c.mode==0 and b'Transfer failed' in c.screen
+    c=TransferCPU(False,b'NEW',exists=True,probe_status=167).run();assert c.atr['D4:TEST.BIN']==b'OLD' and c.opens==[4] and b'OVERWRITE?' not in c.screen
+    c=TransferCPU(False,b'NEW',exists=True,close_status=144).run();assert c.atr['D4:TEST.BIN']==b'OLD' and c.opens==[4] and b'OVERWRITE?' not in c.screen
+    c=TransferCPU(False,b'NEW',exists=True,answers=('Y',),fail_cmd=0x62).run();assert b'Destination may be incomplete' in c.screen and c.mode==0
+    c=TransferCPU(False,b'NEW',drive='8',exists=True,answers=('Y',)).run();assert c.atr['D8:TEST.BIN']==b'NEW'
     # Determinate import: exact floor(16 * accepted / size), capped at 15
     # until close and commit; confirm 32-bit directory size and multiple entries.
     for n in (1,129,259,2048,2049,8193,65537):
         payload=bytes(i%256 for i in range(n))
-        c=CPU(False,payload,extra_entries={'OTHER.BIN':b'X'}).run()
+        c=TransferCPU(False,payload,extra_entries={'OTHER.BIN':b'X'}).run()
         assert c.atr['D4:TEST.BIN']==payload and (0x67,1) in c.commands
         assert c.reboot and c.screen.startswith(b'\x7d\xa0\xd0\xc9\xc3\xcf')
         assert c.m[0x2c5:0x2c9]==bytes([0x9e,0x94,0,0x94])
@@ -188,12 +199,12 @@ if __name__=='__main__':
             assert f'COPY [{"#"*filled}{"."*(16-filled)}] {copied:07d} B'.encode() in c.screen,(n,copied)
         assert f'COPY [{"#"*15}.] {n:07d} B'.encode() in c.screen
         assert f'DONE [################] {n:07d} B'.encode() in c.screen
-    c=CPU(False,bytes(2048),fail_cmd=(0x65,1)).run()
+    c=TransferCPU(False,bytes(2048),fail_cmd=(0x65,1)).run()
     assert not c.reboot and b'COPY ['+b'\xa0'*15+b'.] 0002048 B' in c.screen and b'DONE [' not in c.screen
-    c=CPU(False,b'NEW',close_status=144).run()
+    c=TransferCPU(False,b'NEW',close_status=144).run()
     assert not c.reboot and c.commands[-1]==(0x65,0) and b'DONE [' not in c.screen
     for drive in '2348':
-        assert CPU(False,b'NEW',drive=drive).run().reboot
+        assert TransferCPU(False,b'NEW',drive=drive).run().reboot
     print('PASS inverse title, solid blocks, palette restore, success-only COLDSV and frame wrap')
     print('PASS proportional import progress, directory lookup, 64 KiB boundary, commit-only completion, default No')
     print('PASS explicit Y/y overwrite, N/n preservation, invalid answer retry, D8, source failure before truncation, probe/close/write-open errors and partial-write warning')
