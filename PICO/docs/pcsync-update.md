@@ -6,7 +6,7 @@ These experimental builds require PCSYNC for remote firmware staging. Normal fil
 
 Keep a verified backup. Extract the kit under `D:\downloads`. Launch the Windows manager with the supplied command file to keep temporary extraction under that folder. Use the offline PICOHD File Manager on a copy of your image to put `PCSYNC.COM` in `D2:>COMMS` and `PICOUPD.COM` in `D2:>TOOLS`. Keep the existing disk image and data.
 
-Choose only the package for your hardware. Pico 2 uses 0.6.9. Pico 2 W with an existing compatible wireless installation uses 0.7.1. A blank Pico 2 W needs [factory setup](wifi.md) first. Never interchange packages. Use a strictly newer version.
+Choose only the package for your hardware. Pico 2 uses 0.6.9. Pico 2 W with an existing compatible wireless installation uses 0.7.2. A blank Pico 2 W needs [factory setup](wifi.md) first. Never interchange packages. Use a strictly newer version.
 
 Older firmware lacks the Pico-side check. The updated manager checks PCSYNC even on older boards that support SYNCSTATUS. If that command is unavailable, copy the correct ATARISIO.UPD directly to UPDATE on the physical SD card with power off and install locally with PICOUPD.
 
@@ -19,6 +19,6 @@ Older firmware lacks the Pico-side check. The updated manager checks PCSYNC even
 
 ## If a session drops
 
-The Pico accepts only READY with an Atari heartbeat less than ten seconds old. PC queries cannot renew it. The manager checks before upload, during longer transfers and before END. The Pico checks before opening the stage, during transfer and after flushing it, before replacing the previous file. An expired lease cancels the temporary upload. Wi-Fi also has a separate three-second radio lease.
+The Pico accepts only READY with an Atari heartbeat less than ten seconds old. PC queries cannot renew it. The manager checks before upload, during longer transfers and before END. The Pico checks before opening the stage, during transfer and after flushing it, before replacing the previous file. An expired lease cancels the temporary upload. Wi-Fi also has a separate three-second application lease.
 
 After a failure check the package version before installing anything. An old package may still be present. If the final response was lost, verify the outcome before retrying. For an SD or recovery error, inspect the card and backups before further writes. There is no automatic retry or remote flash command.

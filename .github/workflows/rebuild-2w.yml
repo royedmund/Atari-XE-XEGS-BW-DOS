@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
     paths:
+      - PICO/tools/build_wifi.py
       - rebuild_2w.py
       - Rebuild-2W.ps1
       - .github/workflows/rebuild-2w.yml

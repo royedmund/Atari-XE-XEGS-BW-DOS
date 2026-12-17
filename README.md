@@ -12,11 +12,19 @@
 
 Pico 2 **0.6.9** and Pico 2 W **0.7.1** require an active Atari session for serial and Wi-Fi firmware uploads. Run `D2:>COMMS>PCSYNC` and wait for **READY**. For wireless uploads press **W** in PCSYNC 1.1. Leave it running until the Windows manager finishes staging. Press **SELECT** to exit, then run `D2:>TOOLS>PICOUPD` to review and install. [Setup, heartbeat and recovery](PICO/docs/pcsync-update.md).
 
-## Pico 2 W Wi-Fi · experimental 0.7.1
+## Pico 2 W Wi-Fi · experimental 0.7.2
 
 [Installation and commands](PICO/docs/wifi.md) · [SD configuration template](PICO/firmware/wifi/WIFI.CFG.example) · [Firmware builds](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml) · [Atari and Windows builds](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi-client.yml)
 
-Wi-Fi stays off at boot. Launch a command from `D2:>COMMS` to start a session. **WIFI** shows the IP address and **F** enables authenticated transfers with the Windows PicoSIO manager. **WIFITERM** is a 40×24 Telnet terminal. **NETTIME** requests internet time. **FTP** downloads one configured file when you press **G**. Exit closes Wi-Fi. A missed heartbeat also closes the session.
+With `AUTOCONNECT=YES` in `WIFI.CFG`, the Pico 2 W joins at startup and stays connected after the Atari application exits. File sharing still requires **WIFI** then **F**, or **PCSYNC** then **W**. RS-232 remains available.
+
+| Command in D2:>COMMS | Operation |
+| --- | --- |
+| IPCONFIG | Show the assigned IPv4 address and gateway. |
+| PING | Enter a host and press RETURN, or press RETURN alone to test the gateway. Requires 0.7.2. |
+| TELNET | Enter a BBS host and optional port in the 40-column terminal. SELECT exits. |
+| FTP | Press G to download the configured file to the SD TRANSFER folder. |
+| NETTIME | Request network time. |
 
 Use a spare Pico 2 W and a backed-up SD copy for commissioning. The Windows client can stage a newer W firmware package when explicitly enabled. Installation requires local confirmation on the Atari. Use a trusted LAN because file data, FTP and Telnet are unencrypted.
 

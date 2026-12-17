@@ -6,11 +6,13 @@ import pico_ui as ui
 from asm6502 import ASM,seg
 
 BASE,BUF,SCREEN,DL,CH=0x4000,0x6000,0x8000,0x8400,0x2fc
-APPS={'WIFI':5,'WIFITERM':4,'NETTIME':6,'FTP':8}
+APPS={'WIFI':5,'WIFITERM':4,'NETTIME':6,'FTP':8,'TELNET':4,'IPCONFIG':5,'PING':10}
 
 def build(name):
     op=APPS[name]
     term=op==4
+    ping=op==10
+    ipconfig=name=='IPCONFIG'
     a=ASM(BASE)
     E,L,I,R,A=a.e,a.label,a.i,a.r,a.a
     panel=ui.UI(a,SCREEN)
@@ -44,14 +46,16 @@ def build(name):
     put(0x358,0);put(0x359,0);cio(7)
     A(0x8d,'key');A(0xad,0x353);I(0xc9,1);far(0xd0,'exit')
     A(0xad,'key')
-    if term:
+    if term or ping:
         A(0x8d,'action');A(0xad,'tag');I(9,2);A(0x8d,'tag')
     else:
         I(0xc9,27);far(0xf0,'exit')
         I(0x29,223);I(0xc9,ord('R'));R(0xd0,'other')
         put('action',1);j('send')
-        L('other');I(0xc9,ord('F' if op==5 else 'G' if op==8 else 'S'));R(0xd0,'send')
-        put('action',7 if op==5 else 9 if op==8 else 3)
+        L('other')
+        if not ipconfig:
+            I(0xc9,ord('F' if op==5 else 'G' if op==8 else 'S'));R(0xd0,'send')
+            put('action',7 if op==5 else 9 if op==8 else 3)
     L('send')
     A(0xad,'action');js('transfer');far(0xf0,'error')
     put('action',0)
@@ -68,7 +72,7 @@ def build(name):
     I(0xa2,39);L('copy');A(0xbd,BUF+8)
     L('store');A(0x9d,SCREEN);E(0xca);R(0x10,'copy');j('loop')
     L('error')
-    js('clear');panel.text(9,3,'NO WI-FI RESPONSE / PICO 2 W')
+    js('clear');panel.text(9,3,'PING NEEDS PICO 2 W FW 0.7.2+' if ping else 'NO WI-FI RESPONSE / PICO 2 W')
     panel.text(12,3,'PRESS ANY KEY TO EXIT')
     L('wait');A(0xad,CH);I(0xc9,255);R(0xf0,'wait');j('restore')
     L('exit');put('tag',0x58);I(0xa9,2);js('transfer')
@@ -80,13 +84,21 @@ def build(name):
     for i in range(4):A(0x9d,SCREEN+256*i)
     E(0xe8);R(0xd0,'blank');E(0x60)
     L('menu');js('clear')
-    panel.text(0,0,ui.title({4:'TELNET  /  40 X 24',5:'WI-FI',6:'NETWORK TIME',8:'FTP GET'}[op],'0.7'))
+    title={4:'TELNET  /  40 X 24',5:'IP CONFIG' if ipconfig else 'WI-FI',6:'NETWORK TIME',8:'FTP GET',10:'PING  /  IPV4'}
+    panel.text(0,0,ui.title(title[op],'0.7.2'))
     if term:
         panel.text(11,0,'BBS HOST:PORT    OR RETURN FOR DEFAULT')
         panel.text(20,0,'ESC CLEAR     SELECT DISCONNECT / EXIT')
         panel.text(22,0,'TELNET IS PLAIN TEXT')
+    elif ping:
+        panel.text(11,0,'HOST OR IPV4   /   BLANK FOR GATEWAY')
+        panel.text(20,0,'RETURN   SEND ONE ECHO')
+        panel.text(22,0,ui.options('ESC CLEAR     SELECT EXIT'))
+    elif ipconfig:
+        panel.text(19,0,'IP ADDRESS ASSIGNED BY DHCP')
+        panel.text(22,0,ui.options('R RETRY     ESC EXIT'))
     else:
-        panel.text(19,0,'EXIT TURNS WI-FI OFF')
+        panel.text(19,0,'G DOWNLOADS TO SD TRANSFER' if op==8 else 'SELECT CLOSES THIS SESSION')
         panel.text(22,0,ui.options('R RETRY   '+('F FILES ON/OFF' if op==5 else 'G GET FILE' if op==8 else 'S SYNC NOW')+'   ESC EXIT'))
     E(0x60);panel.frame(0x14)
     bus.emit(a,'transfer','wifi',BUF,high='tag')

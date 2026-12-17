@@ -26,7 +26,7 @@ class Tests(unittest.TestCase):
                 if cpu.pc==0xe456:
                     m[0x353]=1;m[0xe456]=96
                     if m[0x352]==7:
-                        cpu.a={4:155,5:70,6:83,8:71}[op];m[CH]=255
+                        cpu.a={4:155,5:70,6:83,8:71,10:155}[op];m[CH]=255
                 if cpu.pc==0xe459:
                     self.assertEqual((m[0x302],m[0x308]),(0x71,48))
                     calls.append((m[0x30a],m[0x30b]))
@@ -37,7 +37,8 @@ class Tests(unittest.TestCase):
                 cpu.step()
                 if cpu.pc==0x1003:break
             self.assertEqual(cpu.pc,0x1003)
-            self.assertEqual(calls,[(op,88),({4:155,5:7,6:3,8:9}[op],91 if op==4 else 89),(0,88),(2,88)])
+            action=0 if app=='IPCONFIG' else {4:155,5:7,6:3,8:9,10:155}[op]
+            self.assertEqual(calls,[(op,88),(action,91 if op in (4,10) else 89),(0,88),(2,88)])
             self.assertEqual(m[SCREEN+240:SCREEN+280],[17]*40)
             self.assertEqual(m[0x22f],34)
 
