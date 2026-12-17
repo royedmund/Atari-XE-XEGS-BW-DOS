@@ -1,4 +1,4 @@
-# Pico 2 W · on-demand Wi-Fi 0.7.0
+# Pico 2 W · on-demand Wi-Fi 0.7.1
 
 Experimental Windows x64 and Atari XL/XE/XEGS build. Use a spare Pico 2 W and a copy of your SD card for commissioning. Keep your working Pico 2 and its firmware intact.
 
@@ -13,13 +13,14 @@ Each app sends a heartbeat using PICO Bus. Normal exit closes the network sessio
 1. Use a **new, blank Pico 2 W**. Disconnect the Atari, SD hardware and MIDI adapter. Connect the board to the PC by USB while holding BOOTSEL. Copy only PARTITION.UF2 to the BOOTSEL drive first. This changes the flash layout. Never apply it to the working Pico 2.
 2. Disconnect, hold BOOTSEL and reconnect the Pico 2 W. Copy PICO2W.UF2. Disconnect USB before installing the board in the powered-off interface. Do not connect two power sources together.
 3. Put WIFI.CFG at the physical FAT32 SD card root alongside PICOHD.IMG. Edit SSID and PASSWORD in a plain-text editor. Use a 2.4 GHz WPA2 personal network with DHCP. The Australian radio setting is compiled in. Keep the file private, under 1,025 bytes, without a UTF-8 BOM. The password can contain spaces and equals signs.
-4. In the offline PICOHD File Manager, open a copy of your image. Select D2 then COMMS. Import all four .COM files from this kit, save and safely eject the card. If the kit includes a prepared image, use it only when you want the v003 baseline instead of changes on your live card.
+4. In the offline PICOHD File Manager, open a copy of your image. Select D2 then COMMS. Import the .COM files from the COMMS folder, save and safely eject the card. If the kit includes a prepared image, use it only when you want the v003 baseline instead of changes on your live card.
 5. Power up. Confirm normal BW-DOS boot. Run D2:>COMMS>WIFI. Check the assigned IP. Press ESC and confirm that Wi-Fi closes. The onboard LED is used during the Wi-Fi session. It is not a disk-mount indicator on this board.
 
 ## Commands in D2:>COMMS
 
 | Command | Operation | Exit |
 | --- | --- | --- |
+| PCSYNC | Wait for READY, then press W for wireless firmware staging. | SELECT after staging |
 | WIFI | Show DHCP address. R retries the connection. F toggles Windows file access when configured. | ESC or SELECT |
 | WIFITERM | Type a hostname or IPv4 address with optional port, then RETURN. An empty entry uses HOST and PORT from WIFI.CFG. ESC clears the entry before connection. | SELECT |
 | NETTIME | Request NTP time and show the Pico clock. S requests another sync. Australia/Sydney uses the current NSW daylight-saving rule. UTC is also supported. | ESC or SELECT |
@@ -41,7 +42,7 @@ Use a trusted private LAN. TCP 2350 uses per-session random challenges, sequence
 
 ## Later firmware updates
 
-A fresh board requires the two BOOTSEL files above. Never try to install an equal version. For a strictly newer **Pico 2 W** trial package, enable FILE_MANAGER and WIRELESS_UPDATE in WIFI.CFG, run WIFI and press F. Use **SD UPDATE** in the Windows manager to upload ATARISIO.UPD. This stages the package only. Exit WIFI and run D2:>TOOLS>PICOUPD to review and confirm installation. Restore WIRELESS_UPDATE=NO afterwards.
+A fresh board requires the two BOOTSEL files above. Never try to install an equal version. For a strictly newer **Pico 2 W** trial package, enable FILE_MANAGER and WIRELESS_UPDATE in WIFI.CFG, run [PCSYNC 1.1](pcsync-update.md), wait for READY and press W. WIFI with F alone cannot authorise firmware uploads. Use **SD UPDATE** in the Windows manager to upload ATARISIO.UPD. This stages the package only. Press SELECT to exit PCSYNC and run D2:>TOOLS>PICOUPD to review and confirm installation. Restore WIRELESS_UPDATE=NO afterwards.
 
 The updater checks the W-specific marker, version, SHA-256 and slot layout, streams sectors from SD to the inactive slot, verifies readback, and publishes the first sector last. The trial must boot and be accepted. These checks are not a publisher signature. Use only builds you trust. Physical rollback and power-interruption tests are still required.
 

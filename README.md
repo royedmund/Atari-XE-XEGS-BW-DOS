@@ -8,7 +8,11 @@
 
 > Main now contains the experimental integration. Hardware-tested features and source-only candidates are distinguished below. Experimental write and terminal capabilities remain opt-in build options; this is not a production-certified release.
 
-## Pico 2 W Wi-Fi · experimental 0.7.0
+## Remote firmware updates require PCSYNC
+
+Pico 2 **0.6.9** and Pico 2 W **0.7.1** require an active Atari session for serial and Wi-Fi firmware uploads. Run `D2:>COMMS>PCSYNC` and wait for **READY**. For wireless uploads press **W** in PCSYNC 1.1. Leave it running until the Windows manager finishes staging. Press **SELECT** to exit, then run `D2:>TOOLS>PICOUPD` to review and install. [Setup, heartbeat and recovery](PICO/docs/pcsync-update.md).
+
+## Pico 2 W Wi-Fi · experimental 0.7.1
 
 [Installation and commands](PICO/docs/wifi.md) · [SD configuration template](PICO/firmware/wifi/WIFI.CFG.example) · [Firmware builds](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml) · [Atari and Windows builds](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi-client.yml)
 
@@ -165,7 +169,7 @@ Windows restrictions are separate from normal Atari DOS writes. D2–D4 transact
 ### Firmware updates and development infrastructure
 
 - [PICOUPD.COM V0.3](PICOUPD/README.md) verifies the new Pico firmware version and reads D1 before automatically cold-starting the Atari. A single Y confirms both flashing and restart.
-- Serial staging of ATARISIO.UPD to FAT UPDATE, followed by explicit Atari-side installation. No routine SD removal or programming cable required.
+- PCSYNC-controlled serial and Wi-Fi staging of ATARISIO.UPD to FAT UPDATE, followed by explicit Atari-side installation. No routine SD removal or programming cable required.
 - Versioned firmware library, Pico SDK/CMake/Ninja build scripts, Python 6502 XEX generators, host tests, GitHub Actions firmware and Windows build artifacts.
 - Optional experimental native D2–D4 write, rollback-injection and raw terminal build switches; default safety gates retained.
 - Original Atari-XE-Midi-Player repository remains frozen. All integration work belongs here.
