@@ -5,7 +5,7 @@ on:
     branches: [main, wifi-on-demand]
     paths:
       - 'PICO/tools/pc_upload.py'
-      - 'PICO/atari/bwtools/pcserial/build_pcsync.py'
+      - 'PICO/tools/build_pcsync.py'
       - 'PICO/tools/wifi_port.py'
       - 'PICO/tools/file_manager_ui.py'
       - 'PICO/tools/wifi_fileman.py'
@@ -27,7 +27,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install pyinstaller py65==1.2.0
-      - run: python -m PyInstaller --noconfirm --onefile --windowed --exclude-module serial --runtime-tmpdir D:\downloads --name PicoSIO-WiFi PICO/tools/wifi_fileman.py
+      - run: python -m PyInstaller --noconfirm --onefile --windowed --runtime-tmpdir D:\downloads --name PicoSIO-WiFi PICO/tools/wifi_fileman.py
       - run: |
           $app = Start-Process -FilePath .\dist\PicoSIO-WiFi.exe -ArgumentList "--smoke-test" -Wait -PassThru
           if ($app.ExitCode -ne 0) { throw "GUI failed" }
@@ -42,7 +42,7 @@ jobs:
           New-Item -ItemType Directory dist/COMMS
           python PICO/tools/build_wifisync.py dist/COMMS/WIFISYNC.COM
           if ($LASTEXITCODE) { throw "Wi-Fi sync build failed" }
-          python PICO/atari/bwtools/pcserial/build_pcsync.py dist/COMMS/PCSYNC.COM
+          python PICO/tools/build_pcsync.py dist/COMMS/PCSYNC.COM
           if ($LASTEXITCODE -ne 0) { throw "PCSYNC build failed" }
           python PICO/tools/build_picoupd.py dist/TOOLS/PICOUPD.COM
           if ($LASTEXITCODE -ne 0) { throw "PICOUPD build failed" }

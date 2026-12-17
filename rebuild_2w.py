@@ -199,7 +199,7 @@ def main():
             else:
                 firmware(out,work,target.parent)
             data = (out/'SD/UPDATE/ATARISIO.UPD').read_bytes()
-            if check_package(data,(0,0,0),True)!=VERSION:
+            if check_package(data,(0,0,0))!=VERSION:
                 raise ValueError('Wrong update version')
             for path in (out/'BOOTSEL').glob('*.UF2'):
                 d = path.read_bytes()

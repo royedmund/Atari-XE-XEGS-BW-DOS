@@ -1,4 +1,4 @@
-"""Backup a complete mounted Atari partition to a canonical ATR over serial."""
+"""Backup a complete mounted Atari partition to a canonical ATR over Wi-Fi."""
 import argparse,hashlib,os,pathlib,tempfile
 from pc_hd import volume
 def backup(port,drive,destination,progress=None):
@@ -24,8 +24,8 @@ def backup(port,drive,destination,progress=None):
     finally:
         if stage is not None:stage.unlink(missing_ok=True)
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("port");p.add_argument("drive",type=int,choices=[1,2,3,4,8]);p.add_argument("output");a=p.parse_args()
-    import serial
-    with serial.Serial(a.port,115200,timeout=5,write_timeout=5,rtscts=False,xonxoff=False,dsrdtr=False) as s:
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("ip");p.add_argument("drive",type=int,choices=[1,2,3,4,8]);p.add_argument("output");a=p.parse_args()
+    from wifi_port import WifiPort
+    with WifiPort(a.ip) as s:
         print("SHA256",backup(s,a.drive,a.output,lambda n,t:print(f"{n}/{t}",flush=True)))
 if __name__=="__main__":main()

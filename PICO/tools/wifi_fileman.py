@@ -1,4 +1,4 @@
-"""Standalone Wi-Fi entry point. Never enumerate or open a COM port."""
+"""Standalone Wi-Fi entry point."""
 import os
 from pathlib import Path
 import tempfile

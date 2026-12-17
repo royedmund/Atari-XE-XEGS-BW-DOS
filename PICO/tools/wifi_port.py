@@ -6,7 +6,6 @@ import socket
 PRIVATE=tuple(map(ipaddress.IPv4Network,('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16')))
 
 class WifiPort:
-    wireless=True
 
     def __init__(self,address):
         ip=ipaddress.IPv4Address(address)

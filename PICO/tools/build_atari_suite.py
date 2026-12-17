@@ -28,9 +28,7 @@ GENERATORS={
     "AXIOM.XEX":PY/"build_axiom.py",
     "AXREC.XEX":PY/"build_axiom_rec.py",
     "AXSTUDIO.XEX":PY/"build_axiom_studio.py",
-    "PCSTAT.XEX":AT/"bwtools/pcserial/build_pcstat.py",
-    "PCSYNC.XEX":AT/"bwtools/pcserial/build_pcsync.py",
-    "PCTERM.XEX":AT/"bwtools/pcserial/build_pcterm.py",
+    "PCSYNC.XEX":PY/"build_pcsync.py",
     "REBOOT.XEX":AT/"bwtools/reboot/build_reboot.py",
     "KALEIDO.XEX":AT/"demos/kaleido/build_kaleido.py",
 }

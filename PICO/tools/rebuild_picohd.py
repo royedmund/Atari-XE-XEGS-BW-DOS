@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build a NEW offline PICOHD v002 from a known-good, backed-up PICOHD1 image.
-Never access serial, physical devices or SD cards. D3/D4 are copied verbatim.
+Never access physical devices or SD cards. D3/D4 are copied verbatim.
 """
 import argparse
 import hashlib
@@ -19,7 +19,7 @@ N=65535
 LABELS=("SYSTEM","DEV","MUSIC","WORK")
 STARTUP=b"DOSDRIVE 1 DOS\x9bCD D2:>TOOLS\x9bD2:\x9b"
 MARK=b"; PICOSIO TOOLS STARTUP\x9b"
-MANDATORY=("MIDIPICO.XEX","ICET100.XEX")
+MANDATORY=("MIDIPICO.XEX",)
 def sha(b):return hashlib.sha256(b).hexdigest()
 def split(raw):
     if len(raw)<512 or raw[:8]!=b"PICOHD1\0" or struct.unpack_from("<II",raw,8)!=(1,4) or any(raw[80:512]):

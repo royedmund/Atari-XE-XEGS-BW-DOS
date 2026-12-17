@@ -1,4 +1,4 @@
-"""PicoSIO Manager CLI — Windows serial deployment (protocol 2)."""
+"""PicoSIO Manager CLI — Wi-Fi deployment (protocol 2)."""
 import argparse
 import hashlib
 import pathlib
@@ -13,7 +13,7 @@ BLOCK = 128
 
 def exchange(port, command, expected=b"OK"):
     # PING is side-effect-free, and ERR FRAME explicitly rejects a frame.
-    # Windows COM open can be followed by a rejected first frame. Retry only
+    # Retry only
     # this exact handshake response, on the same connection. Never retry
     # PUT/DATA/END/HDINSTALL or ambiguous timeouts automatically.
     attempts = 3 if command == "PING" and expected == b"PICO-PC 2" else 1
@@ -27,14 +27,14 @@ def exchange(port, command, expected=b"OK"):
         raise RuntimeError(f"{command.split()[0]}: {reply.decode('ascii', 'replace') or 'timeout'}")
     return reply
 
-def check_package(data, installed, wireless=False):
+def check_package(data, installed):
     if len(data)<48 or data[:8]!=b"ATUP2350" or data[11]!=1:
         raise ValueError("Not an Atari RP2350 update package")
     size=struct.unpack_from("<I",data,12)[0]
     body=data[48:]
-    if not size or size>(1048576 if wireless else 262144) or size%4096 or size!=len(body) or hashlib.sha256(body).digest()!=data[16:48]:
+    if not size or size>1048576 or size%4096 or size!=len(body) or hashlib.sha256(body).digest()!=data[16:48]:
         raise ValueError("Invalid package size or SHA256")
-    tag=b"ATARISIO-W235" if wireless else b"ATARISIO-RP23"
+    tag=b"ATARISIO-W235"
     if body.count(tag)!=1 or body[body.index(tag)+len(tag):body.index(tag)+len(tag)+3]!=data[8:11]:
         raise ValueError("Invalid embedded project/version marker")
     if tuple(data[8:11])<=installed:
@@ -73,7 +73,7 @@ def upload(port, path, name, area="TRANSFER", overwrite=False, progress=None):
         match=re.fullmatch(rb"FW (\d+)\.(\d+)\.(\d+)",response)
         if not match:
             raise RuntimeError("Cannot establish installed firmware version")
-        version=check_package(data,tuple(map(int,match.groups())),getattr(port,"wireless",False) is True)
+        version=check_package(data,tuple(map(int,match.groups())))
         require_pcsync(port)
         next_check=time.monotonic()+1
         print("Validated update %d.%d.%d (upload only, no flash)" % version)
@@ -103,15 +103,15 @@ def upload(port, path, name, area="TRANSFER", overwrite=False, progress=None):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("port",help="Windows COM port, e.g. COM5")
+    p.add_argument("ip",help="Pico private IPv4 address")
     p.add_argument("file",nargs="?",help="file to upload; omit to probe")
     p.add_argument("--name",help="destination Atari 8.3 filename")
     p.add_argument("--area",choices=["TRANSFER","MIDI","UPDATE"],default="TRANSFER")
     p.add_argument("--overwrite",action="store_true",help="explicitly replace existing file")
     args=p.parse_args()
     try:
-        import serial
-        with serial.Serial(args.port,115200,timeout=5,write_timeout=5,xonxoff=False,rtscts=False,dsrdtr=False) as port:
+        from wifi_port import WifiPort
+        with WifiPort(args.ip) as port:
             if args.file:
                 name=args.name or ("ATARISIO.UPD" if args.area=="UPDATE" else pathlib.Path(args.file).name)
                 last=[-1]

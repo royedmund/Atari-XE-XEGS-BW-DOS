@@ -35,7 +35,7 @@ class Tests(unittest.TestCase):
         for i,folder,name,data in [(0,[],"STARTUP.BAT",b"MAN HELP\x9b"),
                                   (0,["DOS"],"DOSDRIVE.COM",FAKE),
                                   (1,[],"MIDIPICO.XEX",FAKE),
-                                  (1,["TOOLS"],"ICET100.XEX",FAKE),
+                                  (1,["TOOLS"],"EXTRA.XEX",FAKE),
                                   (1,["TOOLS"],"JUKEBOX.XEX",FAKE),
                                   (2,[],"KEEP.TXT",b"D3 original data"),
                                   (3,[],"WORK.BAS",b"D4 original data")]:
@@ -46,13 +46,13 @@ class Tests(unittest.TestCase):
             tools=pathlib.Path(td)
             for name in REBUILT:(tools/name).write_bytes(FAKE[:-2]+b"\x01\x40")
             extra=tools/"extras";extra.mkdir()
-            (extra/"ICET100.XEX").write_bytes(FAKE[:-2]+b"\x02\x40")
+            (extra/"EXTRA.XEX").write_bytes(FAKE[:-2]+b"\x02\x40")
             (extra/"Long-Filename.XEX").write_bytes(FAKE)
             (extra/"BAD.XEX").write_bytes(b"not an XEX")
             (extra/"JUKEBOX.XEX").write_bytes(b"stale invalid copy")
             output,parts,info=consolidate(before,tools,[extra])
             self.assertEqual({pathlib.Path(e["file"]).name for e in info["skipped_extra_tools"]},{"Long-Filename.XEX","BAD.XEX"})
-            self.assertEqual(contents(volume(parts[1],1),["TOOLS"])["ICET100.XEX"],(extra/"ICET100.XEX").read_bytes())
+            self.assertEqual(contents(volume(parts[1],1),["TOOLS"])["EXTRA.XEX"],(extra/"EXTRA.XEX").read_bytes())
             with self.assertRaisesRegex(ValueError,"Long-Filename.XEX"):consolidate(before,tools,[extra/"Long-Filename.XEX"])
             with self.assertRaisesRegex(ValueError,"BAD.XEX"):consolidate(before,tools,[extra/"BAD.XEX"])
             self.assertEqual(len(output),67107216)
@@ -63,7 +63,7 @@ class Tests(unittest.TestCase):
             self.assertEqual(startup(b"MAN HELP\x9b"+MARK+STARTUP),b"MAN HELP\x9b"+MARK+STARTUP)
             self.assertEqual(contents(volume(parts[1],1),["TOOLS"])["MIDIPICO.XEX"],FAKE)
             self.assertEqual(contents(volume(parts[1],1),["TOOLS"])["JUKEBOX.XEX"],(tools/"JUKEBOX.XEX").read_bytes())
-            self.assertEqual(set(info["tools"]),set(REBUILT)|set(MANDATORY))
+            self.assertEqual(set(info["tools"]),set(REBUILT)|set(MANDATORY)|{"EXTRA.XEX"})
             self.assertTrue(parts[0][15]&1)
             self.assertEqual(parts[0][144:400],original[0][144:400])
         with self.assertRaises(ValueError):split(before[:-1])

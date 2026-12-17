@@ -64,15 +64,16 @@ def verify_files(port,drive,parts,files):
     return results
 
 def main():
-    import argparse,serial
+    import argparse
+    from wifi_port import WifiPort
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("port")
+    parser.add_argument("ip")
     parser.add_argument("action",choices=["status","verify"])
     parser.add_argument("--drive",type=int,default=4)
     parser.add_argument("--directory",default="")
     parser.add_argument("files",nargs="*")
     args=parser.parse_intermixed_args()
-    with serial.Serial(args.port,115200,timeout=5,write_timeout=5,rtscts=False,xonxoff=False,dsrdtr=False) as port:
+    with WifiPort(args.ip) as port:
         exchange(port,"PING",b"PICO-PC 2")
         status=request(port,"HDSTATUS").decode("ascii")
         print(status)

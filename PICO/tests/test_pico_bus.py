@@ -38,7 +38,7 @@ def test_calls():
         wire=bus.WIRES[service]
         addr=a.labels['pico_'+name]
         m[0x1000:0x1003]=[0x20,addr&255,addr>>8]
-        arg=255 if name=='rs232_tx' else 1
+        arg=1
         for mode in ('valid','bad','nak'):
             calls=[]
             def reply(cmd,low,high,n,timeout):
@@ -55,7 +55,6 @@ def test_calls():
             run(cpu,0x1003,reply)
             assert cpu.a==int(mode=='valid') and len(calls)==1 and cpu.sp==255,name
     for name,cmd,lo,hi,length,magic in (
-        ('rs232_rx',0x6b,0,0x54,68,b'T\x01\x41'),
         ('midi_poll',0x52,1,0,64,b'RXM!\x01\0\x07'),
         ('usb_status',0x55,0,0,8,b'USB!\x05'),
         ('gaia_poll',0x6c,0,0,76,b'GSH!\x01\x02\0\0\x3f')):
@@ -74,7 +73,7 @@ def test_calls():
         cpu.a=arg
         run(cpu,0x1003,None)
         assert cpu.a==0 and m[0x303]==0
-    try:bus.bind(ASM(0x4000),BUF,67,'rs232_rx')
+    try:bus.bind(ASM(0x4000),BUF,63,'midi_poll')
     except ValueError:pass
     else:raise AssertionError('short buffer accepted')
 
@@ -100,7 +99,7 @@ class Dashboard:
         m[0x2c6]=54
         self.tick()
         for _ in range(5):self.tick()
-        assert [c for c,_ in self.calls]==[0x49,0x55,0x52,0x66,0x69]
+        assert [c for c,_ in self.calls]==[0x49,0x55,0x52]
         self.tick(12)
     def get(self,key):return self.m[self.labels[key]]
     def tick(self,key=255):
@@ -120,7 +119,7 @@ class Dashboard:
     def response(self,c,l,h,n,t):
         self.calls.append((c,l))
         if c!=0x6c:
-            return {0x49:b'MIDI',0x55:b'USB!',0x52:b'RXM!\1',0x66:b'PCS!\2',0x69:b'TRM!\1'}[c].ljust(n,b'\0')
+            return {0x49:b'MIDI',0x55:b'USB!',0x52:b'RXM!\1'}[c].ljust(n,b'\0')
         assert h==0 and n==76 and l in (0,1,6,11)
         if l:self.op=l
         if self.mode=='nak':return None

@@ -114,11 +114,14 @@ class Tests(unittest.TestCase):
 
     def test_package(self):
         blob=package(b'ATARISIO-W235'+bytes([0,7,1])+bytes(450000))
-        self.assertEqual(check_package(blob,(0,7,0),True),(0,7,1))
+        self.assertEqual(check_package(blob,(0,7,0)),(0,7,1))
         for bad in [blob[:-1],blob[:-1]+b'X']:
-            with self.assertRaises(ValueError):check_package(bad,(0,7,0),True)
-        with self.assertRaises(ValueError):check_package(blob,(0,7,0))
-        with self.assertRaises(ValueError):check_package(blob,(0,7,1),True)
+            with self.assertRaises(ValueError):check_package(bad,(0,7,0))
+        # Reject a valid digest if the board identifier is wrong.
+        import hashlib
+        wrong=blob[48:].replace(b'ATARISIO-W235',b'ATARISIO-RP23')
+        with self.assertRaises(ValueError):check_package(blob[:16]+hashlib.sha256(wrong).digest()+wrong,(0,7,0))
+        with self.assertRaises(ValueError):check_package(blob,(0,7,1))
 
     def test_lan(self):
         for address in ('8.8.8.8','127.0.0.1','0.0.0.0','169.254.1.10','172.32.0.1'):

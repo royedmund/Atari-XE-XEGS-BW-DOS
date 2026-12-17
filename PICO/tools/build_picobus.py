@@ -7,8 +7,7 @@ import pico_bus as bus
 
 BASE,BUF,SCREEN,DL,CH=0x4000,0x6000,0x8000,0x8400,0x2fc
 PROBES=(('identify','PICO FIRMWARE',4),('usb_status','USB HOST',4),
-        ('midi_input','MIDI FLAGS',5),('pc_status','PC LINK VERSION',4),
-        ('rs232_status','RS232 STATE',5))
+        ('midi_input','MIDI FLAGS',5))
 
 
 def build():
@@ -34,7 +33,7 @@ def build():
         A(0x8d,'saved',i)
     put(0x22f,0)
     js('frame')
-    text(0,0,ui.title('COPROCESSOR','1.0'))
+    text(0,0,ui.title('COPROCESSOR','1.1'))
     text(2,2,'SERVICE             RESULT     HEX')
     for i,(_,name,_) in enumerate(PROBES):text(4+i,2,name)
     text(10,2,'USB  00 WAIT  01 READY  02 PLAY')

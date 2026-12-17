@@ -18,11 +18,7 @@ WIRES = {
     'id': Wire(0x49,8,b'MIDI'),
     'usb': Wire(0x55,8,b'USB!'),
     'scale': Wire(0x43,8,b'SCAL'),
-    'pc': Wire(0x66,8,b'PCS!\x02'),
     'sync': Wire(0x68,8,b'SYN!\x01'),
-    'serial': Wire(0x69,8,b'TRM!\x01'),
-    'tx': Wire(0x6a,8,b'TRM!\x01'),
-    'rx': Wire(0x6b,68,b'T\x01'),
     'midi': Wire(0x52,64,b'RXM!\x01'),
     'seq': Wire(0x59,16,b'AXS!\x02'),
     'file': Wire(0x5a,40,b'AXF!',32),
@@ -39,14 +35,12 @@ WIRES = {
 # Service, AUX1 (None means caller's A), AUX2.
 CALLS = {
     'identify':('id',0,0), 'usb_status':('usb',0,0), 'usb_scale':('scale',0,0),
-    'pc_status':('pc',0,0), 'rs232_tx':('tx',None,0x54), 'rs232_rx':('rx',0,0x54),
     'midi_directory':('directory',None,0), 'midi_select':('select',None,0),
     'midi_play':('play',0,0), 'midi_play_no_drums':('play',10,0), 'midi_stop':('stop',0,0),
     'midi_status':('status',0,0), 'midi_peaks':('peaks',0,0),
 }
 for prefix,service,high,names in (
     ('sync','sync',0x53,'status arm cancel release'),
-    ('rs232','serial',0x54,'status open9600 open19200 close open4800'),
     ('midi','midi',0,'input poll release piano axiom'),
     ('gaia','gaia',0,'poll identify common tone1 tone2 tone3 capture cached_common cached_tone1 cached_tone2 cached_tone3 repair'),
 ):
@@ -122,7 +116,6 @@ def emit(a, label, service, dst, low=None, high=0, state=None, transport=None):
         I(0x29,127)
         I(0xc9,6)
         R(0xb0,bad)
-    elif service=='rx':check(dst+2,65,0xb0)
     elif service in ('usb','scale'):check(dst+4,5,0xb0)
     elif service=='directory':check(dst+5,65,0xb0)
     elif service in ('play','select','stop','status','peaks'):

@@ -1,7 +1,7 @@
 import pathlib,sys,unittest,struct
 from unittest.mock import patch
 root=pathlib.Path(__file__).resolve().parents[1]
-sys.path[:0]=[str(root/"tools"),str(root/"atari/bwtools/pcserial")]
+sys.path[:0]=[str(root/"tools")]
 from pc_sync import install
 from build_pcsync import build
 class Port:

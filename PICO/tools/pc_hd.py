@@ -1,4 +1,4 @@
-"""Serial read-only BW-DOS drive sessions, CRC-checked sectors."""
+"""Wi-Fi read-only BW-DOS drive sessions, CRC-checked sectors."""
 from contextlib import contextmanager
 import os,pathlib,re,tempfile,zlib
 from pc_download import request,safe_name

@@ -27,10 +27,11 @@ def install(port,notify=None,timeout=180):
         raise RuntimeError("PCSYNC did not acknowledge reboot. Check status; do not assume success.")
     finally:port.timeout=previous
 def main():
-    import argparse,serial
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("port");p.add_argument("action",choices=["status","install"])
+    import argparse
+    from wifi_port import WifiPort
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("ip");p.add_argument("action",choices=["status","install"])
     a=p.parse_args()
-    with serial.Serial(a.port,115200,timeout=5,write_timeout=5,rtscts=False,xonxoff=False,dsrdtr=False) as port:
+    with WifiPort(a.ip) as port:
         exchange(port,"PING",b"PICO-PC 2")
         if a.action=="status":print(status(port).decode("ascii","replace"))
         else:

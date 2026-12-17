@@ -15,7 +15,7 @@ from pc_download import safe_name
 FOLDERS = ('MUSIC', 'COMMS', 'TOOLS')
 MUSIC = ('MIDI', 'AXIOM', 'AXREC', 'AXSTUD', 'GAIA', 'PIANO', 'CHORD', 'SONG',
          'JUKEBOX', 'RMT', 'SYNTH', 'SC55', 'RD6', 'FB01', 'EMT10')
-COMMS = ('WIFI', 'FTP', 'NETTIME', 'ICE', 'TERM', 'RS232', 'SERIAL', 'PCTERM', 'PCSTAT', 'PCSYNC', 'TELNET', 'MODEM')
+COMMS = ('WIFI', 'FTP', 'NETTIME', 'PCSYNC', 'TELNET', 'IPCONFIG', 'PING', 'SSH')
 
 
 def category(stem):
@@ -99,6 +99,11 @@ def blank(master, drive):
     return bytes(raw)
 
 
+# Only retire the project's former binaries in managed D2 locations.
+RETIRED = {'PCTERM','PCSTAT','ICE4800','ICE19200','ICET48','ICET022','ICET030',
+           'ICET031','ICET100','ICETPICO'}
+
+
 def fresh():
     masters = [(ROOT/'DISKS'/'upstream'/f'BW-DOS 1.5 Single Density {side}.atr').read_bytes()
                for side in 'AB']
@@ -110,6 +115,8 @@ def fresh():
     for data in masters:
         src = Volume(lambda n: data[16+(n-1)*128:16+n*128], 720, 128)
         for path, digest in inventory(src).items():
+            if path in (('DOS','RS232.SYS'),('MAN','RS232.MAN')):
+                continue
             if digest is None:
                 continue
             if expected.get(path) == digest:
@@ -167,6 +174,11 @@ def migrate(raw, tools, midipico=None):
         expected[(folder,)] = None
     for path in list(expected):
         name = path[-1]
+        if (expected[path] is not None and path[:-1] in ((),('TOOLS',),('COMMS',))
+                and name.endswith(('.COM','.XEX')) and name[:-4] in RETIRED):
+            w.retire(path[:-1], name)
+            del expected[path]
+            continue
         if expected[path] is None or not name.endswith('.XEX'):
             continue
         stem = safe_name(name)[:-4]

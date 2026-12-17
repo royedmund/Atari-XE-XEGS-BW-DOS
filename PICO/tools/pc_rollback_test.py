@@ -115,14 +115,14 @@ def verify(port,path):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("port");p.add_argument("action",choices=["prepare","verify"])
+    p.add_argument("ip");p.add_argument("action",choices=["prepare","verify"])
     p.add_argument("snapshot")
     p.add_argument("--confirm-disposable",action="store_true",help="Confirm disposable SD copy, full verified backup and independent Pico power")
     a=p.parse_args()
     if not a.confirm_disposable:p.error("Use disposable media only; pass --confirm-disposable after checking full backup and power")
-    import serial
+    from wifi_port import WifiPort
     try:
-        with serial.Serial(a.port,115200,timeout=5,write_timeout=5,xonxoff=False,rtscts=False,dsrdtr=False) as port:
+        with WifiPort(a.ip) as port:
             (prepare if a.action=="prepare" else verify)(port,a.snapshot)
     except (Exception,KeyboardInterrupt) as e:
         print(f"TEST STOPPED: {e}")

@@ -46,7 +46,7 @@ def trial(port,mode,expected_hd,report=print,sleep=time.sleep):
         partial(port,data)
     report(f"{mode}: partial stage accepted (128/{len(data)} bytes); no END sent.")
     if mode=="timeout":
-        # Do not send any serial command during the inactivity window.
+        # Do not send any request during the inactivity window.
         # Firmware timeout is ten seconds; give it a two-second margin.
         sleep(QUIET_SECONDS)
     elif mode=="abort":
@@ -80,13 +80,13 @@ def run(port,report=print,sleep=time.sleep):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("port")
+    p.add_argument("ip")
     p.add_argument("--confirm-backup",action="store_true",help="Confirm verified backup of disposable D4, exclusive PC connection and all Atari files closed")
     a=p.parse_args()
     if not a.confirm_backup:p.error("A verified backup and disposable D4 are mandatory; pass --confirm-backup")
-    import serial
+    from wifi_port import WifiPort
     try:
-        with serial.Serial(a.port,115200,timeout=5,write_timeout=5,xonxoff=False,rtscts=False,dsrdtr=False) as port:
+        with WifiPort(a.ip) as port:
             run(port)
     except (Exception,KeyboardInterrupt) as e:
         print(f"TEST STOPPED: {e}")

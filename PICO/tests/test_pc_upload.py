@@ -1,4 +1,4 @@
-"""Host-side CLI unit tests; no serial device required."""
+"""Host-side CLI unit tests; no hardware required."""
 import importlib.util
 import pathlib
 import tempfile
@@ -26,7 +26,7 @@ class Port:
         return b"OK\n"
 
 def package(v=(0,4,9)):
-    body=(b"ATARISIO-RP23"+bytes(v)).ljust(4096,b"\xff")
+    body=(b"ATARISIO-W235"+bytes(v)).ljust(4096,b"\xff")
     return b"ATUP2350"+bytes(v)+b"\x01"+struct.pack("<I",len(body))+hashlib.sha256(body).digest()+body
 
 class TestUpload(unittest.TestCase):
