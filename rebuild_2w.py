@@ -20,7 +20,7 @@ import build_rd6_test
 from pc_upload import check_package
 from package_wifi import package
 
-VERSION = (0, 7, 9)
+VERSION = (0, 7, 10)
 SDK = '2.3.0'
 FAT = '417fca7fa519a915a7a697e3edf7b9a183243eaa'
 

@@ -1,8 +1,10 @@
-# Pico 2 W · Wi-Fi 0.7.9
+# Pico 2 W · Wi-Fi 0.7.10
 
 Use a backed-up card for commissioning. Keep a known working firmware and disk image for recovery.
 
 ## On-demand connection
+
+Both services start off. The first MIDI command starts USB enumeration after radio shutdown. Wi-Fi waits for the USB controller to stop, even with no adapter connected. USB power may remain on. Idle USB sessions expire after 30 seconds without MIDI commands. GAIA editing keeps its cache while waiting for input until disk access resumes or you switch services. Reselect profiles after USB shutdown.
 
 The radio stays off at boot. Launch a network app to read WIFI.CFG from the SD root and join automatically. Allow time for a fresh IP address on each launch. Legacy AUTOCONNECT entries are ignored. Wi-Fi requests are refused during playback and live piano or GAIA work.
 
@@ -42,7 +44,7 @@ FTP supports one passive EPSV binary download at a time on port 21. Set FTP_HOST
 If Windows reports SYNC STALE, check the foreground Atari session and reconnect once sharing is ready.
 
 
-Use firmware 0.7.9 and PicoSIO-WiFi 1.2 together. [Installation and upgrade](../../README.md#wi-fi-file-manager-and-wifisync).
+Use firmware 0.7.10 and PicoSIO-WiFi 1.2 together. [Installation and upgrade](../../README.md#wi-fi-file-manager-and-wifisync).
 Keep the Wi-Fi password. Set FILE_MANAGER=YES and keep WIRELESS_UPDATE=NO for file transfers.
 Run WIFISYNC, or start PCSYNC and press W. Both display the Pico IP on launch and refresh after DHCP.
 Enter that address in Windows and click Connect. Press SELECT to exit when idle.
