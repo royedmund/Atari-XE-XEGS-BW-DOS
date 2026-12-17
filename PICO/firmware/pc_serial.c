@@ -232,8 +232,8 @@ static bool cancel(void){
     if(f_unlink(temp)!=FR_OK){failed=true;return false;}
     return true;
 }
-static void command(bool allowed){
-    char *op=strtok(line," "),*a=strtok(NULL," "),*b=strtok(NULL," "),
+static void command(char *request,bool allowed){
+    char *op=strtok(request," "),*a=strtok(NULL," "),*b=strtok(NULL," "),
          *c=strtok(NULL," "),*extra=strtok(NULL," "),*tail=strtok(NULL," ");
     if(!op)return;
     if(!strcmp(op,"PING")&&!a){say("PICO-PC 2\n");return;}
@@ -492,7 +492,7 @@ void pc_serial_poll(bool allowed){
         char ch=(char)(uint8_t)v;
         if(ch=='\n'){
             if(discard)say("ERR FRAME\n");
-            else {line[used]=0;command(allowed);}
+            else {line[used]=0;command(line,allowed);}
             used=0;discard=false;return;
         }
         if(ch=='\r')continue;
@@ -512,19 +512,26 @@ void pc_network_end(void){
     }
 }
 void pc_network(char *cmd,char *reply,bool allowed,bool updates){
-    strcpy(reply,"ERR BUSY");
-    if(!allowed||strlen(cmd)>=sizeof line)return;
+    if(!allowed){strcpy(reply,"ERR BUSY DEVICE");return;}
+    if(strlen(cmd)>=sizeof line){strcpy(reply,"ERR FRAME");return;}
 #ifdef ATARI_PC_TERMINAL
-    if(!term_parser_allowed(&terminal))return;
+    if(!term_parser_allowed(&terminal)){strcpy(reply,"ERR BUSY TERMINAL");return;}
 #endif
-    if(!network_owns&&(active||hd_unit||used||discard))return;
+    // A partial UART line or a framing error is not a transfer. The complete
+    // WF2 request has its own buffer. Never take over an open UART file/drive.
+    if(!network_owns&&active){strcpy(reply,"ERR BUSY SERIAL_TRANSFER");return;}
+    if(!network_owns&&hd_unit){strcpy(reply,"ERR BUSY SERIAL_DRIVE");return;}
     // Keep the final acknowledgement readable while the Atari is restarting.
-    if(!pc_wifi_ready() && strcmp(cmd,"SYNCSTATUS") && strcmp(cmd,"HDSTATUS"))return;
+    if(!pc_wifi_ready() && strcmp(cmd,"SYNCSTATUS") && strcmp(cmd,"HDSTATUS")){
+        snprintf(reply,544,"ERR %s",sync_status());return;
+    }
+    // Hold the transport through the whole connection, including the gaps
+    // between PING, HDBEGIN, HDEND and HDINSTALL. Release on TCP close.
+    network_owns=true;
+    strcpy(reply,"ERR CMD");
     network_updates=updates;
     network_reply=reply;
-    strcpy(line,cmd);
-    command(allowed);
+    command(cmd,allowed);
     network_reply=NULL;
-    network_owns=active||hd_unit;
 }
 #endif

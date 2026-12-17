@@ -16,7 +16,7 @@
 
 Pico 2 **0.6.9** and Pico 2 W **0.7.1** require an active Atari session for serial and Wi-Fi firmware uploads. Run `D2:>COMMS>PCSYNC` and wait for **READY**. For wireless uploads press **W** in PCSYNC 1.2. Leave it running until the Windows manager finishes staging. Press **SELECT** to exit, then run `D2:>TOOLS>PICOUPD` to review and install. [Setup, heartbeat and recovery](PICO/docs/pcsync-update.md).
 
-## Pico 2 W Wi-Fi · experimental 0.7.5
+## Pico 2 W Wi-Fi · experimental 0.7.6
 
 [Installation and commands](PICO/docs/wifi.md) · [SD configuration template](PICO/firmware/wifi/WIFI.CFG.example) · [Firmware builds](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml) · [Atari and Windows builds](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi-client.yml)
 
@@ -39,7 +39,7 @@ Use a spare Pico 2 W and a backed-up SD copy for commissioning. The Windows clie
 ### Wi-Fi File Manager and WIFISYNC
 
 Use the [Windows and Atari clients](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi-client.yml)
-with [Pico 2 W firmware 0.7.5](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml).
+with [Pico 2 W firmware 0.7.6](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml).
 The Windows 1.1 client and firmware use the WF2 LAN protocol and must be upgraded together.
 
 1. Back up the card. With power off, copy the newer ATARISIO.UPD into the

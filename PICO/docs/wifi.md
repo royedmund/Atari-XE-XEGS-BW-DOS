@@ -1,4 +1,4 @@
-# Pico 2 W · Wi-Fi 0.7.5
+# Pico 2 W · Wi-Fi 0.7.6
 
 Experimental Windows x64 and Atari XL/XE/XEGS build. Use a spare Pico 2 W and a copy of your SD card for commissioning. Keep your working Pico 2 and its firmware intact.
 
@@ -39,7 +39,10 @@ FTP supports one passive EPSV binary download at a time on port 21. Set FTP_HOST
 
 ## Wireless Windows File Manager
 
-Use firmware 0.7.5 and PicoSIO-WiFi 1.1 together. [Installation and upgrade](../../README.md#wi-fi-file-manager-and-wifisync).
+Firmware 0.7.6 isolates incomplete UART input from the Wi-Fi handshake. A real open serial transfer or drive still blocks a new connection. If Windows reports SYNC STALE, check the Atari session before reconnecting.
+
+
+Use firmware 0.7.6 and PicoSIO-WiFi 1.1 together. [Installation and upgrade](../../README.md#wi-fi-file-manager-and-wifisync).
 Keep the Wi-Fi password. Set FILE_MANAGER=YES and keep WIRELESS_UPDATE=NO for file transfers.
 Run WIFISYNC, or start PCSYNC and press W. Both display the Pico IP on launch and refresh after DHCP.
 Enter that address in Windows and click Connect. Press SELECT to exit when idle.
