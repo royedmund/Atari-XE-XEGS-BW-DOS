@@ -1,14 +1,20 @@
-param([string]$BaseImage, [string]$FirmwareKit, [switch]$PathImage, [switch]$ImageOnly)
+param([string]$BaseImage, [string]$FirmwareKit, [switch]$PathImage, [switch]$ImageOnly, [switch]$FromScratch)
 $ErrorActionPreference = 'Stop'
 $root = 'D:\downloads\Atari-XE-XEGS-BW-DOS'
 $windowsHost = $env:OS -eq 'Windows_NT'
+if ($FromScratch -and ($BaseImage -or $FirmwareKit)) {
+    throw 'FromScratch does not accept a base image or firmware kit.'
+}
 if ($windowsHost) {
+    if ($FromScratch -and $PSScriptRoot.StartsWith('D:\downloads\',[StringComparison]::OrdinalIgnoreCase)) {
+        $root = $PSScriptRoot
+    }
     if ($PSScriptRoot -ne $root) { throw "Run from $root" }
     $dev = 'D:\downloads\PicoBuild\2W'
-    if (!$BaseImage -and $PathImage -and (Test-Path -LiteralPath 'D:\downloads\PICOHD(1).zip' -PathType Leaf)) {
+    if (!$FromScratch -and !$BaseImage -and $PathImage -and (Test-Path -LiteralPath 'D:\downloads\PICOHD(1).zip' -PathType Leaf)) {
         $BaseImage = 'D:\downloads\PICOHD(1).zip'
     }
-    if (!$BaseImage -and (Test-Path -LiteralPath 'D:\downloads\PICOHD.IMG' -PathType Leaf)) {
+    if (!$FromScratch -and !$BaseImage -and (Test-Path -LiteralPath 'D:\downloads\PICOHD.IMG' -PathType Leaf)) {
         $BaseImage = 'D:\downloads\PICOHD.IMG'
     }
 } else {
@@ -18,7 +24,7 @@ if ($windowsHost) {
 }
 Set-Location -LiteralPath $root
 if ($ImageOnly -and $FirmwareKit) { throw 'Omit FirmwareKit for the image build.' }
-if ($PathImage -and !$BaseImage) { throw 'Supply -BaseImage with your offline PICOHD.IMG or PICOHD(1).zip under D:\downloads.' }
+if (!$FromScratch -and $PathImage -and !$BaseImage) { throw 'Supply -BaseImage with your offline PICOHD.IMG or PICOHD(1).zip under D:\downloads.' }
 if ($BaseImage) {
     $BaseImage = (Resolve-Path -LiteralPath $BaseImage).Path
     Write-Host "Using offline backup $BaseImage"
@@ -62,6 +68,7 @@ foreach ($test in 'pc_sync','pc_upload','pc_download','wifi','picoupd','picohd_v
 $buildArgs = @('rebuild_2w.py',"$work/release")
 if ($BaseImage) { $buildArgs += '--base',$BaseImage } else { Write-Warning 'Building a clean image. Keep your working image separate.' }
 if ($FirmwareKit) { $buildArgs += '--firmware',$FirmwareKit }
+if ($FromScratch) { $buildArgs += '--from-scratch' }
 if ($PathImage) { $buildArgs += '--path-image' }
 if ($ImageOnly) { $buildArgs += '--image-only' }
 Invoke-BuildPython @buildArgs

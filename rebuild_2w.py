@@ -132,8 +132,11 @@ def main():
     parser.add_argument('--firmware',type=Path,help='Repackage a verified Pico 2 W release instead of compiling')
     parser.add_argument('--path-image',action='store_true',help='Build and test v004 with PATH.SYS')
     parser.add_argument('--image-only',action='store_true',help='Skip firmware and desktop packaging')
+    parser.add_argument('--from-scratch', action='store_true', help='Use only repository BW-DOS masters and compile firmware from source')
     args = parser.parse_args()
-    if args.path_image and not args.base:
+    if args.from_scratch and (args.base or args.firmware):
+        parser.error('--from-scratch cannot reuse a base image or firmware kit')
+    if args.path_image and not args.base and not args.from_scratch:
         parser.error('--path-image needs a backed-up PICOHD.IMG or ZIP')
     if args.image_only and args.firmware:
         parser.error('Cannot combine --image-only and --firmware')
@@ -148,6 +151,10 @@ def main():
     with tempfile.TemporaryDirectory(dir=target.parent) as td:
         work = Path(td)
         out = work/'release'
+        if args.from_scratch:
+            print('Creating D1-D4 from repository BW-DOS 1.5 master ATRs', flush=True)
+            args.base = work/'masters.img'
+            put(args.base,hd.fresh())
         if args.path_image:
             from build_path_image import generate
             generate(args.base.resolve(),out)
@@ -163,6 +170,28 @@ def main():
             print('PASS verified startup image',verified,hd.sha(image.read_bytes()),flush=True)
         else:
             disks(out,work,args.base)
+        if args.from_scratch:
+            image = out/'SD/PICOHD.IMG'
+            parts = hd.split(image.read_bytes())
+            masters = hd.split(args.base.read_bytes())
+            if parts[2:] != masters[2:]:
+                raise ValueError('Unexpected D3/D4 content')
+            for idx, part in enumerate(parts):
+                hd.Writer(hd.volume(part,idx)).validate()
+            dev = hd.volume(parts[1],1)
+            for folder in hd.FOLDERS:
+                files = hd.contents(dev,[folder])
+                if not files:
+                    raise ValueError('Empty command directory '+folder)
+                for name,data in files.items():
+                    hd.xex(data)
+                    if (out/'D2'/folder/name).read_bytes()!=data:
+                        raise ValueError('D2 readback mismatch '+name)
+                print('Verified',folder,len(files),'commands',flush=True)
+            if args.path_image:
+                # Both variants use only the pristine repository masters.
+                parts[0] = masters[0]
+                put(out/'Minimal/PICOHD.IMG',hd.pack(parts))
         if not args.image_only:
             if args.firmware:
                 for name in ('BOOTSEL/PICO2W.UF2','BOOTSEL/PARTITION.UF2','UPDATE/ATARISIO.UPD'):

@@ -20,7 +20,21 @@ Keep a complete offline backup. The image replaces all four virtual drives. It d
 
 At the D1 prompt try JUKEBOX, IPCONFIG and DARK. If the path is unavailable, try explicit paths such as D2:>TOOLS>DARK. To roll back, power off and restore the original PICOHD.IMG from the offline backup.
 
-## Clean Windows rebuild
+## From scratch with GitHub sources
+
+Use a new directory below D:\downloads for each clone. This command keeps your existing checkout and all offline backups untouched. Requires Git, Python, Node, CMake, Ninja, an Arm embedded toolchain and picotool.
+
+```powershell
+$d="D:\downloads\XE-$(Get-Date -Format yyyyMMdd-HHmmss)"; git clone -c core.autocrlf=false --depth 1 --branch main https://github.com/royedmund/Atari-XE-XEGS-BW-DOS.git $d; if ($?) { powershell -NoProfile -ExecutionPolicy Bypass -File "$d\Rebuild-2W.ps1" -FromScratch -PathImage }
+```
+
+- `-FromScratch` disables automatic detection of previous images and firmware kits. All partitions come from the BW-DOS 1.5 ATR masters in DISKS/upstream. Personal files and legacy programs from previous images are absent.
+- `-PathImage` builds the five-line startup in release\SD\PICOHD.IMG and a separate release\Minimal\PICOHD.IMG with the original MAN HELP startup. Both use the same freshly built D2 applications. Test one at a time.
+- Add `-ImageOnly` for Atari programs and disks without Windows or Pico builds.
+
+Outputs go into a new timestamped folder under D:\downloads\PicoBuild\2W. Nothing is installed on the card or flashed automatically.
+
+## Rebuild from your own backup
 
 Run from D:\downloads\Atari-XE-XEGS-BW-DOS with Git, Python, Node, CMake, Ninja, the Arm embedded toolchain and picotool installed. Keep the offline backup under D:\downloads. With -PathImage the script looks for PICOHD(1).zip first and then PICOHD.IMG. To select a different backup use -BaseImage with its quoted full path. The ZIP must contain exactly one PICOHD.IMG. Both the original MAN HELP startup and the five-line v004 startup are accepted. A customised startup or unrecognised PATH.SYS stops the migration.
 
