@@ -1,0 +1,32 @@
+name: Windows Wi-Fi card installer
+on:
+  push:
+    paths:
+      - Install-WiFi.ps1
+      - .github/workflows/wifi-reader.yml
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $path = Join-Path $env:RUNNER_TEMP 'test.cfg'
+          $cfg = [IO.File]::ReadAllText("$pwd\PICO\firmware\wifi\WIFI.CFG.example").Replace('SSID=FILL','SSID=Test-radio').Replace('PASSWORD=FILL','PASSWORD=ab cd=78')
+          Write-Host ('Legacy culture check on plain text: ' + $cfg.StartsWith([string][char]0xFEFF))
+          foreach ($bom in $true,$false) {
+            foreach ($eol in [Environment]::NewLine, [string][char]10) {
+              [IO.File]::WriteAllText($path,($cfg -replace '\r?\n',$eol),[Text.UTF8Encoding]::new($bom))
+              & .\Install-WiFi.ps1 -ValidateOnly $path
+            }
+          }
+          foreach ($bad in 'SSID=FILL','PASSWORD=short','SSID=X',('SSID=' + ('x'*33))) {
+            $test = if ($bad -eq 'SSID=X') { $cfg + [Environment]::NewLine + $bad } else { $cfg -replace ('(?m)^'+$bad.Split('=')[0]+'=.*$'),$bad }
+            [IO.File]::WriteAllText($path,$test)
+            $rejected = $false
+            try { & .\Install-WiFi.ps1 -ValidateOnly $path } catch { $rejected = $true }
+            if (!$rejected) { throw 'Invalid file accepted' }
+          }
