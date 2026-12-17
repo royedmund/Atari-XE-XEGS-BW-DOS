@@ -101,10 +101,7 @@ bool pc_terminal_reply(unsigned cmd,unsigned op,bool allowed,uint8_t *reply,unsi
             if(!term_close(&terminal))return false;
             uart_tx_wait_blocking(PC);term_reset_rx();term_status(reply);return true;
         }
-        // A late Atari poll must never revive a lapsed upload.
-    uint64_t now=time_us_64();
-    if(expired_update(now))cancel();
-    bool idle=allowed&&!active&&!hd_unit&&!hd_hold&&!failed&&
+        bool idle=allowed&&!active&&!hd_unit&&!hd_hold&&!failed&&
             !sio_disk_patch_fault()&&!pcs_locked(&sync_session)&&
             !used&&!discard&&!pc_rx_overflow&&pc_rx_head==pc_rx_tail;
         if(!term_open(&terminal,idle,op,now))return false;
@@ -141,6 +138,9 @@ bool pc_sync_reply(unsigned op,bool allowed,uint8_t reply[8]){
 #ifdef ATARI_PC_TERMINAL
     if(!term_parser_allowed(&terminal))return false;
 #endif
+    // A late Atari poll must never revive a lapsed upload.
+    uint64_t now=time_us_64();
+    if(expired_update(now))cancel();
     bool idle=allowed&&!active&&!hd_unit&&!hd_hold&&!failed&&!sio_disk_patch_fault();
     if(op==1){
         if(!pcs_arm(&sync_session,idle&&sio_disk_patch_available(),time_us_64()))return false;
