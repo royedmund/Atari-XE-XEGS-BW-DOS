@@ -1,6 +1,8 @@
 [WIFI]
-SSID=
-PASSWORD=
+# Replace both FILL values locally. Save as WIFI.CFG on the SD card root.
+SSID=FILL
+PASSWORD=FILL
+AUTOCONNECT=YES
 
 [TELNET]
 HOST=
@@ -18,5 +20,5 @@ WIRELESS_UPDATE=NO
 [FTP]
 FTP_HOST=
 FTP_USER=anonymous
-FTP_PASSWORD=guest@example.invalid
+FTP_PASSWORD=FILL
 FTP_PATH=/DEMO.MID
