@@ -20,6 +20,17 @@ Wi-Fi stays off at boot. Launch a command from `D2:>COMMS` to start a session. *
 
 Use a spare Pico 2 W and a backed-up SD copy for commissioning. The Windows client can stage a newer W firmware package when explicitly enabled. Installation requires local confirmation on the Atari. Use a trusted LAN because file data, FTP and Telnet are unencrypted.
 
+### Wi-Fi setup details
+
+1. Save the [configuration template](PICO/firmware/wifi/WIFI.CFG.example) as `WIFI.CFG` on the **SD card root**, alongside `PICOHD.IMG`. Replace both `FILL` values with your SSID and password. Keep this file private.
+2. Back up `PICOHD.IMG`, then open it in the **Windows PICOHD File Manager**. In the right pane, select **D2** and open **COMMS**.
+3. Select `WIFI.COM` in the left pane and click **Copy to image**. The screenshot shows the file staged in `D2:>COMMS`, just before saving.
+
+![PICOHD File Manager with WIFI.COM selected on the PC and staged in D2 COMMS. The status bar prompts you to save the image.](PICO/docs/images/wifi-com-install.webp)
+
+4. Click **Save**, wait for the write to finish, then safely eject the SD card.
+5. Reinsert the card with the Atari powered off. Boot BW-DOS and run `D2:>COMMS>WIFI` to check the connection and IP address.
+
 ## Windows PICOHD File Manager
 
 **[Download PICOHD File Manager 1.0 for Windows x64 (ZIP)](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/releases/download/picohd-manager-v1.0/PICOHD-File-Manager-v1.0.zip)** · [Setup and shortcuts](PICO/docs/picohd-manager.md) · [Source](PICO/tools/picohd_windows.py) · [Windows builds](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/picohd-manager.yml)
