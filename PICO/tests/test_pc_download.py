@@ -46,8 +46,8 @@ class Tests(unittest.TestCase):
                 if self.cmd=="SYNCSTATUS":return b"SYNC READY"
                 if self.cmd=="INFO":return b"FW 0.6.0"
                 return b"OK"
-        def pkg(v):
-            body=(b"ATARISIO-RP23"+bytes(v)).ljust(4096,b"\xff")
+        def pkg(v,marker=b"ATARISIO-W235"):
+            body=(marker+bytes(v)).ljust(4096,b"\xff")
             return b"ATUP2350"+bytes(v)+b"\x01"+struct.pack("<I",len(body))+hashlib.sha256(body).digest()+body
         with tempfile.TemporaryDirectory() as d:
             path=pathlib.Path(d)/"ATARISIO.UPD";path.write_bytes(pkg((0,6,1)))
@@ -65,6 +65,12 @@ class Tests(unittest.TestCase):
                 p=UpdatePort()
                 with self.assertRaises(ValueError):transfer_sd(p,names,direction,d,False,"UPDATE")
                 self.assertEqual(p.commands,[])
+            # A valid checksum must not let a non-W package reach PUT.
+            path.write_bytes(pkg((0,6,1),b"ATARISIO-RP23"))
+            p=UpdatePort()
+            with self.assertRaisesRegex(ValueError,"project/version marker"):
+                transfer_sd(p,[path.name],"up",d,True,"UPDATE")
+            self.assertEqual(p.commands,["PING","INFO"])
             path.write_bytes(pkg((0,6,0)))
             p=UpdatePort()
             with self.assertRaisesRegex(ValueError,"version"):transfer_sd(p,[path.name],"up",d,True,"UPDATE")

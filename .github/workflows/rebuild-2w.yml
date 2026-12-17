@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths:
       - PICO/tools/build_wifi.py
+      - PICO/tests/test_pc_download.py
+      - PICO/tests/test_pc_upload.py
+      - PICO/tools/pc_download.py
+      - PICO/tools/pc_upload.py
       - rebuild_2w.py
       - Rebuild-2W.ps1
       - .github/workflows/rebuild-2w.yml
@@ -28,6 +32,8 @@ jobs:
           python PICO/tests/test_picohd_v003.py
           python PICO/tests/test_picoupd.py
           python PICO/tests/test_pc_sync.py
+          python PICO/tests/test_pc_upload.py
+          python PICO/tests/test_pc_download.py
           python PICO/tests/test_wifi.py
           sudo apt-get update
           sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib ninja-build
