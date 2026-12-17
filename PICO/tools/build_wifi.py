@@ -68,6 +68,7 @@ def build(name):
     if term:
         A(0xad,BUF+4);A(0xcd,'live');R(0xf0,'row')
         A(0x8d,'live');I(0xc9,0);R(0xf0,'disconnected')
+        put(SHFLOK,0)  # New connection only. Honour later Caps changes.
         js('clear');j('row')
         L('disconnected');js('menu')
     L('row')
@@ -90,7 +91,7 @@ def build(name):
     E(0xe8);R(0xd0,'blank');E(0x60)
     L('menu');js('clear')
     title={4:'TELNET  /  40 X 24',5:'IP CONFIG' if ipconfig else 'WI-FI',6:'NETWORK TIME',8:'FTP GET',10:'PING  /  IPV4'}
-    panel.text(0,0,ui.title(title[op],'0.7.3' if term else '0.7.2'))
+    panel.text(0,0,ui.title(title[op],'0.7.4' if term else '0.7.2'))
     if term:
         panel.text(11,0,'BBS HOST:PORT    OR RETURN FOR DEFAULT')
         panel.text(20,0,'ESC CLEAR     SELECT DISCONNECT / EXIT')

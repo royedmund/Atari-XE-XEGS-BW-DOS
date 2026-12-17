@@ -81,6 +81,37 @@ class Tests(unittest.TestCase):
             self.assertEqual(m[SHFLOK],64)
             self.assertEqual(m[SCREEN+120:SCREEN+160],[42]*40)
 
+    def test_caps_on_connect_and_reconnect(self):
+        for app in ('TELNET','WIFITERM'):
+            cpu=MPU()
+            m=cpu.memory
+            data=build(app)[2:]
+            while data:
+                start,end=struct.unpack('<HH',data[:4])
+                m[start:end+1]=data[4:5+end-start]
+                data=data[5+end-start:]
+            m[0x350]=255;m[0xd01f]=7;m[SHFLOK]=128
+            m[0x1000:0x1003]=[32,0,64];cpu.pc=0x1000
+            # (expected lock before reply, simulated keyboard lock, connected)
+            steps=[(0,64,0),(64,64,1),(0,64,1),(64,64,0),
+                   (64,64,1),(0,0,1),(0,0,0)]
+            for i in range(90000):
+                if i%16==0:m[20]=(m[20]+1)&255
+                if cpu.pc==0xe456:
+                    m[0x353]=1;m[0xe456]=96
+                if cpu.pc==0xe459:
+                    expected,lock,live=steps.pop(0)
+                    self.assertEqual(m[SHFLOK],expected)
+                    m[SHFLOK]=lock
+                    m[0x303]=1;m[0xe459]=96
+                    m[BUF:BUF+48]=list(b'WF1')+[1,live,255,0,0]+[0]*40
+                    if len(steps)==1:m[0xd01f]=5
+                cpu.step()
+                if cpu.pc==0x1003:break
+            self.assertEqual(cpu.pc,0x1003)
+            self.assertFalse(steps)
+            self.assertEqual(m[SHFLOK],128)
+
     def test_package(self):
         blob=package(b'ATARISIO-W235'+bytes([0,7,1])+bytes(450000))
         self.assertEqual(check_package(blob,(0,7,0),True),(0,7,1))
