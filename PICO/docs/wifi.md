@@ -28,6 +28,8 @@ Exiting an app or missing its three-second heartbeat closes its services. With a
 | NETTIME | Request NTP time and show the Pico clock. S requests another sync. Australia/Sydney uses the current NSW daylight-saving rule. UTC is also supported. | ESC or SELECT |
 | FTP | Press G after connection to fetch the configured FTP_PATH into the physical SD TRANSFER folder. | ESC or SELECT |
 
+TELNET and its WIFITERM alias start in lowercase. Hold Shift for capitals. The terminal restores the previous BW-DOS shift lock on exit. Server output retains its original case. Client 0.7.3 works with Pico 2 W firmware 0.7.2.
+
 TELNET is a 40-column, 24-row monochrome terminal with Telnet window negotiation, cursor movement, erase and inverse video. It is a subset of ANSI, with no 80-column emulation. NETTIME keeps the clock in Pico RAM until reset. It does not set the BW-DOS clock. Only NETTIME sends NTP requests.
 
 PING requires firmware 0.7.2 or later. Press RETURN again to repeat. A reply shows the responding IPv4 address and elapsed milliseconds. DNS has an eight-second deadline and echo has a three-second deadline. A timeout may mean the target filters ICMP. TELNET and PING accept up to 39 characters inside the application. These commands do not parse BW-DOS command-line arguments.

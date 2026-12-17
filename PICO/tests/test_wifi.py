@@ -3,7 +3,7 @@ import sys,struct,unittest,socket,threading,hmac
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from py65.devices.mpu6502 import MPU
-from build_wifi import APPS,build,CH,BUF,SCREEN
+from build_wifi import APPS,build,CH,BUF,SCREEN,SHFLOK
 from wifi_port import WifiPort
 from package_wifi import package
 from pc_upload import check_package
@@ -18,6 +18,7 @@ class Tests(unittest.TestCase):
                 start,end=struct.unpack('<HH',data[:4])
                 m[start:end+1]=data[4:5+end-start]
                 data=data[5+end-start:]
+            m[SHFLOK]=64
             m[0x350]=255;m[0xd01f]=7;m[0x22f]=34
             m[0x1000:0x1003]=[32,0,64];cpu.pc=0x1000
             calls=[]
@@ -26,6 +27,7 @@ class Tests(unittest.TestCase):
                 if cpu.pc==0xe456:
                     m[0x353]=1;m[0xe456]=96
                     if m[0x352]==7:
+                        self.assertEqual(m[SHFLOK],0 if op==4 else 64)
                         cpu.a={4:155,5:70,6:83,8:71,10:155}[op];m[CH]=255
                 if cpu.pc==0xe459:
                     self.assertEqual((m[0x302],m[0x308]),(0x71,48))
@@ -41,6 +43,43 @@ class Tests(unittest.TestCase):
             self.assertEqual(calls,[(op,88),(action,91 if op in (4,10) else 89),(0,88),(2,88)])
             self.assertEqual(m[SCREEN+240:SCREEN+280],[17]*40)
             self.assertEqual(m[0x22f],34)
+            self.assertEqual(m[SHFLOK],64)
+
+    def test_telnet_login(self):
+        for app in ('TELNET','WIFITERM'):
+            cpu=MPU()
+            m=cpu.memory
+            data=build(app)[2:]
+            while data:
+                start,end=struct.unpack('<HH',data[:4])
+                m[start:end+1]=data[4:5+end-start]
+                data=data[5+end-start:]
+            m[0x350]=255;m[0xd01f]=7;m[SHFLOK]=64
+            m[0x1000:0x1003]=[32,0,64];cpu.pc=0x1000
+            keys=b'royedAz!9'+bytes([3,155])
+            sent=[]
+            for i in range(90000):
+                if i%16==0:m[20]=(m[20]+1)&255
+                if cpu.pc==0xe456:
+                    m[0x353]=1;m[0xe456]=96
+                    if m[0x352]==7:
+                        self.assertEqual(m[SHFLOK],0)
+                        cpu.a=keys[len(sent)];m[CH]=255
+                if cpu.pc==0xe459:
+                    m[0x303]=1;m[0xe459]=96
+                    if m[0x30b]&2:sent.append(m[0x30a])
+                    if sent:
+                        self.assertFalse(any(m[SCREEN:SCREEN+40]))
+                        self.assertFalse(any(m[SCREEN+440:SCREEN+480]))
+                    m[BUF:BUF+48]=list(b'WF1')+[1,1,3,0,0]+[42]*40
+                    if len(sent)<len(keys):m[CH]=1
+                    else:m[0xd01f]=5
+                cpu.step()
+                if cpu.pc==0x1003:break
+            self.assertEqual(cpu.pc,0x1003)
+            self.assertEqual(bytes(sent),keys)
+            self.assertEqual(m[SHFLOK],64)
+            self.assertEqual(m[SCREEN+120:SCREEN+160],[42]*40)
 
     def test_package(self):
         blob=package(b'ATARISIO-W235'+bytes([0,7,1])+bytes(450000))

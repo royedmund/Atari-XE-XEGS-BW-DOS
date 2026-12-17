@@ -6,6 +6,7 @@ import pico_ui as ui
 from asm6502 import ASM,seg
 
 BASE,BUF,SCREEN,DL,CH=0x4000,0x6000,0x8000,0x8400,0x2fc
+SHFLOK=0x02be  # OS keyboard shift lock, saved across Telnet sessions
 APPS={'WIFI':5,'WIFITERM':4,'NETTIME':6,'FTP':8,'TELNET':4,'IPCONFIG':5,'PING':10}
 
 def build(name):
@@ -25,6 +26,7 @@ def build(name):
     def cio(command):
         put(0x352,command);I(0xa2,16);js(0xe456)
     regs=(0x22f,0x230,0x231,0x2f3,0x2f4,0x2c5,0x2c6,0x2c8,0x26f)
+    if term:regs+=(SHFLOK,)
     E(0xd8)
     A(0xad,0x350);I(0xc9,255);R(0xf0,'open');E(0x60)
     L('open')
@@ -35,6 +37,9 @@ def build(name):
     L('start')
     for i,p in enumerate(regs):
         A(0xad,p);A(0x8d,'saved',i)
+    if term:
+        put(SHFLOK,0)  # K: handles Shift, Caps and Ctrl normally
+        put('live',0)
     put(0x22f,0);js('frame');js('menu')
     for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,0xe0),*ui.PALETTE,(0x26f,0),(0x22f,0x22)]:
         put(p,v)
@@ -85,7 +90,7 @@ def build(name):
     E(0xe8);R(0xd0,'blank');E(0x60)
     L('menu');js('clear')
     title={4:'TELNET  /  40 X 24',5:'IP CONFIG' if ipconfig else 'WI-FI',6:'NETWORK TIME',8:'FTP GET',10:'PING  /  IPV4'}
-    panel.text(0,0,ui.title(title[op],'0.7.2'))
+    panel.text(0,0,ui.title(title[op],'0.7.3' if term else '0.7.2'))
     if term:
         panel.text(11,0,'BBS HOST:PORT    OR RETURN FOR DEFAULT')
         panel.text(20,0,'ESC CLEAR     SELECT DISCONNECT / EXIT')
