@@ -10,6 +10,10 @@ class Wire(NamedTuple):
 
 
 WIRES = {
+    'fw_check': Wire(0x46,16,b'FWUP\x01',5),
+    'fw_write': Wire(0x47,16,b'FWUP\x01',5),
+    'fw_status': Wire(0x48,16,b'FWUP\x01',5),
+    'fw_restart': Wire(0x4a,16,b'FWUP\x01',5),
     'wifi': Wire(0x71,48,b'WF1',6),
     'id': Wire(0x49,8,b'MIDI'),
     'usb': Wire(0x55,8,b'USB!'),

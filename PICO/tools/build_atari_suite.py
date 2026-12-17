@@ -4,7 +4,6 @@ import argparse
 from pathlib import Path
 import subprocess
 import sys
-import shutil
 import json
 import hashlib
 from build_gaia import APP_COMMANDS
@@ -13,6 +12,7 @@ ROOT=Path(__file__).resolve().parents[2]
 PY=ROOT/"PICO/tools"
 AT=ROOT/"PICO/atari"
 GENERATORS={
+    "PICOUPD.XEX":PY/"build_picoupd.py",
     "MIDIDEV.XEX":PY/"build_mididev.py",
     "PICOBUS.XEX":PY/"build_picobus.py",
     "JUKEBOX.XEX":PY/"build_jukebox.py",
@@ -31,7 +31,7 @@ GENERATORS={
     "KALEIDO.XEX":AT/"demos/kaleido/build_kaleido.py",
 }
 TRANSFER=("IMPORT2.XEX","IMPNEW.XEX","EXPORT2.XEX","XFERSYNC.XEX")
-REBUILT=tuple(GENERATORS)+tuple(name for _,_,name in APP_COMMANDS)+TRANSFER+("RMTMIDI.XEX","PICOUPD.XEX")
+REBUILT=tuple(GENERATORS)+tuple(name for _,_,name in APP_COMMANDS)+TRANSFER+("RMTMIDI.XEX",)
 
 def xex(data):
     if data[:2]!=b"\xff\xff":raise ValueError("Missing Atari XEX header")
@@ -53,16 +53,14 @@ def build(out):
     for name,src in GENERATORS.items():run(sys.executable,src,out/name)
     run(sys.executable,AT/"bwtools/transfer/build_transfer.py",out)
     run("node",ROOT/"PICO/rmt-midi/build-rmt-midi.mjs",out/"RMTMIDI.XEX")
-    shutil.copyfile(ROOT/"PICOUPD/utility-v0.2/PICOUPD.XEX",out/"PICOUPD.XEX")
     manifest={}
     for name in REBUILT:
         data=(out/name).read_bytes();xex(data)
         manifest[name]={"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest(),
-                        "source":"tracked updater V0.2" if name=="PICOUPD.XEX" else "current source build"}
+                        "source":"current source build"}
     (out/"TOOLS.json").write_text(json.dumps(manifest,indent=2)+"\n",encoding="utf-8")
     return manifest
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("output",type=Path)
     a=p.parse_args();build(a.output)
-

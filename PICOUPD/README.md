@@ -2,6 +2,19 @@
 
 All new firmware update packages for the PICO MIDI BW experiment belong here, in versioned directories. Do not use or modify the frozen Atari-XE-Midi-Player repository.
 
+## PICOUPD V0.3 for BW-DOS
+
+Install the Atari executable as `D2:>TOOLS>PICOUPD.COM` before the next firmware upgrade. The original v0.2 recovery binary stays available for older media. V0.3 uses the existing Pico FWUP interface. No firmware change is needed to use this client.
+
+1. Back up your SD card. Stop MIDI playback and file transfers. Place a trusted, strictly newer package for your board at `UPDATE/ATARISIO.UPD` on the physical SD card.
+2. Run `D2:>TOOLS>PICOUPD` and check the installed and candidate versions. The three fields are decimal. Press **Y** once to approve flashing and restarting both devices. Any other key at the prompt cancels.
+3. Leave both devices powered on. After the Pico reports the same candidate staged at 100%, the client requests its reboot once. The Atari stays in RAM while it waits for the new version, checks the updater boot status and reads D1 sector 1. It then jumps to the Atari OS cold-start vector ($E477) to boot BW-DOS.
+4. If the version or D1 cannot be confirmed, **R** retries the read-only checks. It never sends another flash or restart request. If programming stops with an error, record the displayed codes and check the hardware and package before attempting recovery. Never interrupt a write.
+
+The startup check confirms a readable first sector. It cannot guarantee a complete BW-DOS boot. A cold start clears the running Atari session. The tests simulate the SIO protocol and CPU instructions. Physical commissioning remains pending.
+
+From the repository root, run `python -B PICO/tools/build_picoupd.py PICOUPD.COM` to build locally. Run `python -B PICO/tests/test_picoupd.py` with py65 installed for the mocked tests.
+
 ## Current candidate
 
 Embedded 0.4.1 established physical PICOHD boot and player operation. 0.4.2 demonstrated native MIDI input with MIDIMON on real hardware. 0.4.3 adds experimental live piano forwarding; operator SDK build and Atari mock tests passed, but packaging, firmware-side tests and live output remain pending. Firmware binaries remain local.

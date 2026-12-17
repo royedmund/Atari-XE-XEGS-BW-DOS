@@ -164,7 +164,7 @@ Windows restrictions are separate from normal Atari DOS writes. D2–D4 transact
 
 ### Firmware updates and development infrastructure
 
-- RP2350 A/B updates with Atari PICOUPD.XEX, package version/project marker/SHA256 checks and try-before-buy boot acceptance.
+- [PICOUPD.COM V0.3](PICOUPD/README.md) verifies the new Pico firmware version and reads D1 before automatically cold-starting the Atari. A single Y confirms both flashing and restart.
 - Serial staging of ATARISIO.UPD to FAT UPDATE, followed by explicit Atari-side installation. No routine SD removal or programming cable required.
 - Versioned firmware library, Pico SDK/CMake/Ninja build scripts, Python 6502 XEX generators, host tests, GitHub Actions firmware and Windows build artifacts.
 - Optional experimental native D2–D4 write, rollback-injection and raw terminal build switches; default safety gates retained.
