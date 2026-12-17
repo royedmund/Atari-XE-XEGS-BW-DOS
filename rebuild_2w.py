@@ -130,7 +130,13 @@ def main():
     parser.add_argument('output',type=Path)
     parser.add_argument('--base',type=Path)
     parser.add_argument('--firmware',type=Path,help='Repackage a verified Pico 2 W release instead of compiling')
+    parser.add_argument('--path-image',action='store_true',help='Build and test v004 with PATH.SYS')
+    parser.add_argument('--image-only',action='store_true',help='Skip firmware and desktop packaging')
     args = parser.parse_args()
+    if args.path_image and not args.base:
+        parser.error('--path-image needs a backed-up PICOHD.IMG or ZIP')
+    if args.image_only and args.firmware:
+        parser.error('Cannot combine --image-only and --firmware')
     target = args.output.resolve()
     if os.name=='nt':
         for path in [ROOT,target,args.base,args.firmware,Path(tempfile.gettempdir())]:
@@ -142,21 +148,36 @@ def main():
     with tempfile.TemporaryDirectory(dir=target.parent) as td:
         work = Path(td)
         out = work/'release'
-        disks(out,work,args.base)
-        if args.firmware:
-            for name in ('BOOTSEL/PICO2W.UF2','BOOTSEL/PARTITION.UF2','UPDATE/ATARISIO.UPD'):
-                put(out/('SD' if name.startswith('UPDATE/') else '')/name,(args.firmware/name).read_bytes())
+        if args.path_image:
+            from build_path_image import generate
+            generate(args.base.resolve(),out)
+            image = out/'SD/PICOHD.IMG'
+            for test in ('bw_path','timesync','dark'):
+                subprocess.run([sys.executable,'-B',ROOT/'PICO/tests'/('test_'+test+'.py')],
+                               cwd=ROOT,env=dict(os.environ,BW_IMAGE=str(image)),check=True)
+            # Keep a verified disk even if the separate SDK build fails.
+            verified=target.parent/'verified-image'/target.name/'PICOHD.IMG'
+            if verified.exists():
+                raise FileExistsError(verified)
+            put(verified,image.read_bytes())
+            print('PASS verified startup image',verified,hd.sha(image.read_bytes()),flush=True)
         else:
-            firmware(out,work,target.parent)
-        data = (out/'SD/UPDATE/ATARISIO.UPD').read_bytes()
-        if check_package(data,(0,0,0),True)!=VERSION:
-            raise ValueError('Wrong update version')
-        for path in (out/'BOOTSEL').glob('*.UF2'):
-            d = path.read_bytes()
-            if not d or len(d)%512 or any(d[i:i+8]!=b'UF2\nWQ]\x9e' for i in range(0,len(d),512)):
-                raise ValueError('Invalid UF2 '+path.name)
-            if path.name=='PICO2W.UF2' and b'ATARISIO-W235'+bytes(VERSION) not in b''.join(d[i+32:i+288] for i in range(0,len(d),512)):
-                raise ValueError('Wrong board or version')
+            disks(out,work,args.base)
+        if not args.image_only:
+            if args.firmware:
+                for name in ('BOOTSEL/PICO2W.UF2','BOOTSEL/PARTITION.UF2','UPDATE/ATARISIO.UPD'):
+                    put(out/('SD' if name.startswith('UPDATE/') else '')/name,(args.firmware/name).read_bytes())
+            else:
+                firmware(out,work,target.parent)
+            data = (out/'SD/UPDATE/ATARISIO.UPD').read_bytes()
+            if check_package(data,(0,0,0),True)!=VERSION:
+                raise ValueError('Wrong update version')
+            for path in (out/'BOOTSEL').glob('*.UF2'):
+                d = path.read_bytes()
+                if not d or len(d)%512 or any(d[i:i+8]!=b'UF2\nWQ]\x9e' for i in range(0,len(d),512)):
+                    raise ValueError('Invalid UF2 '+path.name)
+                if path.name=='PICO2W.UF2' and b'ATARISIO-W235'+bytes(VERSION) not in b''.join(d[i+32:i+288] for i in range(0,len(d),512)):
+                    raise ValueError('Wrong board or version')
         checks = ''.join(hd.sha(p.read_bytes())+'  '+p.relative_to(out).as_posix()+'\n'
                          for p in sorted(out.rglob('*')) if p.is_file())
         put(out/'SHA256SUMS.txt',checks.encode())

@@ -3,15 +3,26 @@ from pathlib import Path
 import json
 import sys
 import tempfile
+from zipfile import ZipFile
 import rebuild_2w
 from build_bw_path import build, STARTUP
 import picohd_v003 as hd
 
 
 def generate(base, dest):
+    if base.suffix.lower()=='.zip':
+        with ZipFile(base) as z, tempfile.TemporaryDirectory(dir=dest.parent) as td:
+            matches=[x for x in z.infolist() if Path(x.filename).name.upper()=='PICOHD.IMG']
+            if len(matches)!=1 or matches[0].file_size!=67107216:
+                raise ValueError('Expected exactly one full-size PICOHD.IMG in the backup ZIP')
+            unpacked=Path(td)/'PICOHD.IMG'
+            unpacked.write_bytes(z.read(matches[0]))
+            return generate(unpacked,dest)
     original = base.read_bytes()
     before = hd.split(original)
-    if (hd.contents(hd.volume(before[0],0),[])['STARTUP.BAT'] != b'MAN HELP\x9b'):
+    startup=b''.join(line.encode('ascii')+bytes([155]) for line in STARTUP)
+    system=hd.volume(before[0],0)
+    if hd.contents(system,[])['STARTUP.BAT'] not in (b'MAN HELP\x9b',startup):
         raise ValueError('Preserve custom startup separately before migration')
     dest.mkdir(parents=True,exist_ok=False)
     with tempfile.TemporaryDirectory(dir=dest) as work:
@@ -51,10 +62,13 @@ def generate(base, dest):
     sysdisk=hd.volume(parts[0],0)
     files=hd.inventory(sysdisk)
     writer=hd.ImageWriter(sysdisk)
-    startup=bytes([155]).join(line.encode('ascii') for line in STARTUP)+bytes([155])
     driver=build()
     hd.xex(driver)
     for key,data in [(('DOS','PATH.SYS'),driver),(('STARTUP.BAT',),startup)]:
+        if files.get(key)==hd.sha(data):
+            continue
+        if key==('DOS','PATH.SYS') and key in files:
+            raise ValueError('Refusing to overwrite an unfamiliar PATH.SYS')
         writer.add(list(key[:-1]),key[-1],data,overwrite=key==('STARTUP.BAT',))
         files[key]=hd.sha(data)
     parts[0]=hd.apply(parts[0],writer,0)

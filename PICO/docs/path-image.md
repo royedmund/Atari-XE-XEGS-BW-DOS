@@ -20,12 +20,14 @@ Keep a complete offline backup. The image replaces all four virtual drives. It d
 
 At the D1 prompt try JUKEBOX, IPCONFIG and DARK. If the path is unavailable, try explicit paths such as D2:>TOOLS>DARK. To roll back, power off and restore the original PICOHD.IMG from the offline backup.
 
-## Rebuild from your own copy
+## Clean Windows rebuild
 
-Run from the repository root with Python and Node installed. Supply a backed-up v003 image with the original MAN HELP startup and a new output directory. This separate builder leaves the normal 2 W build and source image alone.
+Run from D:\downloads\Atari-XE-XEGS-BW-DOS with Git, Python, Node, CMake, Ninja, the Arm embedded toolchain and picotool installed. Keep the offline backup under D:\downloads. With -PathImage the script looks for PICOHD(1).zip first and then PICOHD.IMG. To select a different backup use -BaseImage with its quoted full path. The ZIP must contain exactly one PICOHD.IMG. Both the original MAN HELP startup and the five-line v004 startup are accepted. A customised startup or unrecognised PATH.SYS stops the migration.
 
 ```powershell
-python -B .\build_path_image.py D:\downloads\PICOHD.IMG D:\downloads\PICOHD-v004
+git pull --ff-only; if ($?) { powershell -NoProfile -ExecutionPolicy Bypass -File .\Rebuild-2W.ps1 -PathImage }
 ```
 
-The rebuilt image is in the output SD directory. D3 and D4 are checked byte for byte against that input. The output manifest identifies the input and partition hashes. To test the dispatcher with py65 installed, set BW_IMAGE to the new image path and run python -B PICO/tests/test_bw_path.py. The test runs the BW-DOS dispatcher, PATH.SYS and CLOCK.SYS using simulated CIO and SIO. With a supplied image it also executes TIMESYNC and DARK. This does not replace a physical boot test.
+Add -ImageOnly to skip the Pico SDK and Windows packaging. Each invocation starts a new timestamped directory under D:\downloads\PicoBuild\2W. The script prints the selected backup and the verified image path before compiling firmware. The release contains SD\PICOHD.IMG, all four ATR partitions, the D2 applications, startup files, manifest and checksums. The full build also creates Pico 2 W firmware and the Windows managers. It never flashes the board or writes to the SD reader.
+
+The tests read the generated boot sectors, verify the loaded DOS code, run the command dispatcher, PATH.SYS, CLOCK.SYS, TIMESYNC and DARK using simulated CIO and SIO, and check D3 and D4 byte for byte against the input. The checksums apply to the specific build. File timestamps can vary between builds.

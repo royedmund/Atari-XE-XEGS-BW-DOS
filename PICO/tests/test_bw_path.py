@@ -16,6 +16,7 @@ class PathTest(unittest.TestCase):
     def setUpClass(cls):
         path=os.environ.get('BW_IMAGE')
         parts=split(Path(path).read_bytes() if path else fresh())
+        cls.boot_partition=parts[0]
         system=volume(parts[0],0)
         cls.dos=contents(system,['DOS'])
         cls.files={'D%d:>'%(idx+1)+'>'.join(key) for idx,part in enumerate(parts[:2])
@@ -100,6 +101,33 @@ class PathTest(unittest.TestCase):
         self.command(line)
         self.load(build())
         self.run6502(self.word(0x2e0))
+
+    def test_boot_sectors(self):
+        cpu=MPU()
+        m=cpu.memory
+        system=volume(self.boot_partition,0)
+        m[0x3000:0x3180]=self.boot_partition[16:400]
+        m[0x30a]=3
+        m[0xe459]=0x60
+        cpu.pc=0x3006
+        def word(p):
+            return m[p]+256*m[p+1]
+        for _ in range(100000):
+            if cpu.pc==0xe459:
+                self.assertEqual(m[0x302],0x52)
+                sector=system.sector(word(0x30a))
+                self.assertEqual(len(sector),word(0x308))
+                addr=word(0x304)
+                m[addr:addr+len(sector)]=sector
+                m[0x303]=cpu.y=1
+                cpu.p &= 127
+            elif not 0x3000<=cpu.pc<0x3180:
+                break
+            cpu.step()
+        self.assertEqual(cpu.pc,0x2200)
+        self.assertEqual(word(0x2e0),0x2200)
+        for start,end in [(0x2200,0x2d87),(0x3200,0x3b0a)]:
+            self.assertEqual(m[start:end],self.m[start:end])
 
     def test_lookup(self):
         self.install()
