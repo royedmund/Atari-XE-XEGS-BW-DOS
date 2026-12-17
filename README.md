@@ -26,6 +26,7 @@ With `AUTOCONNECT=YES` in `WIFI.CFG`, the Pico 2 W joins at startup and stays co
 
 | Command in D2:>COMMS | Operation |
 | --- | --- |
+| WIFISYNC | Start authenticated Wi-Fi transfers and restart the Atari after a changed image is installed. |
 | IPCONFIG | Show the assigned IPv4 address and gateway. |
 | PING | Enter a host and press RETURN, or press RETURN alone to test the gateway. Requires 0.7.2. |
 | TELNET | Enter a BBS host and optional port in the 40-column terminal. SELECT exits. |
@@ -34,6 +35,38 @@ With `AUTOCONNECT=YES` in `WIFI.CFG`, the Pico 2 W joins at startup and stays co
 | NETTIME | Request network time. |
 
 Use a spare Pico 2 W and a backed-up SD copy for commissioning. The Windows client can stage a newer W firmware package when explicitly enabled. Installation requires local confirmation on the Atari. Use a trusted LAN because file data, FTP and Telnet are unencrypted.
+
+### Wi-Fi File Manager and WIFISYNC
+
+Use the [Windows and Atari build](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi-client.yml)
+with the existing Pico 2 W 0.7.4 firmware. The standalone **PicoSIO-WiFi.exe**
+build excludes pySerial. It uses TCP port 2350 on a trusted private LAN.
+
+1. Back up the card. With the offline PICOHD File Manager, add
+   `WIFISYNC.COM` to `D2:>COMMS` and save. Minimal startup stays unchanged.
+2. Open the Windows Wi-Fi manager. Reuse your existing FILE_KEY or choose
+   **Generate and copy key** once. In the existing SD root WIFI.CFG, set
+   `FILE_MANAGER=YES` and paste the 64 hex characters after `FILE_KEY=`
+   under [NETWORK]. Keep `WIRELESS_UPDATE=NO` for normal transfers.
+   Keep the key private. Clear the clipboard after saving it securely.
+3. Restart the Pico to reload the settings. Close Atari files and run
+   `D2:>COMMS>WIFISYNC`. Wait for READY. Enter the **Pico IPv4** shown on
+   the Atari and the same case-sensitive key in Windows. Click **Connect**.
+4. Select files and use Upload or Download. Double-click a remote directory
+   to open it. Each operation authenticates a new connection using a random
+   challenge, message sequence numbers and HMAC-SHA256. Contents remain plaintext.
+5. D1 and D8 are read-only. An accepted D2, D3 or D4 change automatically
+   requests installation and an Atari cold start. Keep both devices powered.
+   The acknowledgement confirms the request. After boot, run WIFISYNC again
+   and use **Verify installed** against the original files.
+6. Reads, identical overwrites and SD MIDI or TRANSFER copies keep the Atari
+   running. SELECT exits when idle. SD UPDATE still needs explicit firmware
+   permission and a separate PICOUPD installation. WIFISYNC uses the same
+   foreground maintenance handshake as PCSYNC, without the W key.
+
+If acknowledgement is lost, check the Atari before repeating an operation.
+Do not reset during installation. A pending or recovery status blocks new
+writes. Use the backed-up image if recovery is required.
 
 ### TELNET80 hardware trial
 

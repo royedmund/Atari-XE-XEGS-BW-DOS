@@ -1,0 +1,94 @@
+"""RAM-resident Wi-Fi maintenance client. No Atari disk calls while armed."""
+from pathlib import Path
+import sys
+from asm6502 import ASM,seg
+import pico_bus as bus
+import pico_ui as ui
+
+BASE,BUF,SYNC,SCREEN,DL=0x4000,0x6000,0x6040,0x8000,0x8400
+
+def build():
+    a=ASM(BASE)
+    E,L,I,R,A=a.e,a.label,a.i,a.r,a.a
+    panel=ui.UI(a,SCREEN)
+    def put(addr,value):I(0xa9,value);A(0x8d,addr)
+    def js(label):A(0x20,label)
+    def jump(label):A(0x4c,label)
+    def far(op,label):E(op^32,3);jump(label)
+    def cmd(op):I(0xa9,op);js('sync')
+    def wifi(op,tag):I(0xa2,tag);I(0xa9,op);js('wifi')
+    def status(text):panel.text(16,0,text.ljust(40))
+    regs=(0x22f,0x230,0x231,0x2c5,0x2c6,0x2c8,0x26f,0x2f3,0x2f4)
+    E(0xd8)
+    for i,p in enumerate(regs):A(0xad,p);A(0x8d,'saved',i)
+    put(0x22f,0);js('frame')
+    I(0xa2,0);I(0xa9,0);L('blank')
+    for i in range(4):A(0x9d,SCREEN+i*256)
+    E(0xe8);R(0xd0,'blank')
+    panel.text(0,0,ui.title('WI-FI SYNC','1.0'))
+    panel.text(2,0,'PICO 2 W   /   WINDOWS FILE MANAGER')
+    panel.text(10,0,'TCP     2350    /    FILE_KEY')
+    panel.text(18,0,'IMAGE CHANGE REBOOTS THE ATARI')
+    panel.text(20,0,'KEEP POWER ON DURING INSTALL')
+    panel.text(22,0,ui.options('SELECT EXIT WHEN IDLE'))
+    status('STARTING WI-FI')
+    for p,v in [(0x230,0),(0x231,DL>>8),*ui.PALETTE,(0x26f,0),(0x2f3,2),(0x2f4,0xe0),(0x22f,34)]:put(p,v)
+    # Start the radio before taking the maintenance lock. Enable sharing last.
+    wifi(5,88);far(0xf0,'unavailable')
+    wifi(1,89);far(0xf0,'unavailable')
+    cmd(1);far(0xf0,'fault')
+    A(0xad,SYNC+5);I(0xc9,1);far(0xd0,'fault')
+    wifi(7,88);far(0xf0,'cancel')
+    put('tag',89)
+    L('poll')
+    cmd(0);far(0xf0,'retry')
+    A(0xad,SYNC+5)
+    for n,dest in [(4,'release'),(5,'release'),(1,'ready'),(2,'install'),(3,'install')]:
+        I(0xc9,n);far(0xf0,dest)
+    jump('fault')
+    L('ready')
+    A(0xad,0xd01f);I(0x29,2);far(0xf0,'cancel')
+    A(0xae,'tag');I(0xa9,0);js('wifi');far(0xf0,'retry')
+    A(0xad,'tag');I(0x49,1);A(0x8d,'tag')
+    # WF1 returns one status row at a time. Only accept known screen locations.
+    for row in (4,6,8,13):
+        A(0xad,BUF+5);I(0xc9,row);R(0xd0,'skip'+str(row))
+        I(0xa2,39);L('copy'+str(row));A(0xbd,BUF+8);A(0x9d,SCREEN+40*row)
+        E(0xca);R(0x10,'copy'+str(row));L('skip'+str(row))
+    A(0xad,BUF+3);R(0xf0,'waiting')
+    A(0xad,SCREEN+13*40+15);I(0xc9,ord('A')-32);R(0xd0,'config')
+    status('READY   /   CONNECT FROM WINDOWS');jump('pause')
+    L('config');status('CHECK FILE_MANAGER AND FILE_KEY');jump('pause')
+    L('waiting');status('WAITING FOR WI-FI');jump('pause')
+    L('retry');status('LINK LOST / RETRYING');jump('pause')
+    L('install');status('INSTALLING IMAGE CHANGES');jump('pause')
+    L('cancel')
+    cmd(2);far(0xf0,'pause')
+    A(0xad,SYNC+5);far(0xd0,'pause')
+    wifi(2,89);jump('restore')
+    L('pause');js('delay');jump('poll')
+    L('release')
+    cmd(3);far(0xf0,'pause')
+    A(0xad,SYNC+5);I(0xc9,5);far(0xd0,'pause')
+    status('INSTALLED   /   REBOOTING ATARI')
+    # Give Windows time to read REBOOT_ACK before closing the TCP listener.
+    for _ in range(5):js('delay')
+    wifi(2,89);jump(0xe477)
+    L('fault');wifi(2,89);status('SYNC FAULT / DO NOT ACCESS DISKS')
+    panel.text(22,0,'CHECK IMAGE AND RECOVERY STATUS'.ljust(40))
+    L('stop');jump('stop')
+    L('unavailable');wifi(2,89);status('WI-FI UNAVAILABLE / SELECT TO EXIT')
+    L('wait');A(0xad,0xd01f);I(0x29,2);R(0xd0,'wait')
+    L('restore');put(0x22f,0);js('frame')
+    for i in reversed(range(len(regs))):A(0xad,'saved',i);A(0x8d,regs[i])
+    put(0x2fc,255);js('frame');E(0x60)
+    L('delay');I(0xa2,18);L('tick');js('frame');E(0xca);R(0xd0,'tick');E(0x60)
+    panel.frame(20)
+    bus.emit(a,'wifi','wifi',BUF,high=None)
+    bus.emit(a,'sync','sync',SYNC,high=0x53)
+    L('saved');E(*bytes(len(regs)));L('tag');E(0)
+    code=panel.finish()
+    assert BASE+len(code)<BUF
+    return b'\xff\xff'+seg(BASE,code)+seg(DL,ui.display(SCREEN,DL))+seg(0x2e0,bytes([0,64]))
+
+if __name__=='__main__':Path(sys.argv[1]).write_bytes(build())

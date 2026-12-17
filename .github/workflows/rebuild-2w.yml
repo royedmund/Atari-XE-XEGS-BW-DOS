@@ -45,12 +45,12 @@ jobs:
         with:
           python-version: '3.12'
       - run: |
-          python -m pip install pyserial pyinstaller
+          python -m pip install pyinstaller
           python PICO/tests/test_picohd_windows.py sample.img
           if ($LASTEXITCODE) { throw 'Image tests failed' }
           python -m PyInstaller --onefile --windowed --name PICOHD-File-Manager PICO/tools/picohd_windows.py
           if ($LASTEXITCODE) { throw 'Offline manager build failed' }
-          python -m PyInstaller --onefile --windowed --name PicoSIO-WiFi PICO/tools/pc_fileman.py
+          python -m PyInstaller --onefile --windowed --exclude-module serial --runtime-tmpdir D:\downloads --name PicoSIO-WiFi PICO/tools/wifi_fileman.py
           if ($LASTEXITCODE) { throw 'Remote manager build failed' }
           foreach ($name in 'PICOHD-File-Manager','PicoSIO-WiFi') {
             $opts = if ($name -eq 'PICOHD-File-Manager') { '--smoke-test sample.img' } else { '--smoke-test' }

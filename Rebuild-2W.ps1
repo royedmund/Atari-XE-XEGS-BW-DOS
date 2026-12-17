@@ -62,7 +62,7 @@ foreach ($tool in $required) { Get-Command $tool -ErrorAction Stop | Out-Null }
 $packages = @('py65==1.2.0','pyserial')
 if (!$ImageOnly) { $packages += 'pyinstaller' }
 Invoke-BuildPython -m pip install --target "$work/deps" @packages
-foreach ($test in 'pc_sync','pc_upload','pc_download','wifi','telnet80','picoupd','picohd_v003','rebuild_picohd') {
+foreach ($test in 'pc_sync','pc_upload','pc_download','wifi','wifisync','telnet80','picoupd','picohd_v003','rebuild_picohd') {
     Invoke-BuildPython "PICO/tests/test_$test.py"
 }
 $buildArgs = @('rebuild_2w.py',"$work/release")
@@ -76,8 +76,10 @@ Write-Host "Image $(Join-Path $work 'release/SD/PICOHD.IMG')"
 if ($ImageOnly) { return }
 $win = "$work\release\Windows"
 foreach ($app in 'PICOHD-File-Manager','PicoSIO-WiFi') {
-    $src = if ($app -eq 'PICOHD-File-Manager') { 'picohd_windows' } else { 'pc_fileman' }
-    Invoke-BuildPython -m PyInstaller --onefile --windowed --name $app --distpath $win --workpath "$work\pyi" --specpath $work "$root\PICO\tools\$src.py"
+    $src = if ($app -eq 'PICOHD-File-Manager') { 'picohd_windows' } else { 'wifi_fileman' }
+    $extra = @()
+    if ($app -eq 'PicoSIO-WiFi') { $extra = @('--exclude-module','serial','--runtime-tmpdir','D:\downloads') }
+    Invoke-BuildPython -m PyInstaller --onefile --windowed @extra --name $app --distpath $win --workpath "$work\pyi" --specpath $work "$root\PICO\tools\$src.py"
 }
 Get-ChildItem $win -Filter *.exe | ForEach-Object { (Get-FileHash $_.FullName).Hash.ToLower() + '  Windows/' + $_.Name } | Add-Content "$work\release\SHA256SUMS.txt" -Encoding ASCII
 Write-Host "PASS Pico 2 W release at $work/release"

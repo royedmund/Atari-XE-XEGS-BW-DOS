@@ -7,7 +7,11 @@ on:
       - 'PICO/tools/pc_upload.py'
       - 'PICO/atari/bwtools/pcserial/build_pcsync.py'
       - 'PICO/tools/wifi_port.py'
-      - 'PICO/tools/pc_fileman.py'
+      - 'PICO/tools/file_manager_ui.py'
+      - 'PICO/tools/wifi_fileman.py'
+      - 'PICO/tools/wifi_install.py'
+      - 'PICO/tools/build_wifisync.py'
+      - 'PICO/tests/test_wifisync.py'
       - 'PICO/tools/build_wifi.py'
       - 'PICO/tools/telnet80.py'
       - 'PICO/tests/test_telnet80.py'
@@ -22,8 +26,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install pyserial pyinstaller py65==1.2.0
-      - run: python -m PyInstaller --noconfirm --onefile --windowed --name PicoSIO-WiFi PICO/tools/pc_fileman.py
+      - run: python -m pip install pyinstaller py65==1.2.0
+      - run: python -m PyInstaller --noconfirm --onefile --windowed --exclude-module serial --runtime-tmpdir D:\downloads --name PicoSIO-WiFi PICO/tools/wifi_fileman.py
       - run: |
           $app = Start-Process -FilePath .\dist\PicoSIO-WiFi.exe -ArgumentList "--smoke-test" -Wait -PassThru
           if ($app.ExitCode -ne 0) { throw "GUI failed" }
@@ -33,7 +37,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Client tests failed" }
           python PICO/tests/test_telnet80.py
           if ($LASTEXITCODE -ne 0) { throw "Wide terminal tests failed" }
+          python PICO/tests/test_wifisync.py
+          if ($LASTEXITCODE) { throw "Wi-Fi sync tests failed" }
           New-Item -ItemType Directory dist/COMMS
+          python PICO/tools/build_wifisync.py dist/COMMS/WIFISYNC.COM
+          if ($LASTEXITCODE) { throw "Wi-Fi sync build failed" }
           python PICO/atari/bwtools/pcserial/build_pcsync.py dist/COMMS/PCSYNC.COM
           if ($LASTEXITCODE -ne 0) { throw "PCSYNC build failed" }
           python PICO/tools/build_picoupd.py dist/TOOLS/PICOUPD.COM

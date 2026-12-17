@@ -28,6 +28,12 @@ class WifiPort:
             self.close()
             raise
 
+    @property
+    def timeout(self):return self.sock.gettimeout()
+
+    @timeout.setter
+    def timeout(self,seconds):self.sock.settimeout(seconds)
+
     def mac(self,side,data):
         prefix=self.nonce+b':'+side+b':%08x:'%self.seq
         return hmac.digest(self.key,prefix+data,'sha256').hex().encode('ascii')
@@ -42,7 +48,7 @@ class WifiPort:
         line=self.f.readline(620)
         tag,sep,payload=line.partition(b' ')
         if not sep or not payload.endswith(b'\n') or not hmac.compare_digest(tag,self.mac(b'R',payload[:-1])):
-            raise OSError('Wi-Fi session lost or authentication failed. Check WIFI.COM and FILE_KEY.')
+            raise OSError('Wi-Fi session lost or authentication failed. Check WIFISYNC and FILE_KEY.')
         self.seq+=1
         return payload
 
