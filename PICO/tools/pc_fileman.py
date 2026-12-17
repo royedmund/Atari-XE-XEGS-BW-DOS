@@ -13,7 +13,7 @@ from pc_backup import backup
 from pc_sync import status as sync_status,install as sync_install
 
 def main():
-    root=tk.Tk();root.title("PicoSIO File Manager 0.7 — Serial / Wi-Fi");root.geometry("900x520")
+    root=tk.Tk();root.title("PicoSIO File Manager 0.7.1 — Serial / Wi-Fi");root.geometry("900x520")
     port=tk.StringVar(value="COM12");folder=tk.StringVar(value=str(pathlib.Path.cwd()/"TRANSFER"))
     status=tk.StringVar(value="Keep Atari idle during PC transfers.");progress=tk.DoubleVar()
     auto_sync=tk.BooleanVar(value=True)
@@ -31,7 +31,7 @@ def main():
         root.clipboard_clear();root.clipboard_append(auth.get())
         messagebox.showinfo("Key copied","Paste after FILE_KEY= in WIFI.CFG. Set FILE_MANAGER=YES. Keep the key private.")
     ttk.Button(keybar,text="Generate and copy key",command=new_key).pack(side="left")
-    ttk.Label(keybar,text="   Trusted LAN only  /  WIFI.COM then F").pack(side="left")
+    ttk.Label(keybar,text="   Trusted LAN  /  Files: WIFI + F  /  Firmware: PCSYNC + W").pack(side="left")
     panes=ttk.Panedwindow(root,orient="horizontal");panes.pack(fill="both",expand=True,padx=8)
     left=ttk.Frame(panes);right=ttk.Frame(panes);panes.add(left,weight=1);panes.add(right,weight=1)
     ttk.Label(left,text="Local PC").pack(anchor="w")
@@ -97,6 +97,8 @@ def main():
         over=False
         if direction=="up" and area=="UPDATE":
             over=messagebox.askyesnocancel("Stage Pico firmware update",
+                "Run D2:>COMMS>PCSYNC on the Atari and wait for READY.\n"
+                "For Wi-Fi press W in PCSYNC. Keep PCSYNC running until upload completes.\n\n"
                 "Upload ATARISIO.UPD to the physical SD card?\n\n"
                 "Yes: allow replacement of an existing package.\n"
                 "No: upload only if no package already exists.\n"
@@ -236,7 +238,7 @@ def main():
                     path.set("0:/UPDATE/ (upload only; not a directory listing)")
                     if count and direction=="up":
                         status.set(f"Update package uploaded successfully — {fw}. No flash performed.")
-                        messagebox.showinfo("Firmware package staged","ATARISIO.UPD uploaded to the physical SD card.\n\nNo firmware was flashed and no reboot was requested. Exit WIFI.COM and run PICOUPD.COM on the Atari to validate and install it.",parent=root)
+                        messagebox.showinfo("Firmware package staged","ATARISIO.UPD uploaded to the physical SD card.\n\nNo firmware was flashed and no reboot was requested. Press SELECT to exit PCSYNC, then run D2:>TOOLS>PICOUPD on the Atari to validate and install it.",parent=root)
                         progress.set(0)
                     else:status.set(f"Ready — {fw}. Select ATARISIO.UPD on the left and Upload.")
                     continue

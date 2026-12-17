@@ -21,6 +21,7 @@ class Port:
         cmd=self.commands[-1]
         if cmd==self.fail:return b"ERR TEST\n"
         if cmd=="PING":return b"PICO-PC 2\n"
+        if cmd=="SYNCSTATUS":return b"SYNC READY"
         if cmd=="INFO":return b"FW 0.4.8\n"
         return b"OK\n"
 
@@ -71,8 +72,26 @@ class TestUpload(unittest.TestCase):
             p=pathlib.Path(tmp)/"ATARISIO.UPD";p.write_bytes(package())
             port=Port("END")
             with self.assertRaises(RuntimeError):pc.upload(port,p,p.name,"UPDATE",True)
-            self.assertTrue(port.commands[2].startswith("PUTR UPDATE ATARISIO.UPD "))
+            self.assertTrue(port.commands[3].startswith("PUTR UPDATE ATARISIO.UPD "))
             self.assertEqual(port.commands[-1],"ABORT")
+    def test_update_requires_live_atari(self):
+        class LeasePort(Port):
+            def readline(self):
+                if self.commands[-1]=="SYNCSTATUS":return next(self.states)
+                return super().readline()
+        with tempfile.TemporaryDirectory() as tmp:
+            p=pathlib.Path(tmp)/"ATARISIO.UPD";p.write_bytes(package())
+            for reply in (b"",b"ERR CMD",b"SYNC OFF",b"SYNC STALE",b"SYNC REQUESTED"):
+                port=LeasePort();port.states=iter([reply])
+                with self.assertRaisesRegex(RuntimeError,"PCSYNC"):pc.upload(port,p,p.name,"UPDATE")
+                self.assertEqual(port.commands,["PING","INFO","SYNCSTATUS"])
+            for clock in (0,2):
+                port=LeasePort();port.states=iter([b"SYNC READY",b"SYNC STALE"])
+                with patch.object(pc.time,"monotonic",side_effect=[0]+[clock]*40):
+                    with self.assertRaisesRegex(RuntimeError,"PCSYNC"):pc.upload(port,p,p.name,"UPDATE",True)
+                self.assertEqual(port.commands[-2:],["SYNCSTATUS","ABORT"])
+                self.assertNotIn("END",port.commands)
+                self.assertEqual(any(c.startswith("DATA ") for c in port.commands),clock==0)
     def test_bad_name(self):
         with self.assertRaises(ValueError):pc.upload(Port(),"missing","../BAD")
 if __name__=="__main__":unittest.main()

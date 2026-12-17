@@ -4,6 +4,8 @@ on:
   push:
     branches: [main, wifi-on-demand]
     paths:
+      - 'PICO/tools/pc_upload.py'
+      - 'PICO/atari/bwtools/pcserial/build_pcsync.py'
       - 'PICO/tools/wifi_port.py'
       - 'PICO/tools/pc_fileman.py'
       - 'PICO/tools/build_wifi.py'
@@ -23,9 +25,15 @@ jobs:
       - run: |
           $app = Start-Process -FilePath .\dist\PicoSIO-WiFi.exe -ArgumentList "--smoke-test" -Wait -PassThru
           if ($app.ExitCode -ne 0) { throw "GUI failed" }
+          python PICO/tests/test_pc_sync.py
+          if ($LASTEXITCODE -ne 0) { throw "PCSYNC test failed" }
           python PICO/tests/test_wifi.py
           if ($LASTEXITCODE -ne 0) { throw "Client tests failed" }
           New-Item -ItemType Directory dist/COMMS
+          python PICO/atari/bwtools/pcserial/build_pcsync.py dist/COMMS/PCSYNC.COM
+          if ($LASTEXITCODE -ne 0) { throw "PCSYNC build failed" }
+          python PICO/tools/build_picoupd.py dist/TOOLS/PICOUPD.COM
+          if ($LASTEXITCODE -ne 0) { throw "PICOUPD build failed" }
           python PICO/tools/build_wifi.py dist/COMMS
       - uses: actions/upload-artifact@v4
         with:

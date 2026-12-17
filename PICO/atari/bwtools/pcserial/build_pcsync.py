@@ -5,6 +5,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"transfer"))
 from asm6502 import ASM,seg
 sys.path.insert(0,str(Path(__file__).resolve().parents[3]/"tools"))
 from pico_ui import console_title
+import pico_bus
 BASE=0x4000
 def build():
     a=ASM(BASE)
@@ -17,6 +18,10 @@ def build():
         a.e(branch^0x20,3);jmp(label)
     def cmd(op):a.i(0xa9,op);a.a(0x20,"sio")
     a.e(0xd8)
+    def wifi(op,tag):
+        a.i(0xa2,tag);a.i(0xa9,op);a.a(0x20,"wifi")
+    setb(0x2fc,255)
+    setb("radio",0)
     msg("intro")
     cmd(0);far(0xb0,"unsupported")
     for state in (0,1,5):
@@ -28,24 +33,50 @@ def build():
     msg("ready")
     a.label("loop")
     a.a(0x20,"delay")
+    a.a(0xad,"radio");a.r(0xf0,"poll")
+    wifi(0,0x58)
+    a.label("poll")
     cmd(0);far(0xb0,"loop")
     a.i(0xc9,4);far(0xf0,"release")
     a.i(0xc9,5);far(0xf0,"release")
     a.i(0xc9,6);far(0xf0,"halt")
     a.i(0xc9,0);far(0xf0,"halt")
     a.i(0xc9,1);a.r(0xd0,"loop")
+    a.a(0xad,0x2fc);a.i(0x29,0x3f);a.i(0xc9,0x2e);far(0xf0,"wireless")
     a.a(0xad,0xd01f);a.i(0x29,2);a.r(0xd0,"loop")
     cmd(2);a.r(0xb0,"loop")
     a.i(0xc9,0);a.r(0xd0,"loop")
-    msg("cancelled");a.e(0x60)
+    msg("disconnect");msg("cancelled");a.e(0x60)
     a.label("release")
     cmd(3);far(0xb0,"loop")
     a.i(0xc9,5);far(0xd0,"loop")
-    a.a(0x4c,0xe477)
+    msg("disconnect");a.a(0x4c,0xe477)
+    a.label("wireless")
+    setb(0x2fc,255)
+    a.a(0xad,"radio");far(0xd0,"loop")
+    # The existing radio start command requires an idle serial bus.
+    # Only release an idle session. Re-arm before enabling file service.
+    cmd(2);far(0xb0,"loop")
+    a.i(0xc9,0);far(0xd0,"loop")
+    wifi(5,0x58);a.i(0xc9,1);far(0xd0,"wifi_error")
+    setb("radio",1)
+    wifi(1,0x59);a.i(0xc9,1);far(0xd0,"wifi_error")
+    cmd(1);far(0xb0,"halt")
+    a.i(0xc9,1);far(0xd0,"halt")
+    wifi(7,0x58);a.i(0xc9,1);far(0xd0,"wifi_error")
+    msg("requested");jmp("loop")
+    a.label("wifi_error")
+    msg("disconnect");msg("unavailable");jmp("arm")
+    a.label("disconnect")
+    a.a(0xad,"radio");a.r(0xf0,"offline")
+    wifi(2,0x59);setb("radio",0)
+    a.label("offline");a.e(0x60)
+    pico_bus.emit(a,"wifi","wifi",0x6000,high=None)
+    a.label("radio");a.e(0)
     a.label("unsupported")
     msg("oldfw");a.e(0x60)
     a.label("halt")
-    msg("fault")
+    msg("disconnect");msg("fault")
     a.label("stop");jmp("stop")
     a.label("delay")
     a.a(0xad,0x14);a.a(0x8d,"tick")
@@ -62,8 +93,10 @@ def build():
     a.a(0xad,"reply",5);a.e(0x18,0x60)
     a.label("sio_fail");a.e(0x38,0x60)
     messages={
-        "intro":console_title("PC SYNC","1.0").encode()+b"\x9bCLOSE ALL FILES BEFORE USE.\x9b",
-        "ready":b"READY - USE WINDOWS FILE MANAGER.\x9bSELECT TO CANCEL BEFORE INSTALL.\x9bDO NOT RESET DURING INSTALL.\x9b",
+        "intro":console_title("PC SYNC","1.1").encode()+b"\x9bCLOSE ALL FILES BEFORE USE.\x9b",
+        "requested":b"WI-FI REQUESTED - CHECK PC LINK.\x9b",
+        "unavailable":b"WI-FI UNAVAILABLE - USE SERIAL.\x9b",
+        "ready":b"W - WI-FI FILES ON PICO 2 W.\x9bREADY - USE WINDOWS FILE MANAGER.\x9bSELECT TO CANCEL BEFORE INSTALL.\x9bDO NOT RESET DURING INSTALL.\x9b",
         "cancelled":b"MAINTENANCE CANCELLED.\x9b",
         "oldfw":b"PCSYNC NOT AVAILABLE - CHECK FW.\x9b",
         "fault":b"STOP - DO NOT ACCESS DISKS.\x9bCHECK WINDOWS STATUS / RECOVERY.\x9b",
@@ -79,4 +112,3 @@ def build():
 if __name__=="__main__":
     out=Path(sys.argv[1] if len(sys.argv)>1 else "PCSYNC.XEX")
     out.parent.mkdir(parents=True,exist_ok=True);out.write_bytes(build());print(out,len(build()))
-

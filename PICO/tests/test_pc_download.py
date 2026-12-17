@@ -43,6 +43,7 @@ class Tests(unittest.TestCase):
         class UpdatePort(Port):
             def readline(self):
                 if self.cmd=="PING":return b"PICO-PC 2"
+                if self.cmd=="SYNCSTATUS":return b"SYNC READY"
                 if self.cmd=="INFO":return b"FW 0.6.0"
                 return b"OK"
         def pkg(v):
@@ -56,7 +57,7 @@ class Tests(unittest.TestCase):
             for over in (False,True):
                 p=UpdatePort()
                 self.assertEqual(transfer_sd(p,[path.name],"up",d,over,"UPDATE"),[(path.name,"Uploaded")])
-                self.assertTrue(p.commands[2].startswith(("PUTR" if over else "PUT")+" UPDATE ATARISIO.UPD "))
+                self.assertTrue(p.commands[3].startswith(("PUTR" if over else "PUT")+" UPDATE ATARISIO.UPD "))
                 self.assertEqual(p.commands[-1],"END")
                 self.assertFalse(any(c.startswith(("LIST","GET","HDINSTALL","REBOOT")) for c in p.commands))
                 self.assertEqual(b"".join(bytes.fromhex(c.split()[2]) for c in p.commands if c.startswith("DATA ")),path.read_bytes())
@@ -82,4 +83,3 @@ class Tests(unittest.TestCase):
             self.assertEqual((pathlib.Path(d)/"TEST.XEX").stat().st_size,257)
             self.assertEqual(len(list(pathlib.Path(d).iterdir())),1)
 if __name__=="__main__":unittest.main()
-

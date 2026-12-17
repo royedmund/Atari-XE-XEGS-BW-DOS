@@ -47,6 +47,10 @@ def update_selection(names):
         raise ValueError("Select exactly one ATARISIO.UPD firmware package")
     return "ATARISIO.UPD"
 
+def require_pcsync(port):
+    if exchange(port,"SYNCSTATUS",None)!=b"SYNC READY":
+        raise RuntimeError("Firmware upload requires PCSYNC. Run D2:>COMMS>PCSYNC on the Atari, wait for READY and keep it running. For Wi-Fi press W in PCSYNC.")
+
 def upload(port, path, name, area="TRANSFER", overwrite=False, progress=None):
     name = name.upper()
     if not re.fullmatch(r"[A-Z][A-Z0-9]{0,7}(\.[A-Z0-9]{1,3})?", name) or name in {"SERPART.TMP", "SERPART.BAK", "XFERPART.TMP"}:
@@ -70,16 +74,22 @@ def upload(port, path, name, area="TRANSFER", overwrite=False, progress=None):
         if not match:
             raise RuntimeError("Cannot establish installed firmware version")
         version=check_package(data,tuple(map(int,match.groups())),getattr(port,"wireless",False) is True)
+        require_pcsync(port)
+        next_check=time.monotonic()+1
         print("Validated update %d.%d.%d (upload only, no flash)" % version)
     started=False
     try:
         exchange(port,f"{'PUTR' if overwrite else 'PUT'} {area} {name} {len(data)} {zlib.crc32(data):08X}")
         started=True
         for pos in range(0,len(data),BLOCK):
+            if area=="UPDATE" and time.monotonic()>=next_check:
+                require_pcsync(port)
+                next_check=time.monotonic()+1
             block=data[pos:pos+BLOCK]
             exchange(port,f"DATA {pos} {block.hex()}")
             if progress:
                 progress(pos+len(block),len(data))
+        if area=="UPDATE":require_pcsync(port)
         exchange(port,"END")
         started=False
     except (Exception,KeyboardInterrupt):
