@@ -1,16 +1,16 @@
-# Pico 2 W · Wi-Fi 0.7.6
+# Pico 2 W · Wi-Fi 0.7.7
 
-Experimental Windows x64 and Atari XL/XE/XEGS build. Use a spare Pico 2 W and a copy of your SD card for commissioning. Keep your working Pico 2 and its firmware intact.
+Use a backed-up card for commissioning. Keep a known working firmware and disk image for recovery.
 
 ## Automatic connection
 
 With a valid WIFI.CFG at the SD root, AUTOCONNECT=YES (the default) starts the radio during Pico boot. The Pico polls the link while SIO is idle and retries dropped connections. Power cycle after editing WIFI.CFG. Set AUTOCONNECT=NO for manual use and press R in WIFI to join.
 
-Exiting an app or missing its three-second heartbeat closes its services. With automatic connection enabled, the radio stays associated. File sharing, FTP, Telnet, ping and NTP require their respective foreground commands. PCSYNC still controls remote firmware staging. The RS-232 MAX3232 interface remains supported.
+Exiting an app or missing its three-second heartbeat closes its services. With automatic connection enabled, the radio stays associated. File sharing, FTP, Telnet, ping and NTP require their respective foreground commands. PCSYNC still controls remote firmware staging.
 
 ## First installation on a new board
 
-1. Use a **new, blank Pico 2 W**. Disconnect the Atari, SD hardware and MIDI adapter. Connect the board to the PC by USB while holding BOOTSEL. Copy only PARTITION.UF2 to the BOOTSEL drive first. This changes the flash layout. Never apply it to the working Pico 2.
+1. Use a **new, blank Pico 2 W**. Disconnect the Atari, SD hardware and MIDI adapter. Connect the board to the PC by USB while holding BOOTSEL. Copy only PARTITION.UF2 to the BOOTSEL drive first. This changes the flash layout. Never repartition a working board during an ordinary upgrade.
 2. Disconnect, hold BOOTSEL and reconnect the Pico 2 W. Copy PICO2W.UF2. Disconnect USB before installing the board in the powered-off interface. Do not connect two power sources together.
 3. Put WIFI.CFG at the physical FAT32 SD card root alongside PICOHD.IMG. Edit SSID and PASSWORD in a plain-text editor. Use a 2.4 GHz WPA2 personal network with DHCP. The Australian radio setting is compiled in. Keep the file private, under 1,025 bytes, without a UTF-8 BOM. The password can contain spaces and equals signs.
 4. In the offline PICOHD File Manager, open a copy of your image. Select D2 then COMMS. Import the .COM files from the COMMS folder, save and safely eject the card. If the kit includes a prepared image, use it only when you want the v003 baseline instead of changes on your live card.
@@ -39,10 +39,10 @@ FTP supports one passive EPSV binary download at a time on port 21. Set FTP_HOST
 
 ## Wireless Windows File Manager
 
-Firmware 0.7.6 isolates incomplete UART input from the Wi-Fi handshake. A real open serial transfer or drive still blocks a new connection. If Windows reports SYNC STALE, check the Atari session before reconnecting.
+If Windows reports SYNC STALE, check the foreground Atari session and reconnect once sharing is ready.
 
 
-Use firmware 0.7.6 and PicoSIO-WiFi 1.1 together. [Installation and upgrade](../../README.md#wi-fi-file-manager-and-wifisync).
+Use firmware 0.7.7 and PicoSIO-WiFi 1.2 together. [Installation and upgrade](../../README.md#wi-fi-file-manager-and-wifisync).
 Keep the Wi-Fi password. Set FILE_MANAGER=YES and keep WIRELESS_UPDATE=NO for file transfers.
 Run WIFISYNC, or start PCSYNC and press W. Both display the Pico IP on launch and refresh after DHCP.
 Enter that address in Windows and click Connect. Press SELECT to exit when idle.

@@ -22,7 +22,6 @@ Source revision `ac610e830fa04e274543e31731c17e1e3f23a616`: all five GitHub Acti
 - [Chord Tutor](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/runs/49525638693) (including Song Tutor and Piano Tutor regression tests)
 - [Song Tutor](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/runs/49525638849)
 - [MIDI Jukebox](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/runs/49525638699)
-- [PicoSIO serial suite](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/runs/49525638683)
 - [PICOHD offline consolidation](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/runs/49525638665)
 
 [Compiled Chord Tutor V0.1 and 13 demo files](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/runs/49525638693/artifacts/16870444491). The suite integration is tested; the user's existing PICOHD v002 image remains unchanged. Real XEGS chord practice, demonstration playback and ESC restoration are not yet explicitly documented as tested.

@@ -1,12 +1,11 @@
 # BW-DOS 1.5 — PICO MIDI Edition
 
-**An Atari XL/XE/XEGS multifunction SIO system powered by Raspberry Pi Pico 2.** The original BW-DOS 1.5 kernel, authorship and historical releases are retained. Our new integration adds storage, native USB-MIDI, Windows development tools, RS-232 telecommunications and firmware updates.
+**Atari XL/XE/XEGS with Raspberry Pi Pico 2 W** · BW-DOS 1.5, SIO storage, USB-MIDI and Wi-Fi networking.
 
-**Current hardware-tested baseline:** Pico firmware **V0.5.6** · PicoSIO File Manager **V0.4.4** · PCSYNC **V1.0** · PCTERM **V0.1** — 14 December 2026.
+**Wi-Fi release 0.7.7** · Windows Wi-Fi File Manager 1.2 · PCSYNC 1.2 · PICOBUS 1.1. The previous 0.7.6 build demonstrated wireless D2 installation on hardware. Test this release on a backed-up system.
 
-**V0.5.8 MIDI candidate:** GM/GS SysEx output, unrelated manufacturer messages skipped by default; unchanged 64 KiB file limit and D1 protection. **V0.5.7 / File Manager V0.4.5:** staged serial writes to D2 DEV, D3 MUSIC and D4 WORK. D1/D8 stay read-only; new firmware and client required for D2/D3; hardware validation pending.
+The default image starts with `MAN HELP` only. Existing installations can keep their image and Wi-Fi settings. Updating firmware leaves files on the card in place. See the [image migration guide](DISKS/README.md#v003--organised-bw-dos-commands) to clean up a backup.
 
-> Main now contains the experimental integration. Hardware-tested features and source-only candidates are distinguished below. Experimental write and terminal capabilities remain opt-in build options; this is not a production-certified release.
 
 ## PICOHD v004 startup image
 
@@ -14,15 +13,15 @@
 
 ## Remote firmware updates require PCSYNC
 
-Pico 2 **0.6.9** and Pico 2 W **0.7.1** require an active Atari session for serial and Wi-Fi firmware uploads. Run `D2:>COMMS>PCSYNC` and wait for **READY**. For wireless uploads press **W** in PCSYNC 1.2. Leave it running until the Windows manager finishes staging. Press **SELECT** to exit, then run `D2:>TOOLS>PICOUPD` to review and install. [Setup, heartbeat and recovery](PICO/docs/pcsync-update.md).
+Use `D2:>COMMS>PCSYNC` and press **W**, or start `WIFISYNC`. Only enable `WIRELESS_UPDATE=YES` for staging on a trusted LAN. Exit sharing before confirming installation in PICOUPD. [Procedure and recovery](PICO/docs/pcsync-update.md).
 
-## Pico 2 W Wi-Fi · experimental 0.7.6
+## Pico 2 W Wi-Fi · 0.7.7
 
 [Installation and commands](PICO/docs/wifi.md) · [SD configuration template](PICO/firmware/wifi/WIFI.CFG.example) · [Firmware builds](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml) · [Atari and Windows builds](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi-client.yml)
 
 **BW-DOS clock** · Run `D1:>DOS>CLOCK.SYS ON` once per boot if needed, then `D2:>TOOLS>TIMESYNC`. [Sydney daylight saving and fixed UTC offsets](PICO/docs/wifi.md#bw-dos-clock).
 
-With `AUTOCONNECT=YES` in `WIFI.CFG`, the Pico 2 W joins at startup and stays connected after the Atari application exits. Open file sharing with **WIFISYNC** or **PCSYNC** then **W**. RS-232 remains available.
+With `AUTOCONNECT=YES` in `WIFI.CFG`, the Pico 2 W joins at startup and stays connected after the Atari application exits. Open file sharing with **WIFISYNC** or **PCSYNC** then **W**.
 
 | Command in D2:>COMMS | Operation |
 | --- | --- |
@@ -39,10 +38,10 @@ Use a spare Pico 2 W and a backed-up SD copy for commissioning. The Windows clie
 ### Wi-Fi File Manager and WIFISYNC
 
 Use the [Windows and Atari clients](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi-client.yml)
-with [Pico 2 W firmware 0.7.6](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml).
-The Windows 1.1 client and firmware use the WF2 LAN protocol and must be upgraded together.
+with [Pico 2 W firmware 0.7.7](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml).
+Windows versions 1.1 and 1.2 use the same WF2 protocol. Upgrading from 0.7.6 only requires the new firmware. Replace PICOBUS.COM in D2:>TOOLS for the updated dashboard.
 
-1. Back up the card. With power off, copy the newer ATARISIO.UPD into the
+1. Back up the card. For a first client installation, power off and copy the newer ATARISIO.UPD into the
    physical SD UPDATE folder. In the offline PICOHD File Manager, replace
    PCSYNC.COM, WIFISYNC.COM and WIFI.COM in `D2:>COMMS`. Save the image.
    Keep the existing Minimal startup and other files.
@@ -117,7 +116,7 @@ D1 stays read-only. Edits to D2–D4 stay in memory until saved. **Save As** cre
 
 ## PICOHD v003
 
-[Build a new image from your offline backup](DISKS/README.md#v003--organised-bw-dos-commands). BW-DOS starts without switching to D2:>TOOLS. Install music software in D2:>MUSIC, serial and terminal commands in D2:>COMMS, and utilities in D2:>TOOLS. Commands use .COM so you can type `D2:>MUSIC>JUKEBOX` or simply `JUKEBOX` from MUSIC. The original BW-DOS system remains on D1.
+[Build a new image from your offline backup](DISKS/README.md#v003--organised-bw-dos-commands). BW-DOS starts without switching to D2:>TOOLS. Install music software in D2:>MUSIC, Wi-Fi and terminal commands in D2:>COMMS, and utilities in D2:>TOOLS. Commands use .COM so you can type `D2:>MUSIC>JUKEBOX` or simply `JUKEBOX` from MUSIC. The original BW-DOS system remains on D1.
 
 ## MIDI Jukebox
 
@@ -143,7 +142,7 @@ Experimental firmware 0.6.6 adds shared profile selection. Use keys 1–7 for GA
 
 [6502 service reference and examples](PICO/docs/pico-bus.md) · [Native suite downloads](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/pico-ui.yml)
 
-The shared library provides 50 named SIO calls for MIDI, USB-MIDI, PC sync, RS-232 and GAIA. PICOBUS.XEX probes the services and demonstrates read-only background GAIA capture with keyboard control and validated replies. Use RETURN for capture, R for probes and ESC to leave. The capture replaces the previous GAIA session cache. Existing experimental 0.6.5 firmware is sufficient.
+The shared library provides 42 named SIO calls for MIDI, USB-MIDI, PC sync and GAIA. PICOBUS.COM probes the services and demonstrates read-only background GAIA capture with keyboard control and validated replies. Use RETURN for capture, R for probes and ESC to leave. The capture replaces the previous GAIA session cache. Existing experimental 0.6.5 firmware is sufficient.
 
 ## Shared Atari interface and build tools
 
@@ -159,11 +158,20 @@ GAIAEDIT V0.4 adds active control highlighting and selective ADSR redraw; GAIALI
 
 ## Hardware and circuit diagram
 
-![Atari XEGS Pico 2 SIO, MAX3232, microSD and USB-MIDI wiring](PICO/docs/images/pico-sio-rs232-wiring.svg)
+```mermaid
+flowchart LR
+  A[Atari XL / XE / XEGS] -->|DATA OUT and COMMAND| L[3.3 V input protection]
+  L -->|GP1 and GP2| P[Pico 2 W]
+  P -->|GP0| B[74HCT244N]
+  B -->|DATA IN| A
+  P <-->|Wi-Fi · TCP 2350| W[Windows File Manager]
+  P <-->|SPI0 · GP16 to GP19| D[microSD]
+  P <-->|USB host| M[USB-MIDI interface]
+```
 
-*Raspberry Pi Pico 2 multifunction Atari SIO interface: UART0 (GP0/GP1, COMMAND GP2) connects to the Atari through the documented 74HCT244N output circuit and protected inputs; UART1 (GP4/GP5) connects to the MAX3232 RS-232 interface. SPI0 serves the microSD and native USB host serves MIDI. Separate power supplies share signal ground.*
+The Pico 2 W uses UART0 for Atari SIO. The Windows client connects over the local Wi-Fi network while the Atari authorises sharing.
 
-[Detailed hardware wiring guide, physical pin numbers and electrical precautions](PICO/docs/hardware-wiring.md) · [RS-232 hardware](PICO/docs/pc-serial.md)
+[Hardware wiring, physical pin numbers and electrical precautions](PICO/docs/hardware-wiring.md)
 
 ## New features
 
@@ -198,23 +206,22 @@ GAIAEDIT V0.4 adds active control highlighting and selective ADSR redraw; GAIALI
 
 ### Windows development and file management
 
-- UART1/MAX3232 RS-232 PC link, protocol 2, 115200 baud, 8N1; routine development without removing the SD card.
-- PicoSIO Manager: connection and firmware probe, upload to FAT TRANSFER, MIDI and UPDATE; explicit overwrite.
-- PicoSIO File Manager V0.4.4: dual-pane Windows GUI, local/remote directories, drag-and-drop, multiple selection, uploads/downloads, progress/status, explicit overwrite, drive backup and Verify installed.
+- Windows Wi-Fi File Manager 1.2 connects to the IPv4 address shown by PCSYNC or WIFISYNC.
+- Browse, drag and drop, verify installed files or back up a partition.
 - Native BW-DOS browsing and downloads for D1–D4 and optional D8 using validated file maps and CRC-checked sector reads.
 - Experimental direct native D2–D4 file creation and overwrite in existing directories, including directory expansion; identical-file uploads skip filesystem modification.
 - IMPORT2.COM V0.5 / EXPORT2.COM V0.2: Atari-side binary exchange between FAT TRANSFER and BW-DOS, solid-block progress and automatic Atari cold start after successful IMPORT2 transfers, explicit Y/[N] overwrite with RETURN defaulting to No. [Latest IMPORT2 build](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/import2.yml).
-- XFERSYNC.XEX: manual new-files-only import from TRANSFER, not background synchronization or changed-file replacement.
-- PCSTAT.XEX firmware/protocol discovery; REBOOT.XEX invokes the Atari OS cold start (not Pico restart).
+- XFERSYNC.COM: manual new-files-only import from TRANSFER, not background synchronization or changed-file replacement.
+- REBOOT.COM starts the Atari OS again without restarting the Pico.
 - Python CLI tools and packaged Windows executables.
 
-[Windows transfer guide](PICO/docs/windows-transfer.md) · [Deployment](PICO/docs/pc-deploy.md) · [Native browsing](PICO/docs/pc-hd-050.md) · [IMPORT2/EXPORT2](PICO/atari/bwtools/transfer/README.md)
+[Windows transfer guide](PICO/docs/windows-transfer.md) · [IMPORT2/EXPORT2](PICO/atari/bwtools/transfer/README.md)
 
 | Drive | Purpose | Windows access |
 | --- | --- | --- |
 | D1 | SYSTEM | Read-only |
-| D2 | DEV | Experimental native create/overwrite (V0.5.7 candidate) |
-| D3 | MUSIC | Experimental native create/overwrite (V0.5.7 candidate) |
+| D2 | DEV | Experimental native create/overwrite |
+| D3 | MUSIC | Experimental native create/overwrite |
 | D4 | WORK | Experimental native create/overwrite |
 | D8 | Removable ATR | Read-only |
 | SD TRANSFER | FAT exchange | Upload/download, explicit overwrite |
@@ -226,28 +233,15 @@ Windows restrictions are separate from normal Atari DOS writes. D2–D4 transact
 - Exclusive read-to-stage lock handoff; normal SIO blocked during Windows maintenance.
 - Allocation graph checks, protected-entry and boot-file checks, copy-on-write replacement allocation, exact original-sector and disk-identity validation.
 - CRC-verified staging, old/new sector journal, per-sector sync/readback, fail-closed handling of invalid or torn sectors.
-- PCSYNC.XEX V1.0: foreground maintenance mode, SELECT cancellation, automatic journal installation and Atari cold start for changed uploads; identical files do not trigger reboot.
+- PCSYNC.COM V1.2: foreground maintenance mode, SELECT cancellation, automatic journal installation and Atari cold start for changed uploads; identical files do not trigger reboot.
 - Canonical ATR partition backup with CRC checks and SHA256; offline BW-DOS checker; independent installed-file byte comparison.
 - Incomplete staging timeout and ABORT cleanup. V0.5.4 hardware tests verified eight candidate sectors unchanged, allocation graph valid and fresh staging available.
 - Boot rollback of an armed journal. V0.5.5 controlled physical test restored all eight candidate sectors byte-for-byte after one synchronised metadata-sector change and Pico restart; probe absent, allocation graph valid.
-- Opt-in rollback fault-injection utility for disposable media, disabled in current terminal candidate.
+- Opt-in rollback fault-injection utility for disposable media, disabled in current release.
 
-**Experimental:** keep full verified backups. Controlled rollback does not guarantee recovery from arbitrary SD or power failure. Without a successful PCSYNC handshake, cold power-cycle both devices after accepted native D2–D4 staging before accessing disks. Do not downgrade or remove unresolved journals. Post-rollback normal new-file installation remains a separate validation gate.
+**Experimental.** Back up the complete card before editing disk images. If confirmation is lost, check the installation status before retrying.
 
-[PCSYNC](PICO/docs/pcsync-054.md) · [Native write design](PICO/docs/pc-hd-051.md) · [Physical rollback record](PICO/docs/pc-rollback-055.md)
-
-### RS-232 telecommunications
-
-- [Windows serial-to-Telnet gateway](PICO/tools/telnet/README.md): VT100/80×24, adjustable pacing, live ASCII Star Wars demonstrated at 9600 baud with 960 chars/s configured. 19200 profile experimental; transport fault investigation pending.
-
-- PCTERM.XEX V0.1: native 40-column plain-text serial terminal, keyboard transmission, CR/LF conversion and Backspace mapping.
-- Real Atari/Pico/MAX3232 communication with PuTTY on Windows demonstrated at 9600 baud, 8N1.
-- Optional raw SIO terminal transport: firmware selections 4800/9600/19200, 4096-entry interrupt receive ring, sticky receive error reporting.
-- Exclusive UART ownership; raw data bypasses PC deployment parser. SELECT exit and ten-second lease timeout enter quarantine; sustained throughput and physical exit testing remain outstanding.
-- Disconnect remote transmitter before boot/deployment; connect after terminal READY. After exit, disconnect remote host and cold restart before restoring PC transfer. The shared UART cannot serve terminal and PC transfers simultaneously.
-- Ice-T PICO V0.4: lean native 80-column VT100/basic ANSI terminal, 9600 8N1 hardware demonstrated (including ASCII Star Wars via Telnet), optional 19200 8N1 initial communication demonstrated, transport abort under animation load, XEGS-specific memory layout and serial OPEN diagnostics. VT102/VT52 extensions excluded. [Port and build instructions](PICO/atari/icet-pico/README.md).
-
-[Terminal design, build and hardware record](PICO/docs/rs232-terminal.md)
+[PCSYNC](PICO/docs/pcsync-update.md) · [Wi-Fi setup](PICO/docs/wifi.md)
 
 ### Atari graphics demonstrations
 
@@ -256,12 +250,12 @@ Windows restrictions are separate from normal Atari DOS writes. D2–D4 transact
 ### Firmware updates and development infrastructure
 
 - [PICOUPD.COM V0.3](PICOUPD/README.md) verifies the new Pico firmware version and reads D1 before automatically cold-starting the Atari. A single Y confirms both flashing and restart.
-- PCSYNC-controlled serial and Wi-Fi staging of ATARISIO.UPD to FAT UPDATE, followed by explicit Atari-side installation. No routine SD removal or programming cable required.
+- PCSYNC-controlled Wi-Fi staging of ATARISIO.UPD to FAT UPDATE, followed by explicit Atari-side installation. No routine SD removal or programming cable required.
 - Versioned firmware library, Pico SDK/CMake/Ninja build scripts, Python 6502 XEX generators, host tests, GitHub Actions firmware and Windows build artifacts.
-- Optional experimental native D2–D4 write, rollback-injection and raw terminal build switches; default safety gates retained.
+- D2–D4 image writes use a journal. Fault injection is disabled in release builds.
 - Original Atari-XE-Midi-Player repository remains frozen. All integration work belongs here.
 
-[Firmware library](PICOUPD/README.md) · [Pico integration](PICO/README.md) · [PC suite](PICO/docs/pc-suite.md)
+[Firmware library](PICOUPD/README.md) · [Pico integration](PICO/README.md)
 
 ## Current status and roadmap
 
@@ -270,28 +264,21 @@ Windows restrictions are separate from normal Atari DOS writes. D2–D4 transact
 | PICOHD boot and direct MIDI playback | Hardware demonstrated |
 | MIDI Jukebox V0.5 | Real XEGS: ZIGGY.MID playing, multicoloured velocity bars and four-colour reference strip, clear ROM font, blue display and selected-track highlighting. |
 | Basic MIDI reception and live piano | Hardware demonstrated |
-| Windows serial exchange and D4 PCSYNC installation/cold boot | Hardware demonstrated, experimental |
+| Wireless D2 installation | Demonstrated on 0.7.6 with the Windows 1.1 client |
 | Staging timeout/ABORT and controlled armed-journal rollback | Hardware demonstrated |
-| PCTERM plain-text PuTTY serial terminal | Hardware demonstrated |
+| Native Telnet | 40 columns and experimental 80 × 25 |
 | AXIOM extended performance, recording, loop and MIDI save/load | Source implemented; physical commissioning incomplete |
-| Protected native Windows writes to D2/D3 | Planned |
-| Ice-T PICO 80-column VT100/basic ANSI | V0.4 ICET100.XEX initial hardware operation confirmed at 9600 baud |
-| Ice-T VT102/VT52 extensions | Not required; excluded from active build |
 | RASTER Music Tracker MIDI adaptation, native sequencer, composition and overdubbing | Planned |
 
-## Build the integrated candidate
+## Build a clean Pico 2 W release
 
-From repository root, with the established Windows Pico SDK 2.3.0 / ARM GCC / CMake / Ninja / pico_fatfs toolchain:
+From the repository in `D:\downloads\Atari-XE-XEGS-BW-DOS`, use PowerShell with Git, Python, Node.js, CMake, Ninja and the ARM toolchain available.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File PICO/tools/build_pc_suite.ps1 -Minor 5 -Patch 6 -BuildDir build-pc-056-terminal -ExperimentalHDWrite -Terminal -WindowsExe
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Rebuild-2W.ps1 -FromScratch
 ```
 
-This deliberately enables experimental D4 writes and raw serial terminal for the commissioning profile, not rollback injection. Omit those optional switches for a build without those experimental capabilities. Use a verified backup and disposable SD copy for commissioning, confirm no pending/recovery journal before updating, and follow the [terminal](PICO/docs/rs232-terminal.md) and [PCSYNC](PICO/docs/pcsync-054.md) procedures. The updater requires a strictly newer firmware version for installation; do not reinstall an equal-version candidate.
-
-## SD MIDI exchange — File Manager V0.4.6 / firmware V0.5.10
-
-The Windows two-pane File Manager adds SD MIDI (`0:/MIDI/`) for direct .MID upload/download and listing, with existing CRC, overwrite and storage safeguards. No PICOHD rebuild. V0.5.10 required for the new remote listing/download; legacy TRANSFER and D1–D4/D8 behaviour unchanged. [Serial documentation](PICO/docs/pc-serial.md#v0510--file-manager-v046--sd-midi-exchange). Physical commissioning pending.
+This creates a separate clean image with empty user volumes. Keep your populated card and backup. For an offline migration, use `-BaseImage D:\downloads\PICOHD.IMG` in place of `-FromScratch`.
 
 ## Tutor installation and GAIA keyboard
 
@@ -309,7 +296,6 @@ Download the [PICO UI suite](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/a
 
 [CHORDTUT.XEX](PICO/docs/chord-tutor.md) — shares SONGTUT's high-resolution 61-key keyboard, automatic advancement, demonstration playback and clean DOS exit. Six white-key triads within C3–B3, three practice sets including C–G–Am–F, exact three-note hold/release scoring and right-hand fingering. Demo loading uses firmware 0.6.8. Hardware testing pending.
 
-**15 December 2026 build checkpoint:** [Chord Tutor V0.1 build](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/runs/49525638693) and all four related workflows (Song Tutor, MIDI Jukebox, PicoSIO serial suite and PICOHD offline consolidation) passed at source revision `ac610e8`. Existing PIANOTUT tests also passed in the tutor build. [Compiled CHORDTUT and MIDI demonstrations](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/runs/49525638693/artifacts/16870444491). Hardware commissioning remains separate from automated tests.
 
 ## Pico Piano Tutor V0.3
 
@@ -317,23 +303,22 @@ Download the [PICO UI suite](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/a
 
 ## Historical PICOHD image v002
 
-[Offline local image builder](DISKS/README.md#v002--consolidated-local-image-candidate) retains the existing four 65,535-sector partitions, rebuilds current Atari applications into D2:>TOOLS, extends D1 STARTUP.BAT for the tools working directory while keeping D1:>DOS command search, and preserves D3/D4. FAT32 /MIDI remains separate. D1 serial write protection is unchanged. On 15 December 2026 the Windows 11 build passed host validation: 31 XEX files in D2:>TOOLS, 11 optional files skipped for incompatible names, D3/D4 identical to v001, and the SD backup reported complete. [Actual v002 build record and SHA-256 inventory](DISKS/build-records/picohd-v002.json). Physical startup and on-card checksum remain to be explicitly verified.
+[Offline local image builder](DISKS/README.md#v002--consolidated-local-image-candidate) retains the existing four 65,535-sector partitions, rebuilds current Atari applications into D2:>TOOLS, extends D1 STARTUP.BAT for the tools working directory while keeping D1:>DOS command search, and preserves D3/D4. FAT32 /MIDI remains separate. D1 write protection is unchanged. On 15 December 2026 the Windows 11 build passed host validation: 31 XEX files in D2:>TOOLS, 11 optional files skipped for incompatible names, D3/D4 identical to v001, and the SD backup reported complete. [Actual v002 build record and SHA-256 inventory](DISKS/build-records/picohd-v002.json). Physical startup and on-card checksum remain to be explicitly verified.
 
 ## Real-hardware milestones
 
-[Milestone gallery](PICO/docs/milestone-gallery.md) · [13 December checkpoint](PICO/docs/checkpoint-2026-12-13.md) · [PCSYNC](PICO/docs/pcsync-054.md) · [Rollback](PICO/docs/pc-rollback-055.md) · [Terminal](PICO/docs/rs232-terminal.md)
+[Milestone gallery](PICO/docs/milestone-gallery.md) · [13 December checkpoint](PICO/docs/checkpoint-2026-12-13.md)
 
-The V0.5.6 experimental branch [CI build](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/runs/49256302227) passed. Main integration retains the full development history and CI; it does not imply every optional feature has been physically validated.
 
 ## Credits and related projects
 
 ### Atari 800 Emulator in a terminal or console
 
-[Ivo van Poorten — AtariTerm](https://github.com/ivop/atariterm). GPL-2.0. A host-side Atari 800 emulator that renders its Atari display in a VT100/ANSI terminal or console; a useful related project, rather than a native Atari serial terminal.
+[Ivo van Poorten — AtariTerm](https://github.com/ivop/atariterm). GPL-2.0. A host-side Atari 800 emulator that renders its Atari display in a VT100/ANSI terminal or console.
 
 ### Ice-T XE - Telecommunications Software for the Atari 8-bit.
 
-[Itay Chamiel — Ice-T](https://github.com/itaych/Ice-T). GPL-3.0. Native 80-column Atari terminal software with VT102 and ANSI (VT52 not required) emulation. The upstream 48K edition is the proposed starting point for the stock 64K XEGS port. Original authorship and licence must be retained in any distributed derivative.
+[Itay Chamiel — Ice-T](https://github.com/itaych/Ice-T). GPL-3.0. A historical reference for Atari terminal development.
 
 ### MIDI and development references
 

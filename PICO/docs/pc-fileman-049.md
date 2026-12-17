@@ -1,9 +1,0 @@
-# V0.4.9 development candidate — no SD removal
-
-Preserve the hardware-validated V0.4.8 image and clients. V0.4.9 retains PING protocol 2 and adds LIST index, GET name, READ offset, CLOSE (CRC32), and SIO $6D/$67 indexed listing. Remote listing is flat, Atari-compatible 8.3 names only (no reserved staging files), max 1023 entries; no concurrent directory mutation during browsing/sync. Read sessions lock SIO like uploads, with the existing timeout and ABORT. Keep Atari at DOS prompt during PC operations. No raw PICOHD writes.
-
-Build using the existing Windows suite with -Patch 9 -BuildDir build-pc-049. Inspect build/test results and package before deploying. Use the verified V0.4.8 CLI to stage UPDATE/ATARISIO.UPD over COM12; confirm V0.4.9 in Atari PICOUPD before flashing. Keep a recovery backup. Launch python PICO/tools/pc_fileman.py from repository root. Two panes, selection, buttons/Enter or drag between panes, explicit overwrite, checked downloads. Old pc_manager.py remains available for MIDI and update uploads.
-
-XFERSYNC.XEX is initial **manual, new-files-only** Atari sync. Create D4:>TRANSFER> using BW-DOS MD before running; do not run during PC transfers. Upload XFERSYNC.XEX using the existing CLI, import it into D2 using IMPORT2 and execute after the PC has finished. It uses standard DOS CIO, lists FAT files via SIO, copies missing names and skips existing names. No automatic overwrite, deletion, CRC comparison of Atari destination, or background polling. Failure may leave a partial new file (existing IMPORT2 behavior); inspect/remove that partial file before retry. Test on backed-up D4 and verify import paths, multiple files, existing files, disk full and cold boot. Next stage: verified changed-file replacement and coordination with PC transfers.
-
-Candidate source and host mock tests only until CI and real hardware results are available.

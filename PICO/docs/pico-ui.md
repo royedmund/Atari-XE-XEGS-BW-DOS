@@ -35,7 +35,7 @@ Register new builders and regression scripts in build_pico_suite.py. Check scree
 
 ## Initial coverage
 
-The 13 full-screen applications are GAIADIAG, GAIADUMP, GAIAVIEW, GAIAEDIT, GAIALIB, GAIASTUD, MIDIMON, PIANO, AXIOM, JUKEBOX, PIANOTUT, SONGTUT and CHORDTUT. IMPORT2, EXPORT2 and XFERSYNC use the console variant. IMPNEW is an alias for IMPORT2. Other clients, including firmware maintenance, serial terminal and the Windows file manager, retain their own interfaces.
+The 13 full-screen applications are GAIADIAG, GAIADUMP, GAIAVIEW, GAIAEDIT, GAIALIB, GAIASTUD, MIDIMON, PIANO, AXIOM, JUKEBOX, PIANOTUT, SONGTUT and CHORDTUT. IMPORT2, EXPORT2 and XFERSYNC use the console variant. IMPNEW is an alias for IMPORT2. Other clients, including firmware maintenance, Wi-Fi terminal and the Windows file manager, retain their own interfaces.
 
 Compared with branch revision 3d34880 the 16 distinct XEX files total 138,134 bytes versus 169,342 previously. This comparison excludes IMPNEW. The figures describe file sizes. Fixed buffers and load addresses still reserve memory at runtime.
 
