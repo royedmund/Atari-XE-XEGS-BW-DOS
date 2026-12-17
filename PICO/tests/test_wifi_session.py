@@ -29,17 +29,33 @@ static const char text[]="SSID=Lab\nPASSWORD=demo-pass\nFILE_MANAGER=YES\n"
 #define tcp_nagle_disable(...)
 #define tcp_new() NULL
 #define tcp_connect(...) 0
+typedef uint8_t u8_t;
+struct raw_pcb {int dummy;};
+static struct raw_pcb probe;
+static ip_addr_t router=1;
+static int freed;
+#define ip_addr_cmp(a,b) (*(a)==*(b))
+#define ip_addr_isany(ip) 0
+#define ip_addr_ismulticast(ip) 0
+#define ip4_addr_isbroadcast(...) 0
+#define netif_ip4_gw(...) (&router)
+#define inet_chksum(...) 0
+#define raw_new(...) (&probe)
+#define raw_recv(...)
+#define raw_sendto(...) 0
+#define raw_remove(...) freed++
 #define pbuf_free(...)
-#define pbuf_copy_partial(...) 0
-#define pbuf_alloc(...) NULL
-#define pbuf_take(...)
+#define pbuf_copy_partial(p,b,n,o) (memcpy(b,(uint8_t*)(p)->payload+(o),n),n)
+static struct pbuf packet;
+#define pbuf_alloc(...) (&packet)
+#define pbuf_take(...) 0
 #define udp_new() NULL
 #define udp_connect(...) 0
 #define udp_recv(...)
 #define udp_send(...)
 #define udp_remove(...)
 #define dns_gethostbyname(...) (lookups++,ERR_INPROGRESS)
-#define time_us_64() now
+static uint64_t time_us_64(void){return now;}
 #define get_rand_64() 1
 #define cyw43_arch_init_with_country(...) (starts++,0)
 #define cyw43_arch_gpio_put(...)
@@ -61,26 +77,42 @@ int main(void){
     assert(!wifi_active&&!starts);
     assert(!wifi_reply(0,88,out)&&!wifi_reply(7,88,out));
     assert(!starts&&!files);
+    wifi_boot();wifi_poll(true);
+    assert(ready&&online&&!wifi_active&&!files&&!lookups&&starts==1);
     assert(wifi_reply(5,88,out));wifi_poll(true);
     assert(starts==1&&!files&&!lookups);
     assert(wifi_reply(0,89,out)&&out[5]==6&&out[16]=='1'-32);
     assert(wifi_reply(7,88,out));wifi_poll(true);assert(files);
     assert(wifi_reply(7,88,out));wifi_poll(true);assert(files);
     now=3000001;wifi_poll(true);
-    assert(!wifi_active&&stops==1&&!files);
+    assert(!wifi_active&&stops==0&&online&&!files);
     assert(wifi_reply(4,88,out));wifi_poll(true);
-    assert(!files&&!lookups);assert(wifi_reply(2,89,out));assert(stops==2&&!wifi_active);
+    assert(!files&&!lookups);assert(wifi_reply(2,89,out));assert(stops==0&&online&&!wifi_active);
     assert(wifi_reply(6,88,out));wifi_poll(true);
-    assert(lookups==1&&!files);wifi_poll(false);assert(stops==3);
+    assert(lookups==1&&!files);wifi_poll(false);assert(stops==0&&online);
     assert(wifi_reply(8,88,out));wifi_poll(true);assert(!gets);
     assert(wifi_reply(9,89,out));assert(gets==1);
-    assert(wifi_reply(2,88,out));assert(stops==4&&!wifi_active);
+    assert(wifi_reply(2,88,out));assert(stops==0&&online&&!wifi_active);
+    assert(wifi_reply(10,88,out));wifi_poll(true);
+    assert(wifi_reply(155,91,out));assert(echo_pcb&&echo_limit);
+    uint8_t bytes[36]={0x45};
+    struct pbuf response={.tot_len=36,.payload=bytes};
+    memcpy(bytes+20,echo_packet,16);bytes[20]=0;bytes[27]^=1;
+    assert(!echo_rx(NULL,&probe,&response,&router));
+    bytes[27]^=1;now+=1700;
+    assert(echo_rx(NULL,&probe,&response,&router));
+    wifi_poll(true);assert(freed==1&&strstr(echo_result,"1.7 MS"));
+    assert(wifi_reply(0,88,out));assert(wifi_reply(155,91,out));
+    now+=2000000;assert(wifi_reply(0,88,out));now+=1100000;
+    wifi_poll(true);assert(!echo_pcb&&strstr(echo_result,"TIMED OUT"));
+    assert(wifi_reply(2,89,out));assert(!wifi_active&&online&&!files);
+    cfg.automatic=false;wifi_stop();assert(!ready&&stops==1);
 }
 '''
 if __name__=='__main__':
     with tempfile.TemporaryDirectory() as td:
         root=Path(td)
-        for stub in ['ff.h','pico/cyw43_arch.h','pico/rand.h','lwip/tcp.h','lwip/udp.h','lwip/netif.h','lwip/dns.h']:
+        for stub in ['lwip/raw.h','lwip/inet_chksum.h','ff.h','pico/cyw43_arch.h','pico/rand.h','lwip/tcp.h','lwip/udp.h','lwip/netif.h','lwip/dns.h']:
             (root/stub).parent.mkdir(parents=True,exist_ok=True)
             (root/stub).touch()
         (root/'test.c').write_text(FAKES)

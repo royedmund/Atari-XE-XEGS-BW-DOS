@@ -371,6 +371,9 @@ int main(void)
 #endif
 #ifdef ATARI_PC_SERIAL
     pc_serial_init();
+#ifdef ATARI_WIFI
+    wifi_boot();
+#endif
 
 #endif
     /* Wait for an idle bus rather than starting mid-command. */
@@ -387,7 +390,7 @@ int main(void)
 #endif
             pc_serial_poll(allowed);
 #ifdef ATARI_WIFI
-            if(wifi_active && gpio_get(CMD_PIN))wifi_poll(allowed);
+            if(gpio_get(CMD_PIN))wifi_poll(allowed);
 #endif
 #endif
         }

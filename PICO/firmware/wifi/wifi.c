@@ -27,6 +27,7 @@ static uint8_t last_tag,last_arg,cache[48];
 static char endpoint[40];
 static unsigned length,mode;
 static bool editing;
+#include "echo.h"
 
 static void drop(const char *msg){
     if(client){tcp_arg(client,NULL);tcp_err(client,NULL);tcp_recv(client,NULL);tcp_abort(client);}
@@ -120,17 +121,21 @@ bool wifi_active;
 static bool serve;
 static uint64_t lease;
 void wifi_stop(void){
+    echo_cancel();
     ftp_stop();
     wifi_files(false,false,NULL,false);
     drop("RETURN CONNECT");
     clock_gen++;
     if(ntp){udp_remove(ntp);ntp=NULL;}
+    wifi_active=serve=false;mode=0;
+    if(ready&&cfg.automatic)return;
     if(ready)cyw43_arch_deinit();
     ready=online=want=wifi_active=serve=false;
     retry=0;state="CHECK WIFI.CFG";
     memset(&cfg,0,sizeof cfg);
 }
-static void wifi_start(void){
+static void wifi_start(bool boot){
+    if(ready)return;
     static FIL file;
     static char data[1025];
     UINT n=0;
@@ -139,15 +144,21 @@ static void wifi_start(void){
     f_close(&file);
     bool valid=code==FR_OK&&n<sizeof data&&!memchr(data,0,n)&&parse_settings(&cfg,data);
     memset(data,0,sizeof data);
-    if(!valid)return;
+    if(!valid||(boot&&!cfg.automatic))return;
     state="RADIO ERROR";
     if(cyw43_arch_init_with_country(CYW43_COUNTRY_AUSTRALIA))return;
     cyw43_arch_enable_sta_mode();
     cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN,1);
     ready=true;want=cfg.automatic;state="OFFLINE";
 }
+void wifi_boot(void){wifi_start(true);}
 void wifi_poll(bool allowed){
-    if(!allowed||time_us_64()>lease){wifi_stop();return;}
+    if(wifi_active&&(!allowed||time_us_64()>lease))wifi_stop();
+    static uint64_t next_idle;
+    if(!wifi_active){
+        if(!ready||time_us_64()<next_idle)return;
+        next_idle=time_us_64()+2000;
+    }
     if(!ready)return;
     cyw43_arch_poll();
     uint64_t now=time_us_64();
@@ -166,6 +177,8 @@ void wifi_poll(bool allowed){
         if(timeout&&now>=timeout)drop("TIMEOUT");
         if(tx_error){drop("SEND FAILED");tx_error=false;}
     }
+    if(!wifi_active)return;
+    if(mode==4)echo_poll(now);
     if(mode==3){if(online)ftp_poll();else ftp_stop();}
     wifi_files(allowed,online&&serve&&cfg.files,cfg.key,cfg.updates);
 }
@@ -187,8 +200,8 @@ static void key(uint8_t c){
 bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
     if((tag&0xfc)!=0x58)return false;
     if(!wifi_active){
-        if((tag&2)||(arg!=4&&arg!=5&&arg!=6&&arg!=8))return false;
-        wifi_start();wifi_active=true;last_tag=0;
+        if((tag&2)||(arg!=4&&arg!=5&&arg!=6&&arg!=8&&arg!=10))return false;
+        wifi_start(false);wifi_active=true;last_tag=0;
     }
     if(!(tag&2)&&arg>=4&&arg<=6&&tag!=last_tag){
         serve=false;
@@ -198,12 +211,26 @@ bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
     if(tag==last_tag&&arg==last_arg){memcpy(out,cache,48);return true;}
     last_tag=tag;last_arg=arg;
     memset(out,0,48);memcpy(out,"WF1",3);
-    if(tag&2){if(mode==1)key(arg);}
+    if(tag&2){
+        if(mode==1)key(arg);
+        else if(mode==4){
+            if(arg==155)echo_begin(endpoint);
+            else if(arg==27){echo_cancel();length=0;endpoint[0]=echo_result[0]=0;}
+            else if(!echo_limit){
+                if(arg==126&&length)length--;
+                if(arg>=33&&arg<126&&length<39)endpoint[length++]=arg;
+                endpoint[length]=echo_result[0]=0;
+            }
+        }
+    }
     else if(arg==1){want=true;retry=0;}
     else if(arg==2){wifi_stop();mode=0;}
     else if(arg==7&&mode==0){
         serve=cfg.files&&!serve;
         if(!serve)wifi_files(false,false,NULL,false);
+    }
+    else if(arg==10){
+        mode=4;want=true;length=0;endpoint[0]=echo_result[0]=0;
     }
     else if(arg==8){mode=3;want=true;}
     else if(arg==9&&mode==3&&online)ftp_begin(&cfg);
@@ -219,11 +246,15 @@ bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
         switch(row++%5){
         case 0:out[5]=4;snprintf(line,sizeof line,"WI-FI   %s",state);break;
         case 1:out[5]=6;snprintf(line,sizeof line,"IP      %s",online&&netif_default?ip4addr_ntoa(netif_ip4_addr(netif_default)):"-");break;
-        case 2:out[5]=8;if(mode==2||utc)clock_text(line);break;
+        case 2:out[5]=8;
+            if(mode==0&&online&&netif_default)snprintf(line,sizeof line,"GATEWAY %s",ip4addr_ntoa(netif_ip4_gw(netif_default)));
+            else if(mode==2||utc)clock_text(line);
+            break;
         case 3:out[5]=13;if(mode==1)snprintf(line,sizeof line,"%s",editing||*endpoint?endpoint:cfg.host);
+               else if(mode==4)snprintf(line,sizeof line,"%s",*endpoint?endpoint:"LOCAL GATEWAY");
                else if(mode==3)snprintf(line,sizeof line,"%.39s",cfg.path);
                else if(!mode)snprintf(line,sizeof line,"FILE MANAGER   %s",serve?"ACTIVE":cfg.files?"OFF":"NOT CONFIGURED");break;
-        default:out[5]=16;snprintf(line,sizeof line,"%s",mode==1?session:mode==3?ftp_status():"");break;
+        default:out[5]=16;snprintf(line,sizeof line,"%s",mode==1?session:mode==3?ftp_status():mode==4?echo_result:"");break;
         }
         for(unsigned i=0;i<40&&line[i];i++)out[8+i]=line[i]<96?line[i]-32:line[i];
     }
