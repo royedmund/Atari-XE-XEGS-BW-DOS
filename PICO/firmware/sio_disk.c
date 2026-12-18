@@ -136,9 +136,30 @@ void sio_disk_mount(void){
         for(unsigned i=0;i<DRIVE_COUNT;i++){drives[i].mounted=false;drives[i].writable=false;}
     }
 }
-static bool read_sector(disk_unit *d,FSIZE_t pos,uint8_t *p,uint16_t len){
+/* Record seek/read FRESULT separately; retain the latest failure in RAM.
+ * Do not remount, clear a sticky FatFs error or write to recover a probe. */
+static uint8_t last_read_error;
+static uint8_t sector_result(disk_unit *d,FSIZE_t pos,uint8_t *p,uint16_t len){
     UINT n=0;
-    return f_lseek(d->file,pos)==FR_OK && f_read(d->file,p,len,&n)==FR_OK && n==len;
+    FRESULT rc=f_lseek(d->file,pos);
+    if(rc!=FR_OK)return (uint8_t)(0x40u|rc);
+    rc=f_read(d->file,p,len,&n);
+    if(rc!=FR_OK)return (uint8_t)(0x80u|rc);
+    return n==len?0:0xfc;
+}
+static bool read_sector(disk_unit *d,FSIZE_t pos,uint8_t *p,uint16_t len){
+    uint8_t rc=sector_result(d,pos,p,len);
+    if(rc)last_read_error=rc;
+    return rc==0;
+}
+uint8_t sio_disk_last_read_error(void){return last_read_error;}
+uint8_t sio_disk_probe_d1(void){
+    disk_unit *d=get_unit(1);uint64_t pos;uint16_t len;
+    uint8_t data[256];
+    if(!d||!d->mounted||!atr_sector(&d->geom,1,&pos,&len))return 0xfd;
+    uint8_t rc=sector_result(d,(FSIZE_t)(d->base+pos),data,len);
+    if(rc)last_read_error=rc;
+    return rc;
 }
 bool sio_disk_geometry(unsigned unit,uint32_t *sectors,uint16_t *sector_size){
     disk_unit *d=get_unit(unit);

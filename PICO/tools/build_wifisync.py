@@ -77,7 +77,7 @@ def build(manual=False):
     status('READY   /   CONNECT FROM WINDOWS');jump('pause')
     L('config');status('SET FILE_MANAGER=YES IN WIFI.CFG');jump('pause')
     L('waiting');status('WAITING FOR WI-FI');jump('pause')
-    L('retry');status('LINK LOST / RETRYING');jump('pause')
+    L('retry');status('LINK LOST / SELECT TO CANCEL');A(0xad,0xd01f);I(0x29,2);far(0xf0,'cancel');jump('pause')
     L('install');status('INSTALLING IMAGE CHANGES');jump('pause')
     L('cancel')
     cmd(2);far(0xf0,'pause')

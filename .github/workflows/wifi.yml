@@ -1,8 +1,8 @@
-name: Pico 2 W Wi-Fi
+name: Pico 2 W diagnostic 0.7.15
 on:
   workflow_dispatch:
   push:
-    branches: [main, wifi-on-demand]
+    branches: [wifi-diagnostic-0715]
     paths:
       - 'PICO/firmware/**'
       - '.github/workflows/wifi.yml'
@@ -22,6 +22,7 @@ jobs:
           cc -Wall -Wextra -Werror PICO/tests/local_peer_test.c -o /tmp/peer && /tmp/peer
           python3 PICO/tests/test_midi_demand.py
           python3 PICO/tests/test_wifi_session.py
+          python3 PICO/tests/test_wifi_disk_probe.py
           python3 PICO/tests/test_wifi_dispatch.py
       - name: Install established Pico 2 W toolchain
         run: |
@@ -35,7 +36,7 @@ jobs:
         run: |
           export PICO_SDK_PATH="$RUNNER_TEMP/pico-sdk"
           mkdir release
-          cmake -S PICO/firmware -B build-w -G Ninja -DPICO_BOARD=pico2_w -DPICO_FATFS_PATH="$RUNNER_TEMP/pico_fatfs" -DATARI_BUILD_UPDATER=ON -DATARI_UPDATE_FLASH=ON -DATARI_UPDATE_TBYB=OFF -DATARI_DISK_WRITE=ON -DATARI_SD_PLAYER=ON -DATARI_TRACKER=ON -DATARI_FOUR_DRIVES=ON -DATARI_PICOHD=ON -DATARI_MIDIMON=ON -DATARI_GAIA_STUDIO=ON -DATARI_FILE_TRANSFER=ON -DATARI_FW_MAJOR=0 -DATARI_FW_MINOR=7 -DATARI_FW_PATCH=13 -DATARI_HD_EXPERIMENTAL_WRITE=ON -DATARI_HD_ROLLBACK_TEST=OFF -DATARI_SMF_RAW_SYSEX=OFF
+          cmake -S PICO/firmware -B build-w -G Ninja -DPICO_BOARD=pico2_w -DPICO_FATFS_PATH="$RUNNER_TEMP/pico_fatfs" -DATARI_BUILD_UPDATER=ON -DATARI_UPDATE_FLASH=ON -DATARI_UPDATE_TBYB=OFF -DATARI_DISK_WRITE=ON -DATARI_SD_PLAYER=ON -DATARI_TRACKER=ON -DATARI_FOUR_DRIVES=ON -DATARI_PICOHD=ON -DATARI_MIDIMON=ON -DATARI_GAIA_STUDIO=ON -DATARI_FILE_TRANSFER=ON -DATARI_FW_MAJOR=0 -DATARI_FW_MINOR=7 -DATARI_FW_PATCH=15 -DATARI_HD_EXPERIMENTAL_WRITE=ON -DATARI_HD_ROLLBACK_TEST=OFF -DATARI_SMF_RAW_SYSEX=OFF
           cmake --build build-w --target atari_sio_updater
           cp build-w/atari_sio_updater.uf2 release/PICO2W.UF2
           arm-none-eabi-size build-w/atari_sio_updater.elf
@@ -44,9 +45,11 @@ jobs:
           cmake -S PICO/firmware -B build-w -DATARI_UPDATE_TBYB=ON
           cmake --build build-w --target atari_sio_updater
           python3 PICO/tools/package_wifi.py build-w/atari_sio_updater.bin release/ATARISIO.UPD
+          python3 -c "import sys; sys.path.insert(0,'PICO/tools'); from build_wifi import build; from pathlib import Path; Path('release/WIFIDIAG.COM').write_bytes(build('WIFIDIAG'))"
+          python3 PICO/tools/build_pcsync.py release/PCSYNC.COM
           sha256sum release/*
       - uses: actions/upload-artifact@v4
         with:
-          name: Pico2W-firmware
+          name: Pico2W-diagnostic-0715
           path: release/
           if-no-files-found: error

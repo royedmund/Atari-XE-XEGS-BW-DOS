@@ -8,9 +8,10 @@ from asm6502 import ASM,seg
 
 BASE,BUF,SCREEN,DL,CH=0x4000,0x6000,0x8000,0x8400,0x2fc
 SHFLOK=0x02be  # OS keyboard shift lock, saved across Telnet sessions
-APPS={'WIFI':5,'WIFITERM':4,'NETTIME':6,'FTP':8,'TELNET':4,'IPCONFIG':5,'PING':10}
+APPS={'WIFIDIAG':5,'WIFI':5,'WIFITERM':4,'NETTIME':6,'FTP':8,'TELNET':4,'IPCONFIG':5,'PING':10}
 
 def build(name):
+    diagnostic=name=='WIFIDIAG'
     wide=name=='TELNET80'
     if wide:import telnet80
     op=4 if wide else APPS[name]
@@ -124,9 +125,24 @@ def build(name):
     else:
         panel.text(0,0,ui.title('WI-FI','0.7.2'))
         panel.text(6,1,'PING NEEDS PICO 2 W FW 0.7.2+' if ping else 'NO WI-FI RESPONSE / PICO 2 W')
-        panel.text(13,1,'PRESS ANY KEY TO EXIT')
+        panel.text(13,1,'R RETRY / ESC OR SELECT EXIT' if op==5 else 'PRESS ANY KEY TO EXIT')
+    if op==5:
+        put(CH,255);L('retry_wait')
+        A(0xad,0xd01f);I(0x29,2);far(0xf0,'restore')
+        A(0xad,CH);I(0xc9,255);R(0xf0,'retry_wait')
+        I(0x29,63);I(0xc9,40);R(0xd0,'retry_other')
+        put(CH,255);js('menu');put('action',op);put('tag',0x58);j('loop')
+        L('retry_other');I(0xc9,28);far(0xf0,'restore');put(CH,255);j('retry_wait')
     L('wait');A(0xad,CH);I(0xc9,255);R(0xf0,'wait');j('restore')
     L('exit');put('tag',0x58);I(0xa9,2);js('transfer')
+    if diagnostic:
+        far(0xf0,'diag_no_reply');js('clear')
+        panel.text(0,0,ui.title('WI-FI DISK DIAG','0.7.15'))
+        I(0xa2,37);L('diag_copy');A(0xbd,BUF+8);A(0x9d,SCREEN+40*6+1);E(0xca);R(0x10,'diag_copy')
+        panel.text(8,1,'00 OK / FF NOT SAMPLED / FD UNMOUNTED')
+        panel.text(13,1,'PRESS ANY KEY TO RETURN TO DOS')
+        put(CH,255);j('wait')
+        L('diag_no_reply');js('clear');panel.text(6,1,'NO EXIT RESPONSE / CHECK PICO');panel.text(13,1,'PRESS ANY KEY TO RETURN TO DOS');put(CH,255);j('wait')
     L('restore');cio(12);put(0x22f,0);js('frame')
     for i,p in enumerate(regs[1:],1):
         A(0xad,'saved',i);A(0x8d,p)
@@ -137,9 +153,9 @@ def build(name):
     L('menu')
     if wide:js('normal')
     js('clear')
-    title={4:'TELNET  /  40 X 24',5:'IP CONFIG' if ipconfig else 'WI-FI',6:'NETWORK TIME',8:'FTP GET',10:'PING  /  IPV4'}
+    title={4:'TELNET  /  40 X 24',5:'WI-FI DISK DIAG' if diagnostic else 'IP CONFIG' if ipconfig else 'WI-FI',6:'NETWORK TIME',8:'FTP GET',10:'PING  /  IPV4'}
     if wide:title[4]='TELNET  /  80 X 25'
-    panel.text(0,0,ui.title(title[op],'0.7.11' if wide else '0.7.4' if term else '0.7.2'))
+    panel.text(0,0,ui.title(title[op],'0.7.15' if diagnostic else '0.7.11' if wide else '0.7.4' if term else '0.7.2'))
     if term:
         panel.text(11,0,'BBS HOST:PORT    OR RETURN FOR DEFAULT')
         panel.text(20,0,'ESC CLEAR     SELECT DISCONNECT / EXIT')
