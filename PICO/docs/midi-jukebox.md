@@ -1,4 +1,4 @@
-# PICO MIDI Jukebox V0.9.4
+# PICO MIDI Jukebox V1.0
 
 ## Default playback
 
@@ -8,7 +8,7 @@ The standard image installs this player in D2:>MUSIC. Launch JUKEBOX and press P
 
 ## General MIDI and playback timing
 
-Install JUKEBOX.COM in D2:>MUSIC with firmware 0.7.13. The General MIDI profile requires at least 0.7.9. Stop with SPACE and press **5** in JUKEBOX for General MIDI Level 1. Look for 5 GENERAL MIDI. Press **P** to play. The same target is **8** in MIDIDEV because IDs 5–7 are already assigned. Use a GM-capable sound source in GM mode. This manual profile describes the target. It sends no reset, leaves file events and the normal SysEx policy intact, and cannot turn a non-GM synth into a GM module. D controls channel 10 independently.
+Install JUKEBOX.COM in D2:>MUSIC with firmware 0.7.14 for folders. Older firmware still supports the original root-only playlist. The General MIDI profile requires at least 0.7.9. Stop with SPACE and press **5** in JUKEBOX for General MIDI Level 1. Look for 5 GENERAL MIDI. Press **P** to play. The same target is **8** in MIDIDEV because IDs 5–7 are already assigned. Use a GM-capable sound source in GM mode. This manual profile describes the target. It sends no reset, leaves file events and the normal SysEx policy intact, and cannot turn a non-GM synth into a GM module. D controls channel 10 independently.
 
 The Pico validates the song, merges tracks, calculates tempo changes, schedules USB events against absolute deadlines and supplies peaks and elapsed time. For simultaneous events 0.7.9 checks cancellation and USB connection without repeating the timer read or elapsed-time update. USB packets still go out in file order. The Atari assembles four channel heights in one register and writes only changed three-line meter segments.
 
@@ -53,7 +53,7 @@ Selection does not alter MIDI files, channel assignments, instrument patches or 
 
 ## Screen
 
-V0.9.4 uses 17 rows of 40-column ANTIC 2 text, with ANTIC F scanlines for spacing and continuous borders. The screen shows the series number 0.9. A RAM copy of the project MIDIMON font at $8800 adds rails, a play icon and fractional fill characters. The background and border use $82. Colours vary by video system and display.
+V1.0 uses 17 rows of 40-column ANTIC 2 text, with ANTIC F scanlines for spacing and continuous borders. The screen shows the series number 1.0. A RAM copy of the project MIDIMON font at $8800 adds rails, a play icon and fractional fill characters. The background and border use $82. Colours vary by video system and display.
 
 Four double-width GTIA players at $7800–$7FFF draw 16 independent Note On velocity meters. Each channel has twelve segments with a one-line gap. The labels 1–9 and A–G represent channels 1–16. Only changed segments update. The Pico handles playback timing.
 
@@ -66,7 +66,10 @@ Launch from the normal DOS screen. JUKEBOX returns immediately if player/missile
 | Key | Action |
 | --- | --- |
 | 1–5 | Select a profile while stopped |
-| P | Play selected track from the beginning; automatically advance |
+| P | Play selected track from the beginning; automatically advance. In the folder list, open the selected folder. |
+| RETURN | Open selected folder (folder list only) |
+| F | Switch between tracks and folders (while stopped) |
+| U | Go up one folder (while stopped) |
 | SPACE | Stop, clear automatic advance |
 | N | Next (wrap manually); play it if playback was active |
 | B | Previous (wrap manually); play it if playback was active |
@@ -82,14 +85,42 @@ same order; toggling random off/on creates another shuffle. Next
 and Previous select without starting when stopped. At the end of
 the playlist, Play restarts the selected last track; Next wraps to
 the first track. The browser snapshot follows FAT directory order,
-not alphabetical order. Directory refresh occurs on launch.
+not alphabetical order. Directory refresh occurs on launch and after entering or leaving a folder. Shuffle and loop apply only to the tracks in the current directory; they never select folders.
 
 ## Library
 
 The existing native player reads the SD FAT32 **/MIDI** directory.
 This is the music folder for direct playback, not the BW-DOS D3:
 MUSIC partition inside PICOHD.IMG. Use the Windows PicoSIO File
-Manager MIDI area to populate it. The snapshot holds up to 64 entries and scans at most 1024 directory entries.
+Manager MIDI area to populate it. JUKEBOX 1.0, paired with Pico 2 W firmware 0.7.14, can browse
+subfolders. For example:
+
+```text
+/MIDI/
+  ACMSDEMO.MID
+  The Cure/
+    SONG1.MID
+    Live/
+      SONG2.MID
+  The Stranglers/
+    SONG3.MID
+```
+
+On the Atari, stop with Space, press F, use N/B to highlight the
+folder, then P (or Return) to open it. The track-list header displays
+T and the current folder; F marks the folder list. Press F again to
+see subfolders, or U to move up. Folder changes reset the selection
+to the first track and preserve the random/loop/skip settings. Empty
+folders remain navigable. Copy subfolders and long filenames directly
+to the FAT32 card while powered off; the Windows file manager's MIDI
+upload interface is still root-only.
+
+Each current directory has separate limits of 64 playable tracks and
+64 visible subfolders, and at most 1024 scanned entries. Up to eight
+folder levels below /MIDI are supported. Folder names and track names
+use the long-name display and short aliases for safe lookup. Hidden
+and system entries are excluded. No recursive playlist or SD writes
+are performed.
 Firmware 0.7.13 keeps the old RAM path for compatible files up to 64 KiB.
 For larger or extended files, core 0 validates the entire song, rewinds and
 queues timed events from the SD card. Core 1 handles USB playback. Keep
@@ -108,8 +139,7 @@ Next/Previous and Play permit manual recovery. Error 03 means invalid or unsuppo
 Error 02 means an empty or unaddressable file. Run
 `python PICO/tools/check_midi.py <file-or-directory>` for a host check.
 A + after the
-library count indicates a truncated listing. No recursive scan,
-unlimited library, MIDI file editing or filesystem writes.
+count indicates a truncated song or folder listing. No recursive scan, unlimited library, MIDI file editing or filesystem writes.
 
 ## Build
 
@@ -121,6 +151,7 @@ Optional instruction-level tests (mocked SIO, no physical USB):
 
     python -m pip install py65
     python PICO/tests/test_jukebox.py
+    python PICO/tests/test_jukebox_folders.py
 
 The CI workflow publishes JUKEBOX.COM and RD6TEST.MID in the JUKEBOX-COM artifact.
 Use the full Pico 2 W build for the matching ATARISIO.UPD.
@@ -128,8 +159,18 @@ Use the full Pico 2 W build for the matching ATARISIO.UPD.
 ## Protocol and safety
 
 MIDI device $6D, unit 1, standard read DCB:
-D directory snapshot (40 bytes, AUX1=0 refresh, 1–64 entry);
+D directory snapshot (40 bytes, AUX1=0 refresh/status, 1–64 entry);
 N select snapshot entry (8-byte PLAY, AUX1=1–64);
+AUX2=0 preserves the original /MIDI-only protocol (including AXIOM).
+For JUKEBOX 1.0, D AUX2=1 resets to /MIDI; 2 reads the song snapshot;
+3 reads the folder snapshot; 4 enters the folder indexed by AUX1;
+5 moves to the parent (AUX1=0). Status/navigation replies contain the
+current folder label and count; byte 7 bit 0 means truncation, bit 1
+means a parent exists. N AUX2=1 selects only a song in the active
+browser snapshot. New browse/select calls cannot address a legacy
+snapshot and legacy calls cannot address a nested snapshot. The
+application probes the new protocol and falls back to root-only mode
+on older firmware.
 P start loaded song, X stop (8-byte PLAY);
 V interval peak monitor (56-byte TRK!, AUX=0), including USB
 state and 16 note/velocity/sequence triples. The client validates
@@ -152,6 +193,8 @@ Source candidate: test in Altirra with mocked transport or on the
 existing physical Pico/SC-55 setup. Verify three short supported
 MIDI tracks, all controls, end-of-list stopping, repeat, shuffled
 order, page highlighting, bar activity, and exit/display restore.
+Also test a folder containing a nested folder, a folder with no songs,
+identical filenames in different folders, and returning to /MIDI.
 Confirm no stuck notes, no unexpected disk writes, and no impact
 on previous utilities. Test more than 16 tracks for scrolling,
 an empty library, a malformed MIDI file, and disconnected USB.

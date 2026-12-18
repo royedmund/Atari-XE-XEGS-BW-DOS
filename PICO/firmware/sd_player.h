@@ -8,6 +8,8 @@ unsigned mp_state(void);
 void mp_select(unsigned slot);
 bool mp_select_entry(unsigned n);
 void mp_directory_refresh(void);
+void mp_browser_reply(unsigned op,unsigned n,uint8_t r[40]);
+bool mp_browser_select(unsigned n);
 void mp_directory_reply(unsigned n,uint8_t r[40]);
 bool mp_directory_path(unsigned n,char path[24]);
 void mp_load(void);

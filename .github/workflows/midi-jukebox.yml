@@ -14,6 +14,9 @@ on:
       - 'PICO/tests/test_jukebox.py'
       - 'PICO/tests/test_jukebox_clock.py'
       - 'PICO/firmware/sd_player.c'
+      - 'PICO/firmware/sd_player.h'
+      - 'PICO/firmware/sio_update_main.c'
+      - 'PICO/tests/test_jukebox_folders.py'
       - 'PICO/firmware/jukebox_stream.h'
       - 'PICO/tests/test_jukebox_stream.py'
       - 'PICO/tools/jukebox_layout.py'
@@ -34,6 +37,7 @@ jobs:
       - run: python -m pip install py65
       - run: python PICO/tests/test_jukebox.py
       - run: python PICO/tests/test_jukebox_clock.py
+      - run: python PICO/tests/test_jukebox_folders.py
       - run: python PICO/tests/test_jukebox_stream.py
       - run: python PICO/tests/test_check_midi.py
       - run: python PICO/tools/build_jukebox.py build/ATARI/JUKEBOX.COM

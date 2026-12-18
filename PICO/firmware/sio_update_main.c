@@ -692,12 +692,17 @@ int main(void)
         }
 #endif
         if(frame[1]==0x44) { /* D: refresh or read directory snapshot */
-            unsigned aux=frame[2]|((unsigned)frame[3]<<8);
+            unsigned index=frame[2],op=frame[3];
             uint8_t reply[40];
-            if(aux>64||fw_busy()) { command_reject(early_ack); continue; }
+            if(index>64||op>5||fw_busy()||(op&&usb_status()==USB_PLAYING)) {
+                command_reject(early_ack); continue;
+            }
             command_ack(early_ack);
-            if(!aux) mp_directory_refresh();
-            mp_directory_reply(aux,reply);
+            if(op)mp_browser_reply(op,index,reply);
+            else{
+                if(!index)mp_directory_refresh();
+                mp_directory_reply(index,reply);
+            }
             sleep_us(1000); send_byte(0x43); sleep_us(1000);
             send_bytes(reply,sizeof reply);send_byte(checksum(reply,sizeof reply));
             continue;
@@ -706,13 +711,13 @@ int main(void)
             unsigned aux=frame[2]|((unsigned)frame[3]<<8);
             uint8_t reply[8];
             if ((frame[1]==0x4c && (aux<1||aux>9)) ||
-                (frame[1]==0x4e && (aux<1||aux>64)) ||
+                (frame[1]==0x4e && (frame[2]<1||frame[2]>64||frame[3]>1)) ||
                 (frame[1]!=0x4c && frame[1]!=0x4e && aux && !(frame[1]==0x50 && aux==10)) ||
                 (fw_busy() && frame[1]!=0x51)) { command_reject(early_ack); continue; }
             if(frame[1]==0x4c) {
                 if(usb_status()!=USB_PLAYING) mp_select(aux);
             } else if(frame[1]==0x4e) {
-                if(usb_status()==USB_PLAYING||!mp_select_entry(aux)) {command_reject(early_ack);continue;}
+                if(usb_status()==USB_PLAYING||!(frame[3]?mp_browser_select(frame[2]):mp_select_entry(frame[2]))) {command_reject(early_ack);continue;}
             } else if(frame[1]==0x50) {
                 unsigned expected=usb_status();
                 if((expected==USB_READY||expected==USB_DONE)&&mp_start_filtered(aux==10)) {

@@ -2,7 +2,7 @@
 
 **Atari XL/XE/XEGS with Raspberry Pi Pico 2 W** · BW-DOS 1.5, SIO storage, USB-MIDI and Wi-Fi networking.
 
-**Pico 2 W release 0.7.13** · Windows Wi-Fi File Manager 1.3 · PCSYNC 1.2 · PICOBUS 1.1. The previous 0.7.6 build demonstrated wireless D2 installation on hardware. Test this release on a backed-up system.
+**Pico 2 W release candidate 0.7.14** · Windows Wi-Fi File Manager 1.3 · PCSYNC 1.2 · PICOBUS 1.1. The previous 0.7.6 build demonstrated wireless D2 installation on hardware. Test this release on a backed-up system.
 
 The default image starts with `MAN HELP` only. Existing installations can keep their image and Wi-Fi settings. Updating firmware leaves files on the card in place. See the [image migration guide](DISKS/README.md#v003--organised-bw-dos-commands) to clean up a backup.
 
@@ -15,7 +15,7 @@ The default image starts with `MAN HELP` only. Existing installations can keep t
 
 Use `D2:>COMMS>PCSYNC` and press **W**, or start `WIFISYNC`. Only enable `WIRELESS_UPDATE=YES` for staging on a trusted LAN. Exit sharing before confirming installation in PICOUPD. [Procedure and recovery](PICO/docs/pcsync-update.md).
 
-## Pico 2 W Wi-Fi · 0.7.13
+## Pico 2 W Wi-Fi · 0.7.14
 
 [Installation and commands](PICO/docs/wifi.md) · [SD configuration template](PICO/firmware/wifi/WIFI.CFG.example) · [Firmware builds](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml) · [Atari and Windows builds](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi-client.yml)
 
@@ -40,7 +40,7 @@ Use a spare Pico 2 W and a backed-up SD copy for commissioning. The Windows clie
 ### Wi-Fi File Manager and WIFISYNC
 
 Use the [Windows and Atari clients](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi-client.yml)
-with [Pico 2 W firmware 0.7.13](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml).
+with [Pico 2 W firmware 0.7.14](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml).
 Windows versions 1.1 to 1.3 use the same WF2 protocol. Upgrading from 0.7.6 only requires the new firmware. Replace PICOBUS.COM in D2:>TOOLS for the updated dashboard.
 
 1. Back up the card. For a first client installation, power off and copy the newer ATARISIO.UPD into the
@@ -132,7 +132,9 @@ D1 stays read-only. Edits to D2–D4 stay in memory until saved. **Save As** cre
 
 ## MIDI Jukebox
 
-[JUKEBOX.COM 0.9.4](PICO/docs/midi-jukebox.md) is the default player in the BW-DOS build. Pair it with Pico 2 W firmware **0.7.13** for SD streaming, automatic recovery and scrolling filenames. An asterisk beside PLAYING indicates recovery. A plus sign after 64 means the directory contains more songs than the player can list.
+[JUKEBOX.COM 1.0](PICO/docs/midi-jukebox.md) adds SD folder browsing to the default player. Pair it with Pico 2 W firmware **0.7.14** (hardware validation pending). The previous 0.9.4/0.7.13 pair remains the hardware-tested playback baseline. Streaming, automatic recovery and scrolling filenames are retained. An asterisk beside PLAYING indicates recovery. A plus sign after the count means the current list was truncated.
+
+Organise your music in subfolders of the physical SD root `/MIDI` (not the BW-DOS MUSIC partition). While stopped, press **F** for folders, **N/B** to highlight, **P/Return** to open and **U** to go up. F returns to the track list. Shuffle, repeat and automatic skip remain within the selected folder. Up to 64 tracks and 64 subfolders per directory, eight nested levels, and no recursive SD scan or writes.
 
 On 17 December 2026 the operator reported excellent tempo and timing on the XEGS with the SC-55 profile selected. The display showed RIDEONST.MID playing with channel 10 enabled.
 
@@ -217,7 +219,7 @@ The Pico 2 W uses UART0 for Atari SIO. The Windows client connects over the loca
 
 [MIDIMON](PICO/docs/midimon-bw.md) · [PIANO](PICO/docs/piano-bw.md) · [AXIOM](PICO/docs/axiom-bw.md) · [AXREC](PICO/docs/axiom-record.md) · [AXIOM Studio](PICO/docs/axiom-studio.md)
 
-- **[JUKEBOX.COM V0.9.4](PICO/docs/midi-jukebox.md)** adds **5** for General MIDI while stopped, with shared profile 8 in MIDIDEV.COM. Requires firmware 0.7.9 for GM. Selection leaves synth settings intact. Stop with Space, toggle D and press P. OFF mutes channel 10 for the whole THRU chain. The JUKEBOX download includes RD6TEST.MID.
+- **[JUKEBOX.COM V1.0](PICO/docs/midi-jukebox.md)** adds folder browsing and retains **5** for General MIDI while stopped, with shared profile 8 in MIDIDEV.COM. Requires firmware 0.7.9 for GM. Selection leaves synth settings intact. Stop with Space, toggle D and press P. OFF mutes channel 10 for the whole THRU chain. The JUKEBOX download includes RD6TEST.MID.
 - **[JUKEBOX.XEX V0.7 profile test](PICO/docs/midi-jukebox.md)** on experimental 0.6.6 checks the shared configuration for GAIA SH-01, SC-55, FB-01 or EMT-10. Press 1–4 while stopped. Playback routing stays unchanged.
 - **JUKEBOX.XEX V0.6 candidate:** ANTIC 2 native 40-column ROM font, blue background and border, GTIA player/missile four-colour 16-channel MIDI velocity visualiser, scrolling highlighted file list, Play/Stop/Next/Previous, shuffled playback and playlist repeat. Uses the existing FAT `/MIDI` library (up to 64 entries, 64 KiB per file); no firmware update required. V0.1/V0.2 confirmed on physical Atari; V0.4 playback reported excellent but meters white; V0.5 GTIA colour correction confirmed on the physical Atari XEGS on 15 December 2026; V0.6 retains it and defaults to five-second delayed skipping of incompatible files (hardware timing test pending). [V0.5.9 shared SysEx compatibility](PICO/docs/smf-059.md) extends V0.5.8 to AXIOM Studio; retains the 64 KiB limit; see the read-only MIDI checker. [Controls, build and commissioning](PICO/docs/midi-jukebox.md) · [Latest build workflow](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/midi-jukebox.yml).
 

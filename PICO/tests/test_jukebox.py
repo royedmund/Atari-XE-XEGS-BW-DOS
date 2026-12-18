@@ -32,6 +32,12 @@ class Machine:
         self.m[0x26f]=0x04
         self.m[0x2c0:0x2c4]=[0x22,0x44,0x66,0x88]
         self.files=[f'SONG{i+1:04d}.MID' for i in range(n)]
+        self.folder_protocol=True
+        self.cwd=()
+        self.tree={}
+        self.directory_ops=[]
+        self.selected_paths=[]
+        self.truncated=False
         self.state=0
         self.usb=1
         self.slot=0
@@ -75,7 +81,7 @@ class Machine:
         m=self.m
         c=chr(m[0x302]);aux=m[0x30a]
         n=m[0x308]|m[0x309]<<8
-        assert m[0x300:0x302]==[0x6d,1] and (c=='l' or m[0x30b]==0)
+        assert m[0x300:0x302]==[0x6d,1] and (c in ('l','D','N') or m[0x30b]==0)
         self.ops.append((c,aux))
         r=bytearray(n);m[0x303]=1
         if c=='l':
@@ -93,9 +99,27 @@ class Machine:
         elif c=='D':
             assert n==40
             r[:4]=b'DIR!'
-            r[5]=len(self.files);r[6]=aux
+            op=m[0x30b];self.directory_ops.append((op,aux))
+            if op and not self.folder_protocol:
+                m[0x303]=139
+                return
+            if op in (0,1) and not aux:self.cwd=()
+            def subfolders():
+                return [x[-1] for x in self.tree if x[:-1]==self.cwd]
+            if op==4:
+                if len(self.cwd)>=8:r[4]=4
+                else:self.cwd+= (subfolders()[aux-1],)
+                aux=0
+            elif op==5:
+                self.cwd=self.cwd[:-1];aux=0
+            listing=subfolders() if op==3 else self.tree[self.cwd] if self.cwd else self.files
+            r[5]=min(64,len(listing));r[6]=aux
+            r[7]=int(self.truncated or len(listing)>64)+2*bool(self.cwd)
             if aux:
-                s=self.files[aux-1].encode()
+                s=listing[aux-1].encode()
+                r[8:8+len(s)]=s
+            elif op:
+                s=(self.cwd[-1] if self.cwd else '/MIDI').encode()[:32]
                 r[8:8+len(s)]=s
         elif c=='M':
             assert n==40 and aux==1
@@ -115,7 +139,10 @@ class Machine:
             assert n==8
             r[:4]=b'PLAY'
             if c=='N':
-                assert 1<=aux<=len(self.files) and self.usb!=2
+                songs=self.tree[self.cwd] if self.cwd else self.files
+                assert 1<=aux<=len(songs) and self.usb!=2
+                assert m[0x30b]==int(self.folder_protocol)
+                self.selected_paths.append(self.cwd+(songs[aux-1],))
                 self.slot=aux;self.state=1;self.err=0
             elif c=='P':
                 assert aux in (0,10)
@@ -285,7 +312,7 @@ def test():
     for player in range(4):
         assert not any(c.m[PM_PLAYERS+player*256:PM_PLAYERS+(player+1)*256])
     assert c.m[0xd000:0xd004]==[57,77,97,117] and c.m[0xd008:0xd00c]==[1]*4
-    assert ''.join(chr((v&127)+32) for v in c.m[SCREEN:SCREEN+40]).strip()=='PICO  /  MIDI JUKEBOX'.ljust(35)+'0.9'
+    assert ''.join(chr((v&127)+32) for v in c.m[SCREEN:SCREEN+40]).strip()=='PICO  /  MIDI JUKEBOX'.ljust(35)+'1.0'
     assert c.m[SCREEN]&128 and c.m[SCREEN+14*40+1]&128
     assert c.m[SCREEN+4*40+23]&128
     c.key(10);c.tick()
@@ -382,4 +409,67 @@ def test():
     print('PASS: PAL/NTSC five-second delayed skip, RTC wrap, cancel, bounded pass, error descriptions, USB errors stop')
     print('PASS: native text display, blue palette, four PMG colors, meter masks and decay, browser, playback, auto advance, next/previous, stop, shuffle, page highlight, loop, empty, exit')
 
-if __name__=='__main__':test_scroll();test_time();test()
+def test_folders():
+    j=Machine(2)
+    j.tree={
+        ('The Cure',):['SAME.MID','SECOND.MIDI'],
+        ('The Cure','Live Recordings With Long Names'):['SAME.MID'],
+        ('Empty',):[],
+        ('Only Folders',):[],
+        ('Only Folders','Child'):['CHILD.MID'],
+    }
+    def row(n):
+        return ''.join(chr((v&127)+32) for v in j.m[SCREEN+40*n:SCREEN+40*(n+1)])
+    j.run('main')
+    assert 'T /MIDI' in row(3)
+    assert 'F DIRS' in row(15) and 'U UP' in row(16)
+    j.key(56)
+    assert j.get('view')==1 and j.get('count')==3
+    assert 'THE CURE' in row(4) and 'P OPEN' in row(14) and 'F TRACKS' in row(15)
+    assert not j.selected_paths
+    j.key(10)
+    assert j.cwd==('The Cure',) and 'T THE CURE' in row(3)
+    assert 'SAME.MID' in row(4)
+    j.key(10);j.tick();assert j.state==3 and j.selected_paths[-1]==('The Cure','SAME.MID')
+    before=list(j.directory_ops)
+    j.key(56);j.key(11);assert j.directory_ops==before
+    j.complete();j.tick();j.tick();j.tick()
+    assert j.selected_paths[-1]==('The Cure','SECOND.MIDI')
+    j.complete();j.tick()
+    assert j.get('intent')==0 and len(j.selected_paths)==2
+    j.key(56);assert j.get('count')==1 and 'LIVE RECORDING' in row(4)
+    j.key(12);assert j.cwd==('The Cure','Live Recordings With Long Names')
+    j.key(10);j.tick();assert j.selected_paths[-1]==j.cwd+('SAME.MID',)
+    j.key(33);j.key(11);assert j.cwd==('The Cure',)
+    j.key(11);assert j.cwd==() and j.get('count')==2
+    j.key(56);j.key(35);j.key(10)
+    assert j.cwd==('Empty',) and j.get('count')==0 and 'NO MIDI' in row(11)
+    j.key(56);assert j.get('count')==0 and 'NO DIRS' in row(11)
+    j.key(11);assert not j.cwd
+    j.key(56);j.key(21);j.key(10)
+    assert j.cwd==('Only Folders',) and j.get('count')==0
+    j.key(56);j.key(10);assert j.cwd==('Only Folders','Child')
+    j.key(10);j.tick();assert j.selected_paths[-1]==j.cwd+('CHILD.MID',)
+    # Legacy firmware uses the original AUX2=0 root-only commands.
+    old=Machine(1);old.folder_protocol=False;old.run('main')
+    assert old.get('folder_ok')==0 and old.get('count')==1
+    old.key(56);old.key(10);old.tick()
+    assert old.state==3 and old.selected_paths==[('SONG0001.MID',)]
+    # Root-only browsable card can still enter folders if it has zero songs.
+    z=Machine(0);z.tree={('Folder',):['ONE.MID']};z.run('main')
+    z.key(56);z.key(12);assert z.get('count')==1
+    z.key(10);z.tick();assert z.selected_paths==[('Folder','ONE.MID')]
+    # Folder list independently truncates, allows all 64 entries and wraps.
+    q=Machine(0);q.tree={(f'DIR{i}',):[] for i in range(65)};q.run('main')
+    q.key(56);assert q.get('count')==64 and q.m[SCREEN+11*40+18]==ord('+')-32
+    q.key(21);assert q.get('selected')==63
+    q.key(35);assert q.get('selected')==0
+    # Maximum depth rejected without leaving the current directory.
+    q=Machine(0);q.tree={('D',)*i:[] for i in range(1,10)};q.run('main')
+    for i in range(8):q.key(56);q.key(10)
+    q.key(56);q.key(10);assert len(q.cwd)==8 and q.get('view')==1
+    assert 'PATH MAX' in ''.join(chr((v&127)+32) for v in q.m[SCREEN+440:SCREEN+480])
+    q.key(11);assert len(q.cwd)==7
+    print('PASS folder controls, nested duplicate filenames, stopped-only navigation, empty directories, limits, legacy fallback')
+
+if __name__=='__main__':test_scroll();test_time();test();test_folders()

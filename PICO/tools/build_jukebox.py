@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""JUKEBOX V0.9.4: ANTIC 2 text and GTIA player/missile MIDI meters for the Pico SD MIDI player."""
+"""JUKEBOX V1.0: ANTIC 2 text and GTIA player/missile MIDI meters for the Pico SD MIDI player."""
 import argparse
 from pathlib import Path
 import pico_ui as ui
@@ -44,7 +44,7 @@ def build():
     models=registry()
     targets=[models[k] for k in ('GAIA','SC55','FB01','EMT10','GM')]
     keys=(31,30,26,24,29)
-    services = ('profile_current','profile_select','midi_stop','midi_peaks','midi_directory','midi_select','midi_play','midi_play_no_drums')
+    services = ('profile_current','profile_select','midi_stop','midi_peaks','midi_play','midi_play_no_drums')
     def check():
         I(0xc9,1); R(0xd0,'fatal')
     def request():
@@ -78,13 +78,13 @@ def build():
         setb(SCREEN+40*row,layout.LEFT)
         setb(SCREEN+40*row+39,layout.RIGHT)
         if 3<=row<=10:setb(SCREEN+40*row+22,layout.DIVIDER)
-    txt(0,0,bytes(v|128 for v in ui.title('MIDI JUKEBOX','0.9')))
+    txt(0,0,bytes(v|128 for v in ui.title('MIDI JUKEBOX','1.0')))
     for row,col,s in [(2,26,'RD-6 CH10 ON '),(3,1,'MIDI ACTIVITY'),(3,23,'TRACK LIST'),
                       (10,2,'1234 5678 9ABC DEFG'),(11,13,'--/--'),
                       (13,1,'RANDOM OFF'),(13,16,'LOOP OFF'),(13,30,'SKIP ON '),
                       (14,1,'P PLAY    SPACE STOP   N NEXT   B PREV'),
-                      (15,1,'R RANDOM   L LOOP     S SKIP'),
-                      (16,1,'D RD-6 CH10 ON '),(16,30,'ESC EXIT')]:
+                      (15,1,'R RANDOM   L LOOP   S SKIP   F DIRS'),
+                      (16,1,'D RD-6 CH10 ON '),(16,21,'U UP'),(16,30,'ESC EXIT')]:
         txt(row,col,ui.options(s) if row>=14 else s)
     setb(SCREEN+481,layout.CAP_L);setb(SCREEN+518,layout.CAP_R)
     jsr('tabs')
@@ -96,28 +96,85 @@ def build():
     load(BUF+4);I(0xc9,3);R(0xf0,'busy')
     load(BUF+7);I(0xc9,2);R(0xf0,'busy')
     jsr('profile_read')
-    I(0xa9,0);jsr('pico_midi_directory');check();load(BUF+4);R(0xd0,'direrror')
+    # Probe the folder protocol; old firmware still offers its flat list.
+    setb('folder_ok',0);setb('view',0);setb('dir_op',1)
+    I(0xa9,0);jsr('pico_midi_directory');I(0xc9,1);R(0xd0,'legacy_directory')
+    setb('folder_ok',1);setb('dir_op',2);jmp('list_loaded')
+    L('legacy_directory');txt(15,30,'        ');txt(16,21,'    ');setb('dir_op',0);I(0xa9,0);jsr('pico_midi_directory');check()
+    L('list_loaded');load(BUF+4);R(0xd0,'direrror')
     load(BUF+5);I(0xc9,65);R(0xb0,'fatal');store('count')
-    load(BUF+7);R(0xf0,'no_more');txt(11,18,'+')
+    load(BUF+7);I(0x29,2);store('parent')
+    txt(11,18,' ');load(BUF+7);I(0x29,1);R(0xf0,'no_more');txt(11,18,'+')
     L('no_more');load('count');jsr('decimal');store(SCREEN+11*40+17);E(0x8a);store(SCREEN+11*40+16)
-    L('dir_count');load('count');R(0xf0,'empty')
-    setb('fetch',0)
+    # Header is the current folder, not the selected file. Full names scroll
+    # in the six-row list. Use the same list and cache for folder navigation.
+    load('folder_ok');R(0xf0,'header_done')
+    load('view');R(0xf0,'track_header')
+    txt(3,23,'F ');txt(14,1,ui.options('P OPEN'));txt(15,30,ui.options('F TRACKS'));jmp('header_copy')
+    L('track_header');txt(3,23,'T ');txt(14,1,ui.options('P PLAY'));txt(15,30,ui.options('F DIRS  '))
+    L('header_copy');I(0xa2,0);L('header_char');A(0xbd,BUF+8);jsr('char');A(0x9d,SCREEN+3*40+25);E(0xe8);I(0xe0,14);R(0xd0,'header_char')
+    L('header_done');setb('selected',0);setb('pos',0);setb('bad_run',0);setb('fetch',0)
+    jsr('clear_meters')
+    setb('scroll_max',0)
+    load('count');R(0xf0,'list_empty')
     L('fetch_loop');load('fetch');E(0xaa,0xe8,0x8a);jsr('pico_midi_directory');check()
     load(BUF+4);R(0xd0,'direrror')
     load('fetch');E(0xaa);E(0x8a);A(0x9d,'order')
     A(0xbd,'cachelo');store('cache_write',1);A(0xbd,'cachehi');store('cache_write',2)
-    # Cache the entire directory label once, including any embedded spaces.
     I(0xa2,0);L('copy_name');A(0xbd,BUF+8);jsr('char')
     L('cache_write');A(0x9d,CACHE);E(0xe8);I(0xe0,32);R(0xd0,'copy_name')
     A(0xee,'fetch');load('fetch');A(0xcd,'count');R(0x90,'fetch_loop')
-    jsr('list');jmp('main')
+    load('view');R(0xd0,'show_folders')
+    load('random');R(0xf0,'show_tracks');jsr('shuffle')
+    L('show_tracks');txt(11,3,'READY   ');jsr('list');jmp('main')
+    L('show_folders');txt(11,3,'FOLDERS ');jsr('list');jmp('main')
+    L('list_empty');jsr('list');txt(11,13,'--')
+    load('view');R(0xf0,'empty')
+    txt(11,3,'NO DIRS ');jmp('main')
     L('busy');txt(11,3,'BUSY    ');jmp('wait_exit')
     L('empty');txt(11,3,'NO MIDI ');jmp('main')
     L('direrror');txt(11,3,'DIR ERR ');jmp('wait_exit')
+    # Folder navigation is explicit and allowed only after playback (including
+    # the Pico's USB cleanup and loading) has stopped. Never change the snapshot
+    # under an in-flight select or automatic error skip.
+    L('folderkey');jsr('nav_ready');R(0xf0,'idle')
+    load('view');I(0x49,1);store('view');jmp('reload_view')
+    L('upkey');load('parent');R(0xf0,'idle')
+    jsr('nav_ready');R(0xf0,'idle')
+    setb('dir_op',5);I(0xa9,0);jmp('navigate')
+    L('openkey');load('view');R(0xf0,'idle')
+    load('count');R(0xf0,'idle');jsr('nav_ready');R(0xf0,'idle')
+    setb('dir_op',4);load('selected');E(0x18);I(0x69,1)
+    L('navigate');jsr('pico_midi_directory');check()
+    load(BUF+4);R(0xd0,'nav_rejected')
+    setb('view',0);setb('dir_op',2);jmp('list_loaded')
+    L('nav_rejected');load(BUF+4);I(0xc9,4);R(0xd0,'nav_error')
+    # Retain the current selection and list on a failed navigation.
+    txt(11,3,'PATH MAX');jmp('nav_restore')
+    L('nav_error');txt(11,3,'DIR ERR ')
+    L('nav_restore');load('view');E(0x18);I(0x69,2);store('dir_op');jmp('idle')
+    L('reload_view');load('view');E(0x18);I(0x69,2);store('dir_op')
+    I(0xa9,0);jsr('pico_midi_directory');check();jmp('list_loaded')
+    L('nav_ready');load('intent');R(0xd0,'nav_no')
+    load('folder_ok');R(0xd0,'nav_status')
+    txt(11,3,'NEED 714');I(0xa9,0);E(0x60)
+    L('nav_status');jsr('pico_midi_peaks');I(0xc9,1);R(0xd0,'nav_no')
+    load(BUF+7);I(0xc9,2);R(0xf0,'nav_no')
+    load(BUF+4);I(0xc9,1);R(0xf0,'nav_no');I(0xc9,3);R(0xf0,'nav_no')
+    I(0xa9,1);E(0x60)
+    L('nav_no');I(0xa9,0);E(0x60)
+    L('clear_meters');I(0xa2,0);I(0xa9,0);L('clear_players')
+    for offset in range(0x400,0x800,0x100):A(0x9d,PMBASE+offset)
+    E(0xe8);R(0xd0,'clear_players')
+    for i in range(16):store('levels',i)
+    E(0x60)
     L('main');load(CH);I(0xc9,255);R(0xf0,'poll')
     store('keycode');setb(CH,255);load('keycode')
     I(0xc9,28);R(0xf0,'exit')
     I(0xc9,58);R(0xf0,'drumkey')
+    I(0xc9,56);R(0xf0,'folderkey') # F
+    I(0xc9,11);R(0xf0,'upkey') # U
+    I(0xc9,12);R(0xf0,'openkey') # Return in folder view
     for i,key in enumerate(keys):
         I(0xc9,key);R(0xf0,'device'+str(i))
     load('count');R(0xf0,'idle');load('keycode')
@@ -125,13 +182,13 @@ def build():
                        (21,'prevkey'),(40,'randomkey'),(0,'loopkey'),(62,'skipkey')]:
         I(0xc9,key);R(0xf0,target)
     jmp('poll')
-    L('playkey');load('intent');R(0xd0,'poll');jsr('profile_read');setb('bad_run',0);request();jmp('poll')
+    L('playkey');load('view');R(0xd0,'openkey');load('intent');R(0xd0,'poll');jsr('profile_read');setb('bad_run',0);request();jmp('poll')
     L('stopkey');jsr('clear_wait');setb('intent',0);setb('pending',0);jsr('pico_midi_stop');check();jmp('poll')
     L('nextkey');jsr('next_manual');jmp('change')
     L('prevkey');load('pos');R(0xd0,'dec_pos');load('count');store('pos')
     L('dec_pos');A(0xce,'pos');jsr('choose');jmp('change')
     L('change');jsr('clear_wait');setb('bad_run',0);jsr('list');load('intent');R(0xf0,'poll');request();jmp('poll')
-    L('randomkey');load('random');I(0x49,1);store('random');R(0xf0,'sequential')
+    L('randomkey');load('view');R(0xd0,'idle');load('random');I(0x49,1);store('random');R(0xf0,'sequential')
     jsr('shuffle');txt(13,8,'ON ');jmp('poll')
     L('sequential');I(0xa2,0);L('seqfill');E(0x8a);A(0x9d,'order');E(0xe8);A(0xec,'count');R(0x90,'seqfill')
     load('selected');store('pos');txt(13,8,'OFF');jmp('poll')
@@ -206,7 +263,7 @@ def build():
     L('scroll_src');A(0xbd,CACHE);I(0x09,128)
     L('scroll_dst');A(0x99,SCREEN);E(0xe8,0xc8);I(0xc0,15);R(0xd0,'scroll_src')
     L('scroll_end');E(0x60)
-    L('poll');jsr('scroll');load('count');R(0xf0,'idle');jsr('pico_midi_peaks');check()
+    L('poll');jsr('scroll');load('view');R(0xd0,'idle');load('count');R(0xf0,'idle');jsr('pico_midi_peaks');check()
     load(BUF+4);I(0xc9,7);R(0xb0,'fatal')
     jsr('palette');jsr('visual');jsr('status');jsr('time_poll')
     load('intent');R(0xf0,'idle')
@@ -278,7 +335,7 @@ def build():
     # list_write starts one column after the marker, no page carry lost.
     A(0xee,'list_write',1);R(0xd0,'dest_ok');A(0xee,'list_write',2)
     L('dest_ok');load('page');E(0x18);A(0x6d,'row');E(0xaa)
-    I(0xa9,0);store('hilite');I(0xa9,0);A(0xec,'selected');R(0xd0,'marker')
+    I(0xa9,0);store('hilite');I(0xa9,0);A(0xec,'count');R(0xb0,'marker');A(0xec,'selected');R(0xd0,'marker')
     setb('hilite',128);I(0xa9,ord('>')-32+128)
     L('marker');L('marker_write');A(0x8d,SCREEN)
     A(0xec,'count');R(0xb0,'blankrow')
@@ -408,7 +465,9 @@ def build():
     L('decimal');I(0xa2,16);L('dec_loop');I(0xc9,10);R(0x90,'dec_done');E(0x38);I(0xe9,10);E(0xe8);jmp('dec_loop');L('dec_done');E(0x18);I(0x69,16);E(0x60)
     L('hex');store('tmp');E(0x4a,0x4a,0x4a,0x4a,0xaa);A(0xbd,'hexdata');E(0xaa);load('tmp');I(0x29,15);E(0xa8);A(0xb9,'hexdata');E(0x60)
     pico_bus.bind(a,BUF,76,*services)
-    for name in ['offset','scroll_max','scroll_clock','delay','mute10','wanted','keycode','intent','pending','random','loopflag','selected','pos','count','fetch','i','page','row','hilite','row_valid','tmp','skipflag','bad_run','delay_lo','delay_hi','deadline_lo','deadline_hi']:
+    pico_bus.emit(a,'pico_midi_directory','directory',BUF,high='dir_op')
+    pico_bus.emit(a,'pico_midi_select','select',BUF,high='folder_ok')
+    for name in ['folder_ok','view','dir_op','parent','offset','scroll_max','scroll_clock','delay','mute10','wanted','keycode','intent','pending','random','loopflag','selected','pos','count','fetch','i','page','row','hilite','row_valid','tmp','skipflag','bad_run','delay_lo','delay_hi','deadline_lo','deadline_hi']:
         L(name);E(0)
     for name,n in [('saved',len(regs)),('levels',16),('order',64)]:L(name);E(*([0]*n))
     L('hexdata');E(*(ord(c)-32 for c in '0123456789ABCDEF'))

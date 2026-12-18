@@ -44,34 +44,40 @@ static unsigned display_ms(uint64_t us){
 #endif
 static size_t size;
 static unsigned slot;
-static char selected_path[24];
+#define MP_DEPTH_MAX 8
+#define MP_ROOT "0:/MIDI"
+#define MP_PATH_MAX (sizeof(MP_ROOT)+(MP_DEPTH_MAX+1)*13)
+static char selected_path[MP_PATH_MAX], directory[MP_PATH_MAX]=MP_ROOT;
+static char directory_labels[MP_DEPTH_MAX][33];
+static unsigned depth;
+static bool browsing;
 #define MP_DIR_MAX 64
 #define MP_DIR_SCAN_MAX 1024
 /* FAT32 short aliases are stable within this snapshot; LFN is optional. */
 typedef struct { char alias[13]; char label[33]; } Entry;
-static Entry entries[MP_DIR_MAX];
-static unsigned entry_count,dir_error;
-static bool dir_truncated;
+static Entry entries[MP_DIR_MAX],folders[MP_DIR_MAX];
+static unsigned entry_count,folder_count,dir_error;
+static bool dir_truncated,folder_truncated;
 static atomic_uint state=ATOMIC_VAR_INIT(MP_IDLE),err=ATOMIC_VAR_INIT(0);
 static atomic_bool stop=ATOMIC_VAR_INIT(false);
 unsigned mp_state(void){return atomic_load_explicit(&state,memory_order_acquire);}
 static void set(unsigned s){atomic_store_explicit(&state,s,memory_order_release);}
 static void fail(unsigned e){atomic_store(&err,e);set(MP_ERROR);}
 static bool can_select(void){return mp_state()!=MP_PLAYING&&mp_state()!=MP_LOADING;}
-static void select_path(unsigned n,const char *name){
+static void select_path(unsigned n,const char *dir,const char *name){
     close_music();streaming=false;recovered=false;
-    memcpy(selected_path,"0:/MIDI/",8);
-    strcpy(selected_path+8,name);
+    strcpy(selected_path,dir);
+    strcat(selected_path,"/");strcat(selected_path,name);
     slot=n;size=0;atomic_store(&err,0);set(MP_LOADING);
 }
 void mp_select(unsigned n){
     if(n<1||n>9||!can_select())return;
     char name[]="SONG1.MID";name[4]=(char)('0'+n);
-    select_path(n,name);
+    select_path(n,MP_ROOT,name);
 }
 bool mp_select_entry(unsigned n){
-    if(!n||n>entry_count||dir_error||!can_select())return false;
-    select_path(n,entries[n-1].alias);return true;
+    if(browsing||!n||n>entry_count||dir_error||!can_select())return false;
+    select_path(n,MP_ROOT,entries[n-1].alias);return true;
 }
 static char upper_ascii(char c){return c>='a'&&c<='z'?(char)(c-32):c;}
 static bool midi_name(const char *name){
@@ -88,24 +94,31 @@ static bool safe_alias(const char *name){
     for(size_t i=0;i<n;i++)if(name[i]=='/'||name[i]=='\\'||name[i]==':')return false;
     return true;
 }
-void mp_directory_refresh(void){
-    entry_count=0;dir_error=0;dir_truncated=false;
+/* A snapshot contains short aliases for openings and printable LFN labels
+ * for display. Folder and song budgets are independent. Never recurse. */
+static void scan_directory(void){
+    entry_count=folder_count=dir_error=0;
+    dir_truncated=folder_truncated=false;
     DIR dir;FILINFO info;
-    FRESULT rc=f_opendir(&dir,"0:/MIDI");
+    FRESULT rc=f_opendir(&dir,directory);
     if(rc!=FR_OK){dir_error=(rc==FR_NO_PATH||rc==FR_NO_FILE)?1:2;return;}
     unsigned scanned=0;
     for(;scanned<MP_DIR_SCAN_MAX;scanned++){
         rc=f_readdir(&dir,&info);
         if(rc!=FR_OK){dir_error=2;break;}
         if(!info.fname[0])break;
-        if((info.fattrib&(AM_DIR|AM_HID|AM_SYS))||!midi_name(info.fname))continue;
+        if(info.fattrib&(AM_HID|AM_SYS))continue;
+        bool folder=(info.fattrib&AM_DIR)!=0;
+        if(folder?!browsing:!midi_name(info.fname))continue;
         const char *alias=info.fname;
 #if FF_USE_LFN
         if(info.altname[0])alias=info.altname;
 #endif
         if(!safe_alias(alias))continue;
-        if(entry_count==MP_DIR_MAX){dir_truncated=true;break;}
-        Entry *e=&entries[entry_count++];
+        unsigned *count=folder?&folder_count:&entry_count;
+        bool *truncated=folder?&folder_truncated:&dir_truncated;
+        if(*count==MP_DIR_MAX){*truncated=true;if(!browsing)break;continue;}
+        Entry *e=(folder?folders:entries)+(*count)++;
         strcpy(e->alias,alias);
         size_t i=0;
         for(;i<32&&info.fname[i];i++){
@@ -113,7 +126,6 @@ void mp_directory_refresh(void){
             e->label[i]=(c>=32&&c<=126)?(char)c:'?';
         }
         if(i==32&&info.fname[i]){
-            /* Preserve the suffix to distinguish long names sharing a prefix. */
             const char *tail=info.fname+strlen(info.fname)-10;
             memcpy(e->label+19,"...",3);
             for(unsigned k=0;k<10;k++){
@@ -123,21 +135,77 @@ void mp_directory_refresh(void){
         }
         e->label[i]=0;
     }
-    if(scanned==MP_DIR_SCAN_MAX)dir_truncated=true;
+    if(scanned==MP_DIR_SCAN_MAX)dir_truncated=folder_truncated=true;
     if(f_closedir(&dir)!=FR_OK)dir_error=2;
-    if(dir_error)entry_count=0;
+    if(dir_error)entry_count=folder_count=0;
+}
+void mp_directory_refresh(void){
+    browsing=false;depth=0;strcpy(directory,MP_ROOT);scan_directory();
 }
 bool mp_directory_path(unsigned n,char path[24]){
-    if(!n||n>entry_count||dir_error)return false;
+    if(browsing||!n||n>entry_count||dir_error)return false;
     memcpy(path,"0:/MIDI/",8);strcpy(path+8,entries[n-1].alias);return true;
 }
-void mp_directory_reply(unsigned n,uint8_t r[40]){
+static void directory_reply(unsigned n,bool folder,uint8_t r[40]){
     memset(r,0,40);memcpy(r,"DIR!",4);
-    r[4]=(uint8_t)dir_error;r[5]=(uint8_t)entry_count;
-    r[6]=(uint8_t)n;r[7]=dir_truncated?1:0;
-    if(dir_error||!n)return;
-    if(n>entry_count){r[4]=3;return;}
-    memcpy(r+8,entries[n-1].label,strlen(entries[n-1].label));
+    unsigned count=folder?folder_count:entry_count;
+    r[4]=(uint8_t)dir_error;r[5]=(uint8_t)count;r[6]=(uint8_t)n;
+    r[7]=(folder?folder_truncated:dir_truncated)?1:0;
+    if(dir_error)return;
+    if(!n){
+        if(browsing){
+            if(depth)r[7]|=2;
+            const char *label=depth?directory_labels[depth-1]:"/MIDI";
+            memcpy(r+8,label,strlen(label));
+        }
+        return;
+    }
+    if(n>count){r[4]=3;return;}
+    const char *label=(folder?folders:entries)[n-1].label;
+    memcpy(r+8,label,strlen(label));
+}
+void mp_directory_reply(unsigned n,uint8_t r[40]){
+    directory_reply(n,false,r);
+    /* Legacy AXIOM and D/N clients must never address a nested snapshot. */
+    if(browsing){memset(r+4,0,36);r[4]=3;}
+}
+bool mp_browser_select(unsigned n){
+    if(!browsing||!n||n>entry_count||dir_error||!can_select())return false;
+    select_path(n,directory,entries[n-1].alias);return true;
+}
+static void reset_selection(void){
+    close_music();streaming=false;recovered=false;size=slot=0;
+    atomic_store(&err,0);set(MP_IDLE);
+}
+void mp_browser_reply(unsigned op,unsigned n,uint8_t r[40]){
+    /* 1=root, 2=song list, 3=folder list, 4=enter, 5=parent. */
+    unsigned error=0;
+    if(op<1||op>5||n>MP_DIR_MAX||((op==1||op==5)&&n))error=3;
+    else if(!can_select())error=5;
+    else if(op==1){
+        browsing=true;depth=0;strcpy(directory,MP_ROOT);scan_directory();
+        if(!dir_error)reset_selection();
+    }else if(!browsing)error=3;
+    else if(op==4||op==5){
+        if(dir_error)error=dir_error;
+        else if(op==4&&(!n||n>folder_count||depth==MP_DEPTH_MAX))error=4;
+        else if(op==4||depth){
+            char previous[MP_PATH_MAX];strcpy(previous,directory);
+            unsigned previous_depth=depth;
+            if(op==4){
+                strcat(directory,"/");strcat(directory,folders[n-1].alias);
+                strcpy(directory_labels[depth++],folders[n-1].label);
+            }else{
+                *strrchr(directory,'/')=0;depth--;
+            }
+            scan_directory();
+            if(dir_error){
+                error=dir_error;strcpy(directory,previous);depth=previous_depth;scan_directory();
+            }else reset_selection();
+        }
+    }
+    directory_reply((op==2||op==3)?n:0,op==3,r);
+    if(error)r[4]=(uint8_t)error;
 }
 void mp_load(void){
     if(mp_state()!=MP_LOADING)return;
