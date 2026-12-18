@@ -154,10 +154,14 @@ static bool read_sector(disk_unit *d,FSIZE_t pos,uint8_t *p,uint16_t len){
 }
 uint8_t sio_disk_last_read_error(void){return last_read_error;}
 uint8_t sio_disk_probe_d1(void){
-    disk_unit *d=get_unit(1);uint64_t pos;uint16_t len;
-    uint8_t data[256];
+    disk_unit *d=get_unit(1);uint64_t pos,end;uint16_t len;
+    static uint8_t data[512]; /* core 0 only */
     if(!d||!d->mounted||!atr_sector(&d->geom,1,&pos,&len))return 0xfd;
-    uint8_t rc=sector_result(d,(FSIZE_t)(d->base+pos),data,len);
+    uint64_t block=(d->base+pos+511u)&~UINT64_C(511);
+    /* A full aligned FAT sector forces a real media read rather than
+     * re-reading the cached 128-byte Atari boot sector. Stay inside D1. */
+    if(!atr_sector(&d->geom,8,&end,&len)||block+sizeof data>d->base+end+len)return 0xfd;
+    uint8_t rc=sector_result(d,(FSIZE_t)block,data,sizeof data);
     if(rc)last_read_error=rc;
     return rc;
 }

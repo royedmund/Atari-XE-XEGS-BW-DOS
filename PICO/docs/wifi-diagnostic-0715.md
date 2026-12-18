@@ -8,7 +8,7 @@ passes. The cause of the observed Error 144 is not established.
   sharing/Telnet/NTP/FTP first. No background network application is started.
 - Retry missing configuration or failed initialisation; don't restart an
   in-flight join on every R. Automatic retry interval is 25 seconds.
-- D1 sector 1 is sampled before radio start, while connected during a status
+- An aligned 512-byte block inside D1 is sampled before radio start, while connected during a status
   request, and after explicit exit. No extra disk read on implicit shutdown,
   and skip probing while PC file operations are active. No forced unmount,
   remount, write, or file-handle error clearing.
@@ -38,8 +38,8 @@ Retain existing PCSYNC.COM until the read-only tests pass.
 Hex result: 00 success; 40 OR FatFs FRESULT = seek failure, 80 OR FatFs FRESULT
 = read failure; FC short read; FD D1 not mounted/invalid sector; FF unsampled.
 LAST retains most recent seek/read failure (zero means none recorded).
-For example 81 is FR_DISK_ERR reading the image. A successful probe tests one
-sector, not the entire image. If firmware hangs before a result, report that.
+For example 81 is FR_DISK_ERR reading the image. A successful probe tests one aligned block (not a cached 128-byte Atari sector)
+, not the entire image. If firmware hangs before a result, report that.
 A cold power cycle resets diagnostics. No data writes are needed for steps 1–5.
 
 Do not assume a fix from mocked tests. Radio shutdown and SD integrity need
