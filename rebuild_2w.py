@@ -17,10 +17,11 @@ import build_piano_tutor
 import build_song_tutor
 import build_chord_tutor
 import build_rd6_test
+import multi_demos
 from pc_upload import check_package
 from package_wifi import package
 
-VERSION = (0, 7, 18)
+VERSION = (0, 7, 19)
 SDK = '2.3.0'
 FAT = '417fca7fa519a915a7a697e3edf7b9a183243eaa'
 
@@ -73,6 +74,7 @@ def disks(out, work, base):
     for name, data in build_song_tutor.demo_files().items():
         put(out/'SD/MIDI'/name, data)
     put(out/'SD/MIDI/RD6TEST.MID', build_rd6_test.build())
+    multi_demos.write(out/"SD/MIDI")
     for name, data in build_chord_tutor.demo_files().items():
         put(out/'SD/TUTOR'/name, data)
     put(out/'SD/TUTOR/PTDEMO.MID', build_piano_tutor.demo_midi())

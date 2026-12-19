@@ -4,6 +4,9 @@ on:
     branches: [main, midi-jukebox-v010, gaia-studio-v01]
   pull_request:
     paths:
+      - "PICO/tools/*multi*.py"
+      - "PICO/tests/test_multi*.py"
+      - "PICO/firmware/multi.h"
       - 'PICO/tools/build_jukebox.py'
       - 'PICO/tools/build_rd6_test.py'
       - 'PICO/devices/**'
@@ -36,6 +39,10 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install py65
       - run: python PICO/tests/test_jukebox.py
+      - run: python PICO/tests/test_multi.py
+      - run: python PICO/tests/test_multi_player.py
+      - run: python PICO/tools/build_multi.py build/ATARI/MULTI.COM
+      - run: python PICO/tools/multi_demos.py build/ATARI/MIDI
       - run: python PICO/tests/test_jukebox_clock.py
       - run: python PICO/tests/test_jukebox_folders.py
       - run: python PICO/tests/test_jukebox_stream.py

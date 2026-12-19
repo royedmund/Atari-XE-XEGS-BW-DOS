@@ -2,9 +2,9 @@
 
 **Atari XL/XE/XEGS with Raspberry Pi Pico 2 W** · BW-DOS 1.5, SIO storage, USB-MIDI and Wi-Fi networking.
 
-**Pico 2 W release candidate 0.7.18** · Windows Wi-Fi File Manager 1.5 · PCSYNC 1.3 · PICOBUS 1.1. The previous 0.7.6 build demonstrated wireless D2 installation on hardware. Test this release on a backed-up system.
+**Pico 2 W release candidate 0.7.19** · Windows Wi-Fi File Manager 1.5 · PCSYNC 1.3 · PICOBUS 1.1. The previous 0.7.6 build demonstrated wireless D2 installation on hardware. Test this release on a backed-up system.
 
-[0.7.18 build, installation, controls and planned MIDI routing](PICO/docs/release-0718.md)
+[Multi Jukebox 1.0 and firmware 0.7.19](PICO/docs/multi-jukebox.md) · [Previous release 0.7.18](PICO/docs/release-0718.md)
 
 The default image starts with `MAN HELP` only. Existing installations can keep their image and Wi-Fi settings. Updating firmware leaves files on the card in place. See the [image migration guide](DISKS/README.md#v003--organised-bw-dos-commands) to clean up a backup.
 
@@ -17,7 +17,7 @@ The default image starts with `MAN HELP` only. Existing installations can keep t
 
 Use `D2:>COMMS>PCSYNC` and press **W**, or start `WIFISYNC`. Only enable `WIRELESS_UPDATE=YES` for staging on a trusted LAN. Exit sharing before confirming installation in PICOUPD. [Procedure and recovery](PICO/docs/pcsync-update.md).
 
-## Pico 2 W Wi-Fi · 0.7.18
+## Pico 2 W Wi-Fi · 0.7.19
 
 [Installation and commands](PICO/docs/wifi.md) · [SD configuration template](PICO/firmware/wifi/WIFI.CFG.example) · [Firmware builds](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml) · [Atari and Windows builds](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi-client.yml)
 
@@ -42,7 +42,7 @@ Use a spare Pico 2 W and a backed-up SD copy for commissioning. The Windows clie
 ### Wi-Fi File Manager and WIFISYNC
 
 Use the [Windows and Atari clients](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi-client.yml)
-with [Pico 2 W firmware 0.7.18](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml).
+with [Pico 2 W firmware 0.7.19](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml).
 Windows versions 1.1 to 1.5 use the same WF2 protocol. Upgrading from 0.7.6 only requires the new firmware. Replace PICOBUS.COM in D2:>TOOLS for the updated dashboard.
 
 1. Back up the card. For a first client installation, power off and copy the newer ATARISIO.UPD into the
@@ -134,7 +134,7 @@ D1 stays read-only. Edits to D2–D4 stay in memory until saved. **Save As** cre
 
 ## MIDI Jukebox
 
-[JUKEBOX.COM 2.3](PICO/docs/midi-jukebox.md) uses firmware 0.7.18. Put songs in the physical SD directory `/MIDI` or one artist folder beneath it. Press F for folders, Up or minus for previous, Down or equals for next, and Return to open or play. Stop with Space before changing folders.
+[JUKEBOX.COM 2.3](PICO/docs/midi-jukebox.md) runs on firmware 0.7.18 and 0.7.19. Put songs in the physical SD directory `/MIDI` or one artist folder beneath it. Press F for folders, Up or minus for previous, Down or equals for next, and Return to open or play. Stop with Space before changing folders.
 
 On 17 December 2026 the operator reported excellent tempo and timing on the XEGS with the SC-55 profile selected. The display showed RIDEONST.MID playing with channel 10 enabled.
 

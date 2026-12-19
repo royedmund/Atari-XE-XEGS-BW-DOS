@@ -20,6 +20,7 @@ GENERATORS={
     "MIDIDEV.XEX":PY/"build_mididev.py",
     "PICOBUS.XEX":PY/"build_picobus.py",
     "JUKEBOX.XEX":PY/"build_jukebox.py",
+    "MULTI.XEX":PY/"build_multi.py",
     "PIANOTUT.XEX":PY/"build_piano_tutor.py",
     "SONGTUT.XEX":PY/"build_song_tutor.py",
     "CHORDTUT.XEX":PY/"build_chord_tutor.py",

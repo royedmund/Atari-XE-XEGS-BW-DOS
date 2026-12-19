@@ -712,7 +712,7 @@ int main(void)
             uint8_t reply[8];
             if ((frame[1]==0x4c && (aux<1||aux>9)) ||
                 (frame[1]==0x4e && (frame[2]<1||frame[2]>64||frame[3]>1)) ||
-                (frame[1]!=0x4c && frame[1]!=0x4e && aux && !(frame[1]==0x50 && aux==10)) ||
+                (frame[1]!=0x4c && frame[1]!=0x4e && aux && !(frame[1]==0x50 && (aux==10||(aux>=80&&aux<=83)))) ||
                 (fw_busy() && frame[1]!=0x51)) { command_reject(early_ack); continue; }
             if(frame[1]==0x4c) {
                 if(usb_status()!=USB_PLAYING) mp_select(aux);
@@ -720,7 +720,7 @@ int main(void)
                 if(usb_status()==USB_PLAYING||!(frame[3]?mp_browser_select(frame[2]):mp_select_entry(frame[2]))) {command_reject(early_ack);continue;}
             } else if(frame[1]==0x50) {
                 unsigned expected=usb_status();
-                if((expected==USB_READY||expected==USB_DONE)&&mp_start_filtered(aux==10)) {
+                if((expected==USB_READY||expected==USB_DONE)&&mp_start_multi(aux==10||(aux&1),aux<80?0:1+(aux-80)/2)) {
                     if(!atomic_compare_exchange_strong_explicit(&usb_state,&expected,USB_PLAYING,
                           memory_order_acq_rel,memory_order_acquire)) mp_abort();
                 }

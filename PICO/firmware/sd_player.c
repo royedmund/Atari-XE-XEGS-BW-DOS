@@ -14,6 +14,7 @@ static bool duration_wait(uint64_t us,void *v){
 #endif
 #include "pico/stdlib.h"
 #include "otg_midi.h"
+#include "multi.h"
 #include "usb_hcd.h"
 #include "ff.h"
 #include <stdatomic.h>
@@ -241,12 +242,16 @@ void mp_service(void){
 }
 static atomic_bool suppress_drums;
 bool mp_start(void){return mp_start_filtered(false);}
-bool mp_start_filtered(bool mute_ch10){
+static atomic_uint routing;
+bool mp_start_filtered(bool mute_ch10){return mp_start_multi(mute_ch10,0);}
+bool mp_start_multi(bool mute_ch10,unsigned mode){
+    if(mode>2)return false;
     if(mp_state()!=MP_LOADED)return false;
 #ifdef ATARI_TRACKER
     tracker_reset(&telemetry);
     meta_reset(&metadata,atomic_load(&metadata.duration));
 #endif
+    atomic_store(&routing,mode);
     atomic_store(&suppress_drums,mute_ch10);
     atomic_store(&stop,false);set(MP_PLAYING);return true;
 }
@@ -283,14 +288,14 @@ static bool wait_us(uint64_t us,void *v){
 }
 static bool send(uint8_t s,uint8_t a,uint8_t b,void *ctx){
     if(!drum_event_allowed(s,((Clock *)ctx)->mute_ch10))return true;
-    bool ok=otg_send(s>>4,s,a,b,false);
+    bool ok=mode_multi?multi_send(s,a,b):otg_send(s>>4,s,a,b,false);
 #ifdef ATARI_TRACKER
     if(ok){tracker_note(&telemetry,s,a,b);meta_event(&metadata,s,a,b);}
 #endif
     return ok;
 }
 static bool sysex_packet(uint8_t cin,uint8_t a,uint8_t b,uint8_t c,void *ctx){
-    (void)ctx;return otg_send(cin,a,b,c,false);
+    (void)ctx;return mode_multi||otg_send(cin,a,b,c,false);
 }
 static bool send_sysex(const uint8_t *p,size_t n,void *ctx){
 #ifdef ATARI_SMF_RAW_SYSEX
@@ -334,6 +339,7 @@ static int play_stream(Clock *clock){
     }
 }
 bool mp_play(void){
+    multi_begin(atomic_load(&routing));
     uint64_t start=time_us_64();Clock clock={start,start,atomic_load(&suppress_drums)};
     int rc=streaming?play_stream(&clock):smf_run_ex(storage.song,size,wait_us,send,send_sysex,&clock);
 #ifdef ATARI_TRACKER
@@ -341,7 +347,8 @@ bool mp_play(void){
     if(rc==0)atomic_store(&metadata.elapsed,atomic_load(&metadata.duration));
 #endif
     bool stopped=atomic_load(&stop);
-    bool ok=panic_all();
+    bool released=multi_end();
+    bool ok=panic_all()&&released;
     if(!ok||rc==3||(rc==2&&!stopped)){fail(MP_E_USB);return false;}
     if(rc==4){fail(atomic_load(&stream_error)==MP_E_SMF?MP_E_SMF:MP_E_FILE);return true;}
     if(rc==1){fail(MP_E_SMF);return false;}

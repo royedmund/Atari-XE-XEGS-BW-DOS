@@ -15,6 +15,7 @@ bool mp_directory_path(unsigned n,char path[24]);
 void mp_load(void);
 void mp_service(void);
 bool mp_start(void);
+bool mp_start_multi(bool muted,unsigned mode);
 bool mp_start_filtered(bool mute_ch10);
 void mp_stop(void);
 bool mp_play(void);

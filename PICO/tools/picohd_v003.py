@@ -14,7 +14,7 @@ from pc_download import safe_name
 
 FOLDERS = ('MUSIC', 'COMMS', 'TOOLS')
 MUSIC = ('MIDI', 'AXIOM', 'AXREC', 'AXSTUD', 'GAIA', 'PIANO', 'CHORD', 'SONG',
-         'JUKEBOX', 'RMT', 'SYNTH', 'SC55', 'RD6', 'FB01', 'EMT10')
+         'JUKEBOX', 'MULTI', 'RMT', 'SYNTH', 'SC55', 'RD6', 'FB01', 'EMT10')
 COMMS = ('WIFI', 'FTP', 'NETTIME', 'PCSYNC', 'TELNET', 'IPCONFIG', 'PING', 'SSH')
 
 
