@@ -16,7 +16,7 @@ def emit_input(L,E,A,I,R,far,sb,ld,st,js,jmp,text):
     L('studio_poll');ld('lib_pending');far(0xd0,'input_none')
     ld(0x278);I(0x29,15);A(0xcd,'stick_past');R(0xf0,'mouse_poll')
     st('stick_past')
-    for val,key in ((11,0x0a),(7,0x23)):
+    for val,key in ((11,0x0e),(7,0x0f)):
         I(0xc9,val);R(0xd0,f'stick{val}');I(0xa9,key);E(0x60);L(f'stick{val}')
     I(0xc9,14);far(0xf0,'tone_previous')
     I(0xc9,13);far(0xf0,'tone_next')
@@ -29,7 +29,7 @@ def emit_input(L,E,A,I,R,far,sb,ld,st,js,jmp,text):
     ld('mouse_past');I(0x29,12);st('mouse_pair')
     ld('mouse_now');E(0x4a,0x4a);A(0x0d,'mouse_pair');E(0xaa);A(0xbd,'quad');E(0x18);A(0x6d,'mouse_y');st('mouse_y')
     ld('mouse_now');st('mouse_past')
-    for axis,direction,key in (('x',4,0x23),('x',252,0x0a),('y',4,None),('y',252,None)):
+    for axis,direction,key in (('x',4,0x0f),('x',252,0x0e),('y',4,None),('y',252,None)):
         ld(f'mouse_{axis}');I(0xc9,direction);R(0xd0,f'quad{axis}{direction}')
         sb(f'mouse_{axis}',0)
         if key is not None:I(0xa9,key);E(0x60)

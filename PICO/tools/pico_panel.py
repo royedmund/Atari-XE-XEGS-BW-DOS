@@ -3,7 +3,7 @@ from asm6502 import seg
 import pico_ui as ui
 from jukebox_layout import FONT, LEFT, RIGHT, CAP_L, CAP_R, FILL, artwork, LINES
 
-PALETTE = ((0x2c5,ui.INK),(0x2c6,0x82),(0x2c8,0x82))
+PALETTE = ui.PALETTE
 SEGMENT = 80
 
 

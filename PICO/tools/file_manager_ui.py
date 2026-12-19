@@ -9,18 +9,93 @@ from pc_hd_write import verify_files,writable_drives
 from pc_backup import backup
 from pc_sync import status as sync_status
 
+import ipaddress
+import sys
+import tempfile
+from wifi_port import PRIVATE
+
+
+def pico_header(root, label, version):
+    style = ttk.Style()
+    style.theme_use('clam')
+    style.configure('Treeview', rowheight=27, background='#ffffff', foreground='#172d47',
+                    fieldbackground='#ffffff', borderwidth=0, font=('Segoe UI',10))
+    style.configure('Treeview.Heading', font=('Segoe UI',9,'bold'), background='#e2ebf7',
+                    foreground='#172d47', padding=6, relief='flat')
+    style.map('Treeview', background=[('selected','#1556ad')], foreground=[('selected','white')])
+    style.configure('Horizontal.TProgressbar', background='#19b9aa', troughcolor='#edf2f8')
+    top=tk.Frame(root,bg='#102643',padx=18,pady=12)
+    top.pack(fill='x')
+    tk.Label(top,text='PICO  /  '+label,bg='#102643',fg='#6ce3d9',font=('Segoe UI',15,'bold')).pack(side='left')
+    tk.Label(top,text='File Manager',bg='#102643',fg='white',font=('Segoe UI',15)).pack(side='left',padx=12)
+    tk.Label(top,text=version,bg='#102643',fg='#c4d8ee',font=('Segoe UI',9,'bold')).pack(side='right')
+
+
+def pico_navigation(tree):
+    # Dispatch standard Tk navigation only in the file lists. Editing stays literal.
+    def move(key):
+        tree.event_generate(key)
+        return 'break'
+    tree.bind('<KeyPress-minus>', lambda event: move('<KeyPress-Up>'))
+    tree.bind('<KeyPress-equal>', lambda event: move('<KeyPress-Down>'))
+
+
+def settings_path():
+    program = sys.executable if getattr(sys, "frozen", False) else __file__
+    return pathlib.Path(program).resolve().with_name("PicoSIO-WiFi.ini")
+
+
+def valid_address(text):
+    try:
+        ip = ipaddress.IPv4Address(text.strip())
+    except ValueError:
+        return ""
+    return str(ip) if any(ip in block for block in PRIVATE) else ""
+
+
+def last_address():
+    # Dedicated single-setting INI. Never load credentials or connect on launch.
+    try:
+        with settings_path().open(encoding="utf-8-sig") as stream:
+            section = ""
+            for line in stream:
+                line = line.strip()
+                if line.startswith("["):
+                    section = line.casefold()
+                key, sep, value = line.partition("=")
+                if section == "[pico]" and sep and key.strip().casefold() == "lastip":
+                    return valid_address(value)
+    except (OSError, UnicodeError):
+        pass
+    return ""
+
+
+def remember_address(ip):
+    ip = valid_address(ip)
+    if not ip or ip == last_address():
+        return
+    path = settings_path()
+    tmp = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="ascii", dir=str(path.parent),
+                                         delete=False) as stream:
+            tmp = pathlib.Path(stream.name)
+            stream.write(f"[Pico]\nLastIP={ip}\n")
+        tmp.replace(path)
+    finally:
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
+
+
 def main():
     agent="WIFISYNC"
-    root=tk.Tk();root.title("PICO / Wi-Fi File Manager 1.3");root.geometry("1000x610")
-    port=tk.StringVar(value="")
+    root=tk.Tk();root.title("PICO / Wi-Fi File Manager 1.5");root.geometry("1000x610")
+    port=tk.StringVar(value=last_address())
     import os
     home=pathlib.Path(r"D:\downloads") if os.name=="nt" else pathlib.Path.cwd()/"TRANSFER"
     folder=tk.StringVar(value=str(home))
-    banner=tk.Frame(root,bg="#112944",padx=14,pady=10);banner.pack(fill="x")
-    tk.Label(banner,text="PICO  /  WI-FI    File Manager",font=("Segoe UI",15,"bold"),bg="#112944",fg="#60e4da").pack(side="left")
-    tk.Label(banner,text="PICO 2 W     /     BW-DOS     1.3",bg="#112944",fg="white").pack(side="right")
-    ttk.Style().configure("Treeview",rowheight=24)
-    status=tk.StringVar(value="Run WIFISYNC on the Atari, then enter the IP shown on the Atari.");progress=tk.DoubleVar()
+    pico_header(root,'WI-FI','PICO 2 W   /   BW-DOS    1.5')
+    status=tk.StringVar(value="Start PCSYNC or WIFISYNC, check the Pico IP and click Connect.");progress=tk.DoubleVar()
     events=queue.Queue();busy=False;drag=None
     top=ttk.Frame(root,padding=8);top.pack(fill="x")
     ttk.Label(top,text="Pico IPv4").pack(side="left")
@@ -54,6 +129,7 @@ def main():
         tree.column("#0",width=220);tree.column("size",width=90,anchor="e")
         scroll=ttk.Scrollbar(frame,command=tree.yview);tree.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right",fill="y");tree.pack(fill="both",expand=True)
+        pico_navigation(tree)
         return tree
     local=table(left);remote=table(right)
     def fill(tree,rows):
@@ -131,6 +207,10 @@ def main():
                         raise RuntimeError(hd_status+" — cold restart or recovery required")
                     if sync_status(s)!=b"SYNC READY":
                         raise RuntimeError("Run WIFISYNC or press W in PCSYNC and wait for READY.")
+                    try:
+                        remember_address(ip)
+                    except OSError as exc:
+                        events.put(("ini_warning", str(exc)))
                     if direction=="verify":
                         results=verify_files(s,int(selected_drive[1:]),current_parts,[d/n for n in names])
                         events.put(("verified",results));return
@@ -183,6 +263,16 @@ def main():
             if e and e.directory:
                 parts.append(name);remote_entries.clear();fill(remote,[]);run()
     remote.bind("<Double-1>",open_remote)
+    remote.bind("<BackSpace>",lambda e:parent())
+    def remote_return(event):
+        if busy:return
+        selected=remote.selection()
+        if len(selected)==1:
+            name=remote.item(selected[0],"text")
+            entry=remote_entries.get(name)
+            if entry and entry.directory:
+                parts.append(name);remote_entries.clear();fill(remote,[]);run();return
+        run("down")
     def start(event,tree):
         nonlocal drag
         drag=(tree,event.x_root,event.y_root) if tree.identify_row(event.y) else None
@@ -197,13 +287,21 @@ def main():
     for t in (local,remote):
         t.bind("<ButtonPress-1>",lambda e,t=t:start(e,t),add="+")
         t.bind("<ButtonRelease-1>",release,add="+")
-    local.bind("<Return>",lambda e:run("up"));remote.bind("<Return>",lambda e:run("down"))
-    ttk.Progressbar(root,variable=progress,maximum=100).pack(fill="x",padx=8)
+    local.bind("<Return>",lambda e:run("up"));remote.bind("<Return>",remote_return)
+    meter=ttk.Frame(root,padding=(8,0))
+    meter.pack(fill="x")
+    percent=tk.StringVar(value="000%")
+    progress.trace_add("write",lambda *_:percent.set(f"{min(100,max(0,int(progress.get()))):03d}%"))
+    ttk.Label(meter,textvariable=percent,width=6,anchor="e").pack(side="right")
+    ttk.Progressbar(meter,variable=progress,maximum=100).pack(fill="x",expand=True)
     ttk.Label(root,textvariable=status,padding=8,wraplength=850).pack(fill="x")
     def poll():
         nonlocal busy,write_cap
         while not events.empty():
             k,v=events.get_nowait()
+            if k=="ini_warning":
+                messagebox.showwarning("PicoSIO", "Connected, but could not save PicoSIO-WiFi.ini beside the app.\n"+v, parent=root)
+                continue
             if k=="progress":progress.set(v);continue
             if k=="phase":status.set(v);continue
             busy=False;local_refresh()
@@ -253,3 +351,4 @@ def main():
     port.trace_add("write",invalidate)
     if "--smoke-test" in sys.argv:root.after(300,root.destroy)
     root.protocol("WM_DELETE_WINDOW",close);local_refresh();controls(True);poll();root.mainloop()
+

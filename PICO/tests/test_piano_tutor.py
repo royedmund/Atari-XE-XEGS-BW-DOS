@@ -94,7 +94,7 @@ def test():
     c.key(45);assert "PLAY THE TARGET" in c.line(18)
     c.notes((9,0x90,72,100),(8,0x80,72,0))
     assert "LAST WRONG: C5" in c.line(18)
-    c.key(35);assert c.get("lesson")==1 and "D MINOR" in c.line(2) and "LAST WRONG" not in c.line(18)
+    c.key(15);assert c.get("lesson")==1 and "D MINOR" in c.line(2) and "LAST WRONG" not in c.line(18)
     c.notes((9,0x90,62,100),(9,0x90,65,100),(9,0x90,69,100))
     assert "CORRECT!" in c.line(18)
     c.dropped=1;c.tick();assert "T TO RESET" in c.line(18)

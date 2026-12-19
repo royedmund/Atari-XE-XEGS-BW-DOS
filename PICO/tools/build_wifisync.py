@@ -26,21 +26,32 @@ def build(manual=False):
     I(0xa2,0);I(0xa9,0);L('blank')
     for i in range(4):A(0x9d,SCREEN+i*256)
     E(0xe8);R(0xd0,'blank')
-    panel.text(0,0,ui.title('PC SYNC' if manual else 'WI-FI SYNC','1.2' if manual else '1.1'))
+    panel.text(0,0,ui.title('PC SYNC' if manual else 'WI-FI SYNC','1.3' if manual else '1.1'))
     panel.text(2,1,'PICO 2 W   /   WINDOWS FILE MANAGER')
     panel.text(6,1,'IP      WAITING FOR DHCP')
     panel.text(10,1,'TCP     2350    /    LOCAL LAN ONLY')
     put(0x2fc,255)
     panel.text(18,1,'IMAGE CHANGE REBOOTS THE ATARI')
     panel.text(20,1,'KEEP POWER ON DURING INSTALL')
-    panel.text(22,1,ui.options('SELECT EXIT WHEN IDLE'))
+    panel.text(22,1,ui.options('ESC OR SELECT EXIT WHEN IDLE' if manual else 'SELECT EXIT WHEN IDLE'))
     status('STARTING WI-FI')
     for p,v in [(0x230,0),(0x231,DL>>8),*style.PALETTE,(0x26f,0),(0x2f3,2),(0x2f4,style.FONT>>8),(0x22f,34)]:put(p,v)
     # Start the radio before taking the maintenance lock. Enable sharing last.
     wifi(5,88);far(0xf0,'unavailable')
     js('ip')
     wifi(1,89);far(0xf0,'unavailable')
-    cmd(1);far(0xf0,'fault')
+    if manual:
+        # WF1 online flag is set after DHCP. No disk lock during discovery.
+        put('tag',88)
+        L('discover');js('exit_key');far(0xf0,'offline_exit')
+        A(0xad,BUF+3);R(0xd0,'online')
+        status('WAITING FOR WI-FI')
+        js('delay');js('exit_key');far(0xf0,'offline_exit')
+        A(0xae,'tag');I(0xa9,0);js('wifi');far(0xf0,'unavailable')
+        A(0xad,'tag');I(0x49,1);A(0x8d,'tag')
+        js('ip');jump('discover')
+        L('online')
+    cmd(1);far(0xf0,'arm_unknown' if manual else 'fault')
     A(0xad,SYNC+5);I(0xc9,1);far(0xd0,'fault')
     if manual:
         put('tag',88)
@@ -52,9 +63,15 @@ def build(manual=False):
     A(0xad,SYNC+5)
     for n,dest in [(4,'release'),(5,'release'),(1,'ready'),(2,'install'),(3,'install')]:
         I(0xc9,n);far(0xf0,dest)
+    if manual:
+        # A cancelled session can have a lost acknowledgement.
+        A(0xad,SYNC+5);far(0xf0,'offline_exit')
     jump('fault')
     L('ready')
-    A(0xad,0xd01f);I(0x29,2);far(0xf0,'cancel')
+    if manual:
+        js('exit_key');far(0xf0,'cancel')
+    else:
+        A(0xad,0xd01f);I(0x29,2);far(0xf0,'cancel')
     if manual:
         A(0xad,0x2fc);I(0x29,63);I(0xc9,0x2e);R(0xd0,'heartbeat')
         put(0x2fc,255);I(0xa9,7);jump('query')
@@ -77,9 +94,17 @@ def build(manual=False):
     status('READY   /   CONNECT FROM WINDOWS');jump('pause')
     L('config');status('SET FILE_MANAGER=YES IN WIFI.CFG');jump('pause')
     L('waiting');status('WAITING FOR WI-FI');jump('pause')
-    L('retry');status('LINK LOST / RETRYING');jump('pause')
+    L('retry')
+    if manual:
+        js('exit_key');far(0xf0,'cancel')
+        status('LINK LOST / ESC TO CANCEL');jump('pause')
+    else:
+        status('LINK LOST / SELECT TO CANCEL');A(0xad,0xd01f);I(0x29,2);far(0xf0,'cancel');jump('pause')
     L('install');status('INSTALLING IMAGE CHANGES');jump('pause')
     L('cancel')
+    if manual:
+        put(0x2fc,255)
+        status('CHECKING DISK STATUS')
     cmd(2);far(0xf0,'pause')
     A(0xad,SYNC+5);far(0xd0,'pause')
     wifi(2,89);jump('restore')
@@ -91,11 +116,28 @@ def build(manual=False):
     # Give Windows time to read REBOOT_ACK before closing the TCP listener.
     for _ in range(5):js('delay')
     wifi(2,89);jump(0xe477)
+    if manual:
+        # The arm command may have succeeded even if its reply was lost.
+        L('arm_unknown');status('CHECKING SYNC STATUS')
+        L('recheck');cmd(0);R(0xd0,'known')
+        status('NO SYNC REPLY / ESC RETRY EXIT')
+        js('exit_key');far(0xf0,'cancel')
+        js('delay');jump('recheck')
+        L('known');A(0xad,SYNC+5);far(0xf0,'not_armed')
+        jump('poll')
+        L('not_armed');status('SYNC UNAVAILABLE / ESC EXIT');jump('wait')
+        L('exit_key');A(0xad,0x2fc);I(0xc9,28);R(0xf0,'key_done')
+        A(0xad,0xd01f);I(0x29,2);L('key_done');E(0x60)
     L('fault');wifi(2,89);status('SYNC FAULT / DO NOT ACCESS DISKS')
     panel.text(22,1,'CHECK IMAGE AND RECOVERY STATUS'.ljust(38))
     L('stop');jump('stop')
-    L('unavailable');wifi(2,89);status('WI-FI UNAVAILABLE / SELECT TO EXIT')
-    L('wait');A(0xad,0xd01f);I(0x29,2);R(0xd0,'wait')
+    if manual:
+        L('unavailable');status('WI-FI UNAVAILABLE / ESC EXIT')
+        L('wait');js('exit_key');R(0xd0,'wait')
+        L('offline_exit');wifi(2,89);jump('restore')
+    else:
+        L('unavailable');wifi(2,89);status('WI-FI UNAVAILABLE / SELECT TO EXIT')
+        L('wait');A(0xad,0xd01f);I(0x29,2);R(0xd0,'wait')
     L('restore');put(0x22f,0);js('frame')
     for i in reversed(range(len(regs))):A(0xad,'saved',i);A(0x8d,regs[i])
     put(0x2fc,255);js('frame');E(0x60)

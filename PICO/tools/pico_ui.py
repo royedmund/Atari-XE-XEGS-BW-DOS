@@ -1,7 +1,7 @@
 """PICO UI — build-time primitives for RAM-resident Atari 6502 applications."""
 import re
 
-BLUE = 0x94
+BLUE = 0x82
 INK = 0x9e
 PALETTE = ((0x2c5, INK), (0x2c6, BLUE), (0x2c8, BLUE))
 BAR_WIDTH = 16
@@ -20,13 +20,13 @@ def title(name, version):
     right = ' ' + version + ' '
     if len(left) + len(right) > 39:
         raise ValueError(name)
-    return bytes(c | 128 for c in codes(left.ljust(40-len(right)))) + codes(right)
+    return bytes(c | 128 for c in codes(left.ljust(40-len(right)) + right))
 
 
 def options(s):
     """Inverse key legends, preserving column positions and existing shortcuts."""
     data = bytearray(codes(s))
-    for match in re.finditer(r'(?<!\S)(?:SELECT|ESC/R|ESC|SPACE|RETURN|N/P|N/B|\+/-|[A-Z1-3])(?= )', s):
+    for match in re.finditer(r'(?<!\S)(?:SELECT|ESC/R|ESC|SPACE|RETURN|-/=|</>|[-=]|\+/-|[A-Z1-3])(?= )', s):
         for i in range(*match.span()):
             data[i] |= 128
     return bytes(data)
@@ -153,3 +153,9 @@ def console_title(name,version):
 
 def console_progress():
     return ('COPY ['+EMPTY*BAR_WIDTH+'] 0000000 B').encode('ascii')
+
+# CH raw keyboard codes. Use these in list navigation, outside text entry.
+NAV_UP = (0x0e, 0x8e)    # minus, Ctrl-minus (up)
+NAV_DOWN = (0x0f, 0x8f)  # equals, Ctrl-equals (down)
+def vertical_keys(previous, following):
+    return [(key,previous) for key in NAV_UP]+[(key,following) for key in NAV_DOWN]

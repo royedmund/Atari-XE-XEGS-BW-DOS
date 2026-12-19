@@ -7,6 +7,8 @@
 #include "hardware/structs/uart.h"
 #include "ff.h"
 #include "tf_card.h"
+extern bool sd716_capture,sd716_valid;
+uint8_t sd716_ref[512];
 #include "atr.h"
 #include "sio_disk.h"
 #ifdef ATARI_PICOHD
@@ -71,7 +73,7 @@ static void mount_unit(unsigned unit,const char *path){
     }
     d->mounted=true;
 #if ATARI_DISK_WRITE
-    if(!(DRIVE_COUNT>=4 && unit==1) && !(h[15]&1) && h[8]==0){
+    if(unit>=2 && unit<=4 && !(h[15]&1) && h[8]==0){
         if(f_close(&d->image)!=FR_OK){d->mounted=false;return;}
         if(f_open(&d->image,path,FA_READ|FA_WRITE)==FR_OK)d->writable=true;
         else if(f_open(&d->image,path,FA_READ)!=FR_OK)d->mounted=false;
@@ -105,7 +107,7 @@ static int mount_hard(void){
     for(unsigned i=0;i<PICOHD_COUNT;i++){
         drives[i].file=&hard_image;drives[i].base=p[i].offset;
         drives[i].geom=g[i];drives[i].mounted=true;
-        drives[i].writable=write&&!(p[i].flags&1);
+        drives[i].writable=(i>=1&&i<=3)&&write&&!(p[i].flags&1);
     }
     return 1;
 bad:
@@ -136,9 +138,38 @@ void sio_disk_mount(void){
         for(unsigned i=0;i<DRIVE_COUNT;i++){drives[i].mounted=false;drives[i].writable=false;}
     }
 }
-static bool read_sector(disk_unit *d,FSIZE_t pos,uint8_t *p,uint16_t len){
+/* Record seek/read FRESULT separately; retain the latest failure in RAM.
+ * Do not remount, clear a sticky FatFs error or write to recover a probe. */
+static uint8_t last_read_error;
+static uint8_t sector_result(disk_unit *d,FSIZE_t pos,uint8_t *p,uint16_t len){
     UINT n=0;
-    return f_lseek(d->file,pos)==FR_OK && f_read(d->file,p,len,&n)==FR_OK && n==len;
+    FRESULT rc=f_lseek(d->file,pos);
+    if(rc!=FR_OK)return (uint8_t)(0x40u|rc);
+    rc=f_read(d->file,p,len,&n);
+    if(rc!=FR_OK)return (uint8_t)(0x80u|rc);
+    return n==len?0:0xfc;
+}
+static bool read_sector(disk_unit *d,FSIZE_t pos,uint8_t *p,uint16_t len){
+    uint8_t rc=sector_result(d,pos,p,len);
+    if(rc)last_read_error=rc;
+    return rc==0;
+}
+uint8_t sio_disk_last_read_error(void){return last_read_error;}
+uint8_t sio_disk_probe_d1(void){
+    disk_unit *d=get_unit(1);uint64_t pos,end;uint16_t len;
+    sd716_valid=false;
+    if(!d||!d->mounted||!atr_sector(&d->geom,1,&pos,&len))return 0xfd;
+    uint64_t block=(d->base+pos+511u)&~UINT64_C(511);
+    /* A full aligned FAT sector forces a real media read rather than
+     * re-reading the cached 128-byte Atari boot sector. Stay inside D1. */
+    if(!atr_sector(&d->geom,8,&end,&len)||block+sizeof sd716_ref>d->base+end+len)return 0xfd;
+    sd716_capture=true;
+    uint8_t rc=sector_result(d,(FSIZE_t)block,sd716_ref,sizeof sd716_ref);
+    sd716_capture=false;
+    if(rc)sd716_valid=false;
+    else if(!sd716_valid)rc=0xfb;
+    if(rc)last_read_error=rc;
+    return rc;
 }
 bool sio_disk_geometry(unsigned unit,uint32_t *sectors,uint16_t *sector_size){
     disk_unit *d=get_unit(unit);

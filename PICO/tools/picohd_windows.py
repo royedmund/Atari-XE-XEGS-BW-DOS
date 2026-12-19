@@ -16,6 +16,31 @@ WHITE='#ffffff'
 APP='PICOHD File Manager'
 
 
+def pico_header(root, label, version):
+    style = ttk.Style()
+    style.theme_use('clam')
+    style.configure('Treeview', rowheight=27, background='#ffffff', foreground='#172d47',
+                    fieldbackground='#ffffff', borderwidth=0, font=('Segoe UI',10))
+    style.configure('Treeview.Heading', font=('Segoe UI',9,'bold'), background='#e2ebf7',
+                    foreground='#172d47', padding=6, relief='flat')
+    style.map('Treeview', background=[('selected','#1556ad')], foreground=[('selected','white')])
+    style.configure('Horizontal.TProgressbar', background='#19b9aa', troughcolor='#edf2f8')
+    top=tk.Frame(root,bg='#102643',padx=18,pady=12)
+    top.pack(fill='x')
+    tk.Label(top,text='PICO  /  '+label,bg='#102643',fg='#6ce3d9',font=('Segoe UI',15,'bold')).pack(side='left')
+    tk.Label(top,text='File Manager',bg='#102643',fg='white',font=('Segoe UI',15)).pack(side='left',padx=12)
+    tk.Label(top,text=version,bg='#102643',fg='#c4d8ee',font=('Segoe UI',9,'bold')).pack(side='right')
+
+
+def pico_navigation(tree):
+    # Dispatch standard Tk navigation only in the file lists. Editing stays literal.
+    def move(key):
+        tree.event_generate(key)
+        return 'break'
+    tree.bind('<KeyPress-minus>', lambda event: move('<KeyPress-Up>'))
+    tree.bind('<KeyPress-equal>', lambda event: move('<KeyPress-Down>'))
+
+
 def imported(files, convert):
     items={}
     total=0
@@ -75,19 +100,7 @@ class Manager:
         self.notes=[]
         self.status=tk.StringVar(value='Open an offline PICOHD.IMG file to start.')
         self.caption=tk.StringVar()
-        style=ttk.Style()
-        style.theme_use('clam')
-        style.configure('Treeview',rowheight=27,background=WHITE,foreground=INK,
-                        fieldbackground=WHITE,borderwidth=0,font=('Segoe UI',10))
-        style.configure('Treeview.Heading',font=('Segoe UI',9,'bold'),background='#e2ebf7',
-                        foreground=INK,padding=6,relief='flat')
-        style.map('Treeview',background=[('selected',BLUE)],foreground=[('selected',WHITE)])
-        style.configure('Horizontal.TProgressbar',background='#19b9aa',troughcolor=BG)
-        top=tk.Frame(root,bg=NAVY,padx=18,pady=12)
-        top.pack(fill='x')
-        tk.Label(top,text='PICO  /  HD',bg=NAVY,fg='#6ce3d9',font=('Segoe UI',15,'bold')).pack(side='left')
-        tk.Label(top,text='File Manager',bg=NAVY,fg=WHITE,font=('Segoe UI',15)).pack(side='left',padx=12)
-        tk.Label(top,text='BW-DOS   /   OFFLINE    1.0',bg=NAVY,fg='#c4d8ee',font=('Segoe UI',9,'bold')).pack(side='right')
+        pico_header(root,'HD','BW-DOS   /   OFFLINE    1.1')
         bar=self.bar(root)
         for key,label in [('open','Open image…'),('save','Save'),('saveas','Save As…'),('undo','Undo'),('reload','Revert')]:
             self.button(bar,key,label,key=='open')
@@ -144,6 +157,7 @@ class Manager:
             view.tag_configure('stripe',background='#f4f8fd')
             for event in ('<Double-1>','<Return>'):
                 view.bind(event,lambda e,i=i:self.act(lambda:self.enter(i)))
+            pico_navigation(view)
             view.bind('<BackSpace>',lambda e,i=i:self.act(lambda:self.up(i)))
             view.bind('<<TreeviewSelect>>',lambda e:self.controls())
             self.views.append(view)
@@ -398,3 +412,4 @@ if __name__=='__main__':
         if '--smoke-test' in sys.argv:
             sys.exit(1)
         raise
+

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PIANOTUT V0.3: native chord tutor for the existing AXIOM MIDI service."""
+"""PIANOTUT V0.4: native chord tutor for the existing AXIOM MIDI service."""
 from pathlib import Path
 import argparse
 import pico_ui as ui
@@ -40,7 +40,7 @@ def lesson_screens():
                 return
             assert col+len(t)<=40
             for j,c in enumerate(t):s[row*40+col+j]=(64 if c=='|' else screen_code(c))|(128 if inv else 0)
-        s[:40]=ui.title("PIANO TUTOR","0.3")
+        s[:40]=ui.title("PIANO TUTOR","0.4")
         put(2,3,name,True);put(2,23,"RH 1-3-5")
         put(3,4,"TREBLE STAFF")
         put(8,0,"G4")
@@ -88,7 +88,7 @@ def lesson_screens():
         put(17,2,"HELD: "+ "   ".join(n+" -" for n in labels))
         put(18,2,"STATUS: WAITING FOR MIDI")
         put(19,2,"TAKE: EMPTY")
-        put(20,2,"N NEXT B PREV T RESET NOTES")
+        put(20,2,"- PREV = NEXT T RESET NOTES")
         put(21,2,"R NEW REC P PLAY SPACE STOP")
         put(22,2,"D DEMO   S SAVE /TUTOR   ESC EXIT")
         put(23,2,"RELEASE KEYS BEFORE CHANGING LESSON")
@@ -137,7 +137,7 @@ def build():
     jsr("snapshot");jmp("poll")
     L("main");load(CH);I(0xc9,255);R(0xf0,"poll")
     E(0x48);setb(CH,255);E(0x68)
-    for k,label in [(28,"exit"),(35,"next"),(21,"prev"),(45,"reset"),(40,"record"),
+    for k,label in [(28,"exit"),*ui.vertical_keys("prev","next"),(45,"reset"),(40,"record"),
                     (10,"play"),(33,"stop"),(62,"save"),(58,"demo")]:
         I(0xc9,k);R(0xf0,label)
     jmp("poll")

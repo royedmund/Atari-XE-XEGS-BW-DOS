@@ -43,7 +43,7 @@ class CPU(EditCPU):
 
 def test_all():
     c=CPU();c.at_key()
-    assert 'GAIALIB' in c.line(0) and '0.1' in c.line(0)
+    assert 'GAIALIB' in c.line(0) and '0.2' in c.line(0)
     c.key(0x15);c.key(12)
     assert c.disk is None and not c.edits and 'CANCELLED' in c.line(8)
     c.choose(0x15)
@@ -52,7 +52,7 @@ def test_all():
     assert c.disk[-2:]==checksum(c.disk[:-2])
     assert c.file_calls==[3,11,12,3,7,7,12] and not c.edits
     saved=c.disk
-    c.key(6);c.key(30);c.key(6);c.key(26);c.key(6)
+    c.key(55);c.key(30);c.key(55);c.key(26);c.key(55)
     events=len(c.edits);c.choose(0x00)
     assert c.tones==c.original and 'TEMP CONTROLS RESTORED' in c.line(8),c.line(8)
     assert len(c.edits)==events+3 and c.disk==saved
@@ -63,7 +63,7 @@ def test_all():
     for off,val in ((4,ord('X')),(16,7),(17,128)):
         bad=bytearray(saved);bad[off]=val;bad[-2:]=checksum(bad[:-2]);c.disk=bytes(bad)
         events=len(c.edits);c.choose(0x00);assert len(c.edits)==events and 'FILE ERROR' in c.line(8)
-    c.disk=saved;c.key(6);c.fail_edit=True;c.choose(0x00)
+    c.disk=saved;c.key(55);c.fail_edit=True;c.choose(0x00)
     assert 'EDIT UNCERTAIN' in c.line(8) and not c.m[c.labels['cache']]
     c=CPU();c.at_key();c.corrupt_write=True;c.choose(0x15);assert 'FILE ERROR' in c.line(8)
     c=CPU();c.at_key();c.fail_write=True;c.choose(0x15);assert 'FILE ERROR' in c.line(8) and c.file_mode is None

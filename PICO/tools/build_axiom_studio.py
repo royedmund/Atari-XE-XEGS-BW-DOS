@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""AXIOM Studio V0.3, looping RAM take and SD MIDI browser."""
+"""AXIOM Studio V0.4, looping RAM take and SD MIDI browser."""
 from pathlib import Path
 import argparse
 import pico_ui as ui
@@ -24,10 +24,10 @@ def build():
     panel=style.Panel(a,SCREEN,((1,),range(3,13),range(13,18),(18,19),(21,)))
     def text(row,col,s):
         if row==0:
-            name,version=('AXIOM REC','0.2') if 'REC V' in s else ('AXIOM SD FILES' if 'SD MIDI' in s else 'AXIOM STUDIO','0.3')
+            name,version=('AXIOM REC','0.2') if 'REC V' in s else ('AXIOM SD FILES' if 'SD MIDI' in s else 'AXIOM STUDIO','0.4')
             panel.text(0,0,ui.title(name,version))
         else:
-            panel.text(row,col,ui.options(s) if row in (18,19,20,22,23) else s)
+            panel.text(row,col,ui.options(s) if row in (18,19,20,22,23) or s.startswith(('- PREV','ESC BACK')) else s)
     def hexat(p,row,col):
         load(p);jsr('hexbyte');A(0x8d,SCREEN+row*40+col+1);E(0x8a);A(0x8d,SCREEN+row*40+col)
     def query(aux): I(0xa9,aux);jsr('query')
@@ -40,7 +40,7 @@ def build():
     L('draw_main');I(0xa2,0);I(0xa9,0);L('clear');
     for p in range(0,1024,256):A(0x9d,SCREEN+p)
     E(0xe8);R(0xd0,'clear')
-    text(0,2,'MIDI PICO AXIOM STUDIO V0.3')
+    text(0,2,'MIDI PICO AXIOM STUDIO V0.4')
     text(1,2,'AXIOM 25 / SC-55 / GM 16 CHANNELS')
     text(3,2,'FLAGS: 00   QUEUE: 00   COUNT: 00')
     text(4,2,'DROPPED: 00000000   BAD: 00000000')
@@ -107,7 +107,7 @@ def build():
     text(1,2,'OPEN: SELECT 1-6 TO LOAD MIDI');jmp('bmodeok')
     L('bsavemode');text(1,2,'SAVE: 1-6 OVERWRITE / N NEW FILE')
     L('bmodeok');text(11,2,'FIRST: 00  TOTAL: 00  MORE: 00')
-    text(13,2,'Q PREV PAGE    W NEXT PAGE')
+    text(13,2,'- PREV PAGE    = NEXT PAGE')
     text(14,2,'ESC BACK TO PERFORMANCE')
     text(16,2,'FILES: /MIDI (FAT SD CARD)')
     I(0xa9,0);I(0xa2,0);jsr('filequery');I(0xc9,1);R(0xf0,'bcheckdir');jmp('bfail')
@@ -126,9 +126,13 @@ def build():
         L(f'bname{i}');text(3+i,2,str(i+1)+'. ')
         I(0xa2,0);L(f'bchar{i}');A(0xbd,FILE+8);jsr('screenchar');A(0x9d,SCREEN+(3+i)*40+6);E(0xe8);I(0xe0,32);R(0xd0,f'bchar{i}')
     L('bchoose');jsr('browser_key');I(0xc9,28);R(0xd0,'bnotexit');E(0x60)
-    L('bnotexit');I(0xc9,47);R(0xd0,'bnotprev')
+    L('bnotexit')
+    for key,target in ui.vertical_keys('bpageup','bpagedown'):
+        I(0xc9,key);R(0xf0,target)
+    jmp('bnotnext')
+    L('bpageup')
     load('page');I(0xc9,1);R(0xd0,'bprevok');jmp('bchoose');L('bprevok');E(0x38);I(0xe9,6);A(0x8d,'page');jmp('bpage')
-    L('bnotprev');I(0xc9,46);R(0xd0,'bnotnext');load('page');E(0x18);I(0x69,6);A(0xcd,'nfiles');R(0x90,'bnext');R(0xf0,'bnext');jmp('bchoose')
+    L('bpagedown');load('page');E(0x18);I(0x69,6);A(0xcd,'nfiles');R(0x90,'bnext');R(0xf0,'bnext');jmp('bchoose')
     L('bnext');A(0x8d,'page');jmp('bpage')
     L('bnotnext');I(0xc9,35);R(0xd0,'bnumbers')
     load('bmode');I(0xc9,3);R(0xf0,'bnew');jmp('bchoose')
@@ -188,4 +192,3 @@ def build():
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('output',type=Path,nargs='?',default=Path('AXSTUDIO.XEX'));args=p.parse_args();data,_=build();args.output.write_bytes(data);print(args.output,len(data))
-

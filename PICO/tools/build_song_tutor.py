@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SONGTUT V0.4: one-octave beginner melody lessons, existing AXIOM ABI."""
+"""SONGTUT V0.5: one-octave beginner melody lessons, existing AXIOM ABI."""
 import argparse,struct
 from pathlib import Path
 import pico_ui as ui
@@ -141,7 +141,7 @@ def build(chord_mode=False):
     I(0xc9,1);R(0xf0,"ignorekey");E(0x68)
     for i,k in enumerate((31,30,26)):
         I(0xc9,k);R(0xd0,f"songkey{i}");I(0xa9,i);jmp("select_song");L(f"songkey{i}")
-    for k,label in [(35,"next"),(21,"prev"),(46,"whole_key"),(63,"toggle_auto"),(45,"retry"),(58,"listen_full"),(0,"listen_phrase")]:
+    for k,label in [*ui.vertical_keys("prev","next"),(46,"whole_key"),(63,"toggle_auto"),(45,"retry"),(58,"listen_full"),(0,"listen_phrase")]:
         I(0xc9,k);R(0xf0,label)
     jmp("poll")
     L("ignorekey");E(0x68);jmp("poll")
@@ -423,8 +423,8 @@ def build(chord_mode=False):
               "missing":"DEMO NOT FOUND IN /MIDI","truncated":"DEMO NOT IN FIRST 64 FILES",
               "fileerror":"DEMO FILE / PLAY ERROR","external":"STOP OTHER TAKE / LOOP",
               "demo":"LISTENING... SPACE STOPS","done":"YOUR TURN - PLAY THE NOTE",
-              "complete":"PHRASE COMPLETE! N NEXT","songcomplete":"SONG COMPLETE! T AGAIN"}
-    if chord_mode:messages.update(fileerror="CHECK /TUTOR OR FW 0.6.8",play="PLAY ALL THREE NOTES",release="CORRECT - RELEASE ALL KEYS",complete="CHORD COMPLETE! N NEXT",songcomplete="LESSON COMPLETE! T AGAIN",done="YOUR TURN - PLAY CHORD")
+              "complete":"PHRASE COMPLETE! = NEXT","songcomplete":"SONG COMPLETE! T AGAIN"}
+    if chord_mode:messages.update(fileerror="CHECK /TUTOR OR FW 0.6.8",play="PLAY ALL THREE NOTES",release="CORRECT - RELEASE ALL KEYS",complete="CHORD COMPLETE! = NEXT",songcomplete="LESSON COMPLETE! T AGAIN",done="YOUR TURN - PLAY CHORD")
     for name,t in messages.items():
         L("msg_"+name);I(0xa2,0);L("msg_"+name+"_copy")
         A(0xbd,"msg_"+name+"_text");A(0x9d,SCREEN+18*40+10);E(0xe8);I(0xe0,29);R(0xd0,"msg_"+name+"_copy");E(0x60)
@@ -486,17 +486,17 @@ def build(chord_mode=False):
     common=bytearray(1024)
     def common_text(row,col,t):
         assert col+len(t)<=40
-        if row==0:common[:40]=ui.title("CHORD TUTOR" if chord_mode else "SONG TUTOR","0.2" if chord_mode else "0.4")
+        if row==0:common[:40]=ui.title("CHORD TUTOR" if chord_mode else "SONG TUTOR","0.3" if chord_mode else "0.5")
         else:common[row*40+col:row*40+col+len(t)]=ui.options(t) if row>=20 else ui.codes(t)
-    for row,col,t in [(0,7,"PICO SONG TUTOR V0.4"),(3,2,"PHRASE 0/0"),
+    for row,col,t in [(0,7,"PICO SONG TUTOR V0.5"),(3,2,"PHRASE 0/0"),
         (4,2,"STEP: 0/0"),(5,2,"NEXT:      FINGER:  "),(18,2,"STATUS: "),
         (20,2,"1 MARY  2 ODE  3 TWINKLE"),(21,2,"D SONG DEMO  L PHRASE DEMO"),
-        (22,2,"N/B PHRASE  W WHOLE  T RETRY"),(23,2,"A AUTO  SPACE STOP  ESC EXIT")]:common_text(row,col,t)
+        (22,2,"- PREV = NEXT  W WHOLE  T RETRY"),(23,2,"A AUTO  SPACE STOP  ESC EXIT")]:common_text(row,col,t)
     if chord_mode:
         common=bytearray(1024)
-        for row,col,t in [(0,7,"PICO CHORD TUTOR V0.2"),(3,2,"CHORD 0/0"),
+        for row,col,t in [(0,7,"PICO CHORD TUTOR V0.3"),(3,2,"CHORD 0/0"),
           (4,2,"HELD: 0/3"),(18,2,"STATUS: "),(20,2,"1 MAJOR  2 MINOR  3 PROGRESSION"),
-          (21,2,"D SET DEMO  L CHORD DEMO  /TUTOR"),(22,2,"N/B CHORD  W ALL  T RETRY"),
+          (21,2,"D SET DEMO  L CHORD DEMO  /TUTOR"),(22,2,"- PREV = NEXT  W ALL  T RETRY"),
           (23,2,"A AUTO  SPACE STOP  ESC EXIT")]:common_text(row,col,t)
     L("common");E(*common)
     code=panel_ui.finish();assert BASE+len(code)<=REPLY,hex(BASE+len(code))

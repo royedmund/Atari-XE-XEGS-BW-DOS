@@ -65,14 +65,14 @@ def build(edit=False, library=False, studio=False):
     I(0xa2,0);I(0xa9,0);L('clear')
     for p in range(0,1024,256):A(0x9d,SCREEN+p)
     E(0xe8);R(0xd0,'clear');sb(CH,255);sb('tone',1);sb('cache',0)
-    name, version = ('GAIASTUDIO','0.1') if studio else ('GAIALIB','0.1') if library else ('GAIA EDIT','0.4') if edit else ('GAIA PATCH VIEW','0.4')
+    name, version = ('GAIASTUDIO','0.2') if studio else ('GAIALIB','0.2') if library else ('GAIA EDIT','0.5') if edit else ('GAIA PATCH VIEW','0.5')
     text(0,0,ui.title(name,version))
     text(1,0,'PATCH: ');text(2,0,'TONE 1   WAVE:          1 2 3 SELECT')
     text(3,0,'CUT: ---  RES: ---  AMP: ---  LFO: ---')
     text(4,0,'TEMPORARY PATCH ONLY' if edit else 'NORMALISED ADSR / READ ONLY')
     text(5,2,'FILTER ENVELOPE     AMP ENVELOPE')
     text(6,0,' A   D   S   R       A   D   S   R')
-    text(9,0,ui.options('N/P FIELD +/- EDIT U UNDO R RESTORE' if edit else 'RETURN REFRESH / ESC EXIT / NO WRITES'))
+    text(9,0,ui.options('-/= FIELD </> EDIT U UNDO R RESTORE' if edit else 'RETURN REFRESH / ESC EXIT / NO WRITES'))
     if studio:text(10,0,ui.options('B BACKUP L LOAD / M MOUSE OFF / STICK'))
     elif library:text(10,0,ui.options('B BACKUP / L LOAD D4:GAIA.BAK'))
     text(12,4,'61 KEYS    C2 - C7    MIDDLE C4')
@@ -165,9 +165,9 @@ def build(edit=False, library=False, studio=False):
     I(0xc9,28);far(0xf0,'exit');I(0xc9,12);far(0xf0,'refresh_key' if edit else 'refresh')
     for i,k in enumerate((31,30,26),1):I(0xc9,k);R(0xd0,f'key{i}');sb('tone',i);jmp('select');L(f'key{i}')
     if edit:
-        # N/P select an editing field, +/- change the field by one; U and R
+        # -/= select an editing field, </> change the field by one; U and R
         # are explicit operations on the Pico's verified edit history.
-        for key,target in ((0x23,'next_field'),(0x0a,'prev_field'),(0x06,'increase'),(0x0e,'decrease'),(0x0b,'undo'),(0x28,'restore')):
+        for key,target in (*ui.vertical_keys('prev_field','next_field'),(0x37,'increase'),(0x36,'decrease'),(0x87,'increase'),(0x86,'decrease'),(0x0b,'undo'),(0x28,'restore')):
             I(0xc9,key);far(0xf0,target)
         jmp('key')
         L('refresh_key');ld('dirty');far(0xf0,'refresh')

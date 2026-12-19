@@ -44,7 +44,7 @@ def key(c,k,label):
 if __name__=='__main__':
     c=CPU();c.run_to('loop');key(c,0,'loop');assert c.loop and 'ON' in c.line(17)
     key(c,8,'bchoose');assert 'TAKE0001.MID' in c.line(3) and 'TAKE0006.MID' in c.line(8)
-    key(c,46,'bchoose');assert 'TAKE0007.MID' in c.line(3) and 'TAKE0008.MID' in c.line(4)
+    key(c,15,'bchoose');assert 'TAKE0007.MID' in c.line(3) and 'TAKE0008.MID' in c.line(4)
     key(c,31,'bask');assert (1,7) not in c.fileops
     key(c,43,'bresultwait');assert (1,7) in c.fileops
     key(c,28,'loop');key(c,62,'bchoose');key(c,31,'bask')

@@ -60,6 +60,69 @@ class Tests(unittest.TestCase):
             self.assertEqual([op for cmd,op in ops if cmd==0x71],[5,1,7,0,2] if wireless else [5,1,2])
             self.assertEqual([op for cmd,op in ops if cmd==0x68],[1,0,0,0,2] if wireless else [1,0,2])
 
+    def test_escape(self):
+        from py65.devices.mpu6502 import MPU
+        for case in ('missing','dhcp','lost_wifi','arm_refused','lost_arm','lost_cancel',
+                     'ready','lost_poll','busy','install','recovery','dhcp_then_online'):
+            with self.subTest(case=case):
+                cpu=MPU(pc=0x4000)
+                m=cpu.memory
+                data=build()[2:]
+                while data:
+                    start,end=struct.unpack('<HH',data[:4])
+                    m[start:end+1]=data[4:5+end-start]
+                    data=data[5+end-start:]
+                m[0x230:0x232]=[64,156]
+                m[0x22f]=34
+                m[0xd01f]=7
+                m[0xe459]=0x60
+                cpu.stPushWord(0x1fff)
+                state=0
+                ops=[]
+                for step in range(60000):
+                    if cpu.pc in (0x2000,0xe477):break
+                    if step%10==0:m[20]=(m[20]+1)&255
+                    if cpu.pc==0xe459:
+                        cmd,op=m[0x302],m[0x30a]
+                        buf=m[0x304]+256*m[0x305]
+                        ops.append((cmd,op))
+                        m[0x303]=1
+                        if cmd==0x71:
+                            online=case not in ('dhcp','lost_wifi','dhcp_then_online') or (case=='dhcp_then_online' and op==0)
+                            m[buf:buf+48]=b'WF1'+bytes([online,0,6,0,0])+bytes(40)
+                            if case=='missing' or (case=='lost_wifi' and op==0):
+                                m[0x303]=138
+                                m[0x2fc]=28
+                            if case=='dhcp' and op==0:m[0x2fc]=28
+                        else:
+                            self.assertEqual(cmd,0x68)
+                            if op==1:
+                                if case=='dhcp_then_online':self.assertIn((113,0),ops)
+                                if case!='arm_refused':state=1
+                                if case in ('arm_refused','lost_arm'):m[0x303]=138
+                            if op==0:
+                                m[0x2fc]=28
+                                if case=='lost_poll':m[0x303]=138
+                                if case=='install':state=3
+                                if case=='recovery':state=6
+                            if op==2:
+                                self.assertEqual(state,1)
+                                if case=='busy':m[0x303]=139
+                                else:state=0
+                                if case=='lost_cancel':m[0x303]=138
+                            m[buf:buf+6]=b'SYN!'+bytes([1,state])
+                    cpu.step()
+                if case in ('busy','install','recovery'):
+                    self.assertNotIn(cpu.pc,(0x2000,0xe477))
+                    if case!='busy':self.assertNotIn((104,2),ops)
+                else:
+                    self.assertEqual((cpu.pc,state),(0x2000,0))
+                    self.assertEqual(m[0x230:0x232],[64,156])
+                    self.assertEqual((m[0x22f],m[0x2fc]),(34,255))
+                    self.assertEqual(ops[-1],(113,2))
+                if case in ('missing','dhcp','lost_wifi'):
+                    self.assertFalse(any(cmd==104 for cmd,_ in ops))
+
     def test_install(self):
         p=Port()
         with patch("pc_sync.status",side_effect=[b"SYNC READY",b"SYNC REQUESTED",b"SYNC INSTALLED",b"SYNC REBOOT_ACK"]),patch("pc_sync.exchange") as ex,patch("pc_sync.time.sleep"):

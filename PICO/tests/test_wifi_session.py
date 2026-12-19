@@ -12,11 +12,17 @@ typedef unsigned UINT,u16_t;
 struct pbuf{struct pbuf *next; unsigned len,tot_len;void *payload;};
 enum {ERR_OK=0,FR_OK=0,ERR_ABRT=-1,ERR_INPROGRESS=-2,FA_READ=1,CYW43_LINK_UP=3,
       CYW43_LINK_BADAUTH=-3,CYW43_COUNTRY_AUSTRALIA=1};
-static unsigned starts,stops,polls,lookups,gets;
+static unsigned starts,stops,enables,polls,lookups,gets,probes,joins;
+static bool fail_init,bad_config;
+static int mock_link=CYW43_LINK_UP;
+static uint8_t disk_error;
+bool pc_files_busy(void){return false;}
+uint8_t sio_disk_probe_d1(void){probes++;return disk_error;}
+uint8_t sio_disk_last_read_error(void){return disk_error;}
 static bool files;
 static uint64_t now;
 static const char text[]="SSID=Lab\nPASSWORD=demo-pass\nAUTOCONNECT=YES\nFILE_MANAGER=YES\n";
-#define f_open(...) 0
+#define f_open(...) (bad_config?1:0)
 #define f_close(...)
 #define f_read(f,b,s,n) (memcpy(b,text,sizeof text-1),*(n)=sizeof text-1,0)
 #define tcp_arg(...)
@@ -56,13 +62,13 @@ static struct pbuf packet;
 #define dns_gethostbyname(...) (lookups++,ERR_INPROGRESS)
 static uint64_t time_us_64(void){return now;}
 #define get_rand_64() 1
-#define cyw43_arch_init_with_country(...) (starts++,0)
+#define cyw43_arch_init_with_country(...) (starts++,fail_init?1:0)
 #define cyw43_arch_gpio_put(...)
-#define cyw43_arch_enable_sta_mode()
-#define cyw43_arch_deinit() stops++
+#define cyw43_arch_enable_sta_mode() enables++
+#define cyw43_arch_disable_sta_mode() stops++
 #define cyw43_arch_poll() polls++
-#define cyw43_tcpip_link_status(...) CYW43_LINK_UP
-#define cyw43_arch_wifi_connect_async(...) 0
+#define cyw43_tcpip_link_status(...) mock_link
+#define cyw43_arch_wifi_connect_async(...) (joins++,0)
 #define netif_default 1
 #define ip4addr_ntoa(...) "192.168.1.31"
 static bool armed;
@@ -78,6 +84,8 @@ int main(void){
     assert(!wifi_active&&!starts);
     assert(!wifi_reply(0,88,out)&&!wifi_reply(7,88,out));
     assert(!starts&&!files);
+    assert(wifi_reply(13,88,out)&&!starts&&out[5]==16);
+    assert(wifi_reply(2,89,out)&&!starts);
     wifi_poll(true);wifi_poll(false);
     assert(!ready&&!online&&!wifi_active&&!polls&&!starts);
     assert(wifi_reply(5,88,out));wifi_poll(true);
@@ -91,15 +99,15 @@ int main(void){
     now=3000001;wifi_poll(true);
     assert(!wifi_active&&stops==1&&!online&&!files);
     assert(wifi_reply(4,88,out));wifi_poll(true);
-    assert(!files&&!lookups);assert(wifi_reply(2,89,out));assert(stops==starts&&!online&&!wifi_active);
+    assert(!files&&!lookups);assert(wifi_reply(2,89,out));assert(stops==enables&&!online&&!wifi_active);
     assert(wifi_reply(6,88,out));wifi_poll(true);
     assert(lookups==1&&!files);unsigned before=polls;
     wifi_poll(false);assert(stops==3&&!online&&!ready&&!wifi_active);
     for(int i=0;i<1000;i++){now+=3000;wifi_poll(true);wifi_poll(false);}
-    assert(polls==before&&starts==3);
+    assert(polls==before&&starts==1);
     assert(wifi_reply(8,88,out));wifi_poll(true);assert(!gets);
     assert(wifi_reply(9,89,out));assert(gets==1);
-    assert(wifi_reply(2,88,out));assert(stops==starts&&!online&&!wifi_active);
+    assert(wifi_reply(2,88,out));assert(stops==enables&&!online&&!wifi_active);
     assert(wifi_reply(10,88,out));wifi_poll(true);
     assert(wifi_reply(155,91,out));assert(echo_pcb&&echo_limit);
     uint8_t bytes[36]={0x45};
@@ -142,7 +150,7 @@ int main(void){
     joined(NULL,NULL,0);
     assert(wifi_reply(0,89,out)&&out[5]==0&&out[8]==128);
     assert(wifi_reply(2,88,out));
-    assert(stops==starts&&!ready);
+    assert(stops==enables&&!ready);
     assert(parse_settings(&cfg,(char[]){"SSID=X\nPASSWORD=abcdefgh"}));
     char fixed[]="SSID=X\nPASSWORD=abcdefgh\n[TIME]\nOFFSET=+10\nTIMEZONE=Australia/Sydney";
     char west[]="SSID=X\nPASSWORD=abcdefgh\n[TIME]\nOFFSET=-05";
@@ -157,7 +165,21 @@ int main(void){
     clock_text(line);assert(!strcmp(line,"UTC-05  2026-12-31  09:00:00"));
     assert(!parse_settings(&cfg,invalid));
     assert(!parse_settings(&cfg,fraction));
-    assert(!ready&&stops==starts);
+    assert(!ready&&stops==enables);
+    assert(starts==1);
+    bad_config=true;assert(wifi_reply(5,88,out)&&!ready);
+    bad_config=false;assert(wifi_reply(1,89,out)&&ready&&starts==1);
+    mock_link=0;wifi_poll(true);unsigned j=joins;
+    assert(wifi_reply(1,88,out));wifi_poll(true);assert(joins==j);
+    mock_link=CYW43_LINK_UP;wifi_poll(true);assert(online);
+    assert(wifi_reply(0,89,out)&&diag_on==0);
+    disk_error=0x81;assert(wifi_reply(2,89,out)&&diag_end==0x81&&out[5]==16);
+    unsigned n=probes;assert(wifi_reply(2,88,out)&&probes==n);
+    assert(!ready&&!wifi_active&&stops==enables);
+    radio_initialized=false;fail_init=true;disk_error=0;
+    assert(wifi_reply(5,88,out)&&!ready);fail_init=false;
+    assert(wifi_reply(1,89,out)&&ready&&radio_initialized);
+    assert(wifi_reply(2,88,out)&&stops==enables);
 }
 '''
 if __name__=='__main__':
@@ -166,6 +188,16 @@ if __name__=='__main__':
         for stub in ['lwip/raw.h','lwip/inet_chksum.h','ff.h','pico/cyw43_arch.h','pico/rand.h','lwip/tcp.h','lwip/udp.h','lwip/netif.h','lwip/dns.h']:
             (root/stub).parent.mkdir(parents=True,exist_ok=True)
             (root/stub).touch()
+        # Simulate sector status. The SPI/DMA code is exercised by probe718/host.py.
+        (root/'wifi.c').write_text((SRC/'wifi.c').read_text())
+        (root/'probe716.h').write_text("""
+enum {PRE,INIT,STA,ONLINE,END,SLOW,NSTAGE};
+static bool sd716_valid;
+static unsigned first716;
+static void reset716(void){first716=NSTAGE;}
+static unsigned sample716(unsigned n){probes++;if(disk_error)first716=n;return disk_error;}
+static bool report716(unsigned n,uint8_t *out){return false;}
+""")
         (root/'test.c').write_text(FAKES)
         subprocess.run(['cc','-std=c11','-fsanitize=undefined','-I',str(root),'-I',str(SRC),str(root/'test.c'),str(SRC/'console.c'),'-o',str(root/'test')],check=True)
         subprocess.run([str(root/'test')],check=True)

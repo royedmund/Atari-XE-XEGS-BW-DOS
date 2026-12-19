@@ -8,6 +8,9 @@
 #include "lwip/udp.h"
 #include "lwip/netif.h"
 #include "ff.h"
+#include "../sio_disk.h"
+#include "../pc_files.h"
+#include "probe716.h"
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -15,7 +18,10 @@
 
 extern bool pc_wifi_ready(void);
 static Settings cfg;
-static bool ready,online,want,connected,tx_error;
+static bool ready,online,want,connected,tx_error,radio_initialized;
+/* Read-only, RAM-resident diagnostics: FF = not sampled. */
+static uint8_t diag_pre=255,diag_on=255,diag_end=255;
+static uint8_t disk_probe(void){return pc_files_busy()?255:sio_disk_probe_d1();}
 static const char *state="CHECK WIFI.CFG";
 static const char *session="RETURN CONNECT";
 static uint64_t retry,timeout,clock_base,ntp_due;
@@ -156,9 +162,12 @@ void wifi_stop(void){
     clock_gen++;
     if(ntp){udp_remove(ntp);ntp=NULL;}
     wifi_active=serve=false;mode=0;
-    if(ready)cyw43_arch_deinit();
+    if(ready){
+        cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN,0);
+        cyw43_arch_disable_sta_mode();
+    }
     ready=online=want=wifi_active=serve=false;
-    retry=0;state="CHECK WIFI.CFG";
+    retry=0;tx_error=false;state="CHECK WIFI.CFG";
     memset(&cfg,0,sizeof cfg);
 }
 static void wifi_start(void){
@@ -173,9 +182,14 @@ static void wifi_start(void){
     memset(data,0,sizeof data);
     if(!valid)return;
     state="RADIO ERROR";
-    if(cyw43_arch_init_with_country(CYW43_COUNTRY_AUSTRALIA))return;
+    if(!radio_initialized){
+        if(cyw43_arch_init_with_country(CYW43_COUNTRY_AUSTRALIA))return;
+        radio_initialized=true;
+    }
+    sample716(INIT);
     cyw43_arch_enable_sta_mode();
     cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN,1);
+    sample716(STA);
     ready=true;want=true;state="OFFLINE";
 }
 void wifi_poll(bool allowed){
@@ -223,8 +237,23 @@ static void key(uint8_t c){
 }
 bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
     if((tag&0xfc)!=0x58)return false;
+    if(!(tag&2)&&arg>=14&&arg<=20&&!wifi_active)return report716(arg,out);
+    if(!(tag&2)&&arg>=14&&arg<=20)return false;
+    /* Idempotent exit/query: no radio start, even after an expired session. */
+    if(!(tag&2)&&(arg==2||arg==13)){
+        if(arg==2&&wifi_active){wifi_stop();diag_end=sample716(END);if(first716<NSTAGE)sample716(SLOW);}
+        memset(out,0,48);memcpy(out,"WF1",3);out[5]=16;out[7]=16;
+        char line[41];
+        snprintf(line,sizeof line,"D1 PRE %02X ON %02X END %02X LAST %02X",
+                 diag_pre,diag_on,diag_end,sio_disk_last_read_error());
+        for(unsigned i=0;line[i];i++)out[8+i]=(uint8_t)(line[i]-32);
+        return true;
+    }
     if(!wifi_active){
         if((tag&2)||(arg!=4&&arg!=5&&arg!=6&&arg!=8&&arg!=10&&arg!=11))return false;
+        reset716();sd716_valid=false;
+        diag_pre=disk_probe();diag_on=diag_end=255;
+        if(diag_pre||sample716(PRE))return false;
         wifi_start();wifi_active=true;last_tag=0;
     }
     if(!(tag&2)&&((arg>=4&&arg<=6)||arg==11)){
@@ -247,10 +276,12 @@ bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
             }
         }
     }
-    else if(arg==1){want=true;retry=0;}
-    else if(arg==2){wifi_stop();mode=0;}
+    else if(arg==1){
+        if(!ready)wifi_start();
+        if(!online){want=true;/* Do not interrupt an in-flight join. */}
+    }
     else if(arg==7&&mode==0&&pc_wifi_ready()){
-        serve=cfg.files&&!serve;
+        serve=cfg.files&&!serve&&first716==NSTAGE;
         if(!serve)wifi_files(false,false,false);
     }
     else if(arg==10){
@@ -262,6 +293,7 @@ bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
     else if(arg==3&&mode==2){want=true;cfg.sync=true;waiting_for_time=true;ntp_due=0;}
     else if(arg==4||arg==11){wide=arg==11;drop("RETURN CONNECT");mode=1;editing=false;length=0;endpoint[0]=0;}
     else if(arg==5){mode=0;}
+    if(!(tag&2)&&online&&!serve&&!mode&&diag_on==255&&(arg==0||arg==5))diag_on=sample716(ONLINE);
     out[3]=online;out[4]=connected;
     if(mode==1&&wide){
         out[7]=80;

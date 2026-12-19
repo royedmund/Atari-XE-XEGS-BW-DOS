@@ -18,3 +18,7 @@ unsigned sio_disk_patch_result(void);
 const char *sio_disk_patch_detail(void);
 bool sio_disk_patch_apply_pending(void);
 bool sio_disk_patch_arm_test(void);
+
+/* Diagnostic read of an aligned 512-byte block within D1; never writes or clears a FatFs error. */
+uint8_t sio_disk_probe_d1(void);
+uint8_t sio_disk_last_read_error(void);

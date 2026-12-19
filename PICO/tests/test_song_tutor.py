@@ -121,7 +121,7 @@ def test():
     assert c.get("step")==1
     for n in PHRASES[0][2][1:]:c.tap(PITCH[n])
     assert "PHRASE COMPLETE" in c.line(18);graphic(None)
-    c.key(35);assert c.get("phrase")==1 and c.get("step")==0
+    c.key(15);assert c.get("phrase")==1 and c.get("step")==0
     c.key(0);assert c.opened[-1]=="TUTM02.MID"
     c.tick();assert c.get("demo")==3;graphic(50)
     c.elapsed=2800;c.tick();graphic(52)

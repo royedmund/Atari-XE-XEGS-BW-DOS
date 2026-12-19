@@ -2,7 +2,9 @@
 
 **Atari XL/XE/XEGS with Raspberry Pi Pico 2 W** · BW-DOS 1.5, SIO storage, USB-MIDI and Wi-Fi networking.
 
-**Pico 2 W release candidate 0.7.14** · Windows Wi-Fi File Manager 1.3 · PCSYNC 1.2 · PICOBUS 1.1. The previous 0.7.6 build demonstrated wireless D2 installation on hardware. Test this release on a backed-up system.
+**Pico 2 W release candidate 0.7.18** · Windows Wi-Fi File Manager 1.5 · PCSYNC 1.3 · PICOBUS 1.1. The previous 0.7.6 build demonstrated wireless D2 installation on hardware. Test this release on a backed-up system.
+
+[0.7.18 build, installation, controls and planned MIDI routing](PICO/docs/release-0718.md)
 
 The default image starts with `MAN HELP` only. Existing installations can keep their image and Wi-Fi settings. Updating firmware leaves files on the card in place. See the [image migration guide](DISKS/README.md#v003--organised-bw-dos-commands) to clean up a backup.
 
@@ -15,7 +17,7 @@ The default image starts with `MAN HELP` only. Existing installations can keep t
 
 Use `D2:>COMMS>PCSYNC` and press **W**, or start `WIFISYNC`. Only enable `WIRELESS_UPDATE=YES` for staging on a trusted LAN. Exit sharing before confirming installation in PICOUPD. [Procedure and recovery](PICO/docs/pcsync-update.md).
 
-## Pico 2 W Wi-Fi · 0.7.14
+## Pico 2 W Wi-Fi · 0.7.18
 
 [Installation and commands](PICO/docs/wifi.md) · [SD configuration template](PICO/firmware/wifi/WIFI.CFG.example) · [Firmware builds](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml) · [Atari and Windows builds](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi-client.yml)
 
@@ -40,8 +42,8 @@ Use a spare Pico 2 W and a backed-up SD copy for commissioning. The Windows clie
 ### Wi-Fi File Manager and WIFISYNC
 
 Use the [Windows and Atari clients](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi-client.yml)
-with [Pico 2 W firmware 0.7.14](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml).
-Windows versions 1.1 to 1.3 use the same WF2 protocol. Upgrading from 0.7.6 only requires the new firmware. Replace PICOBUS.COM in D2:>TOOLS for the updated dashboard.
+with [Pico 2 W firmware 0.7.18](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml).
+Windows versions 1.1 to 1.5 use the same WF2 protocol. Upgrading from 0.7.6 only requires the new firmware. Replace PICOBUS.COM in D2:>TOOLS for the updated dashboard.
 
 1. Back up the card. For a first client installation, power off and copy the newer ATARISIO.UPD into the
    physical SD UPDATE folder. In the offline PICOHD File Manager, replace
@@ -132,9 +134,7 @@ D1 stays read-only. Edits to D2–D4 stay in memory until saved. **Save As** cre
 
 ## MIDI Jukebox
 
-[JUKEBOX.COM 1.0](PICO/docs/midi-jukebox.md) adds SD folder browsing to the default player. Pair it with Pico 2 W firmware **0.7.14** (hardware validation pending). The previous 0.9.4/0.7.13 pair remains the hardware-tested playback baseline. Streaming, automatic recovery and scrolling filenames are retained. An asterisk beside PLAYING indicates recovery. A plus sign after the count means the current list was truncated.
-
-Organise your music in subfolders of the physical SD root `/MIDI` (not the BW-DOS MUSIC partition). While stopped, press **F** for folders, **N/B** to highlight, **P/Return** to open and **U** to go up. F returns to the track list. Shuffle, repeat and automatic skip remain within the selected folder. Up to 64 tracks and 64 subfolders per directory, eight nested levels, and no recursive SD scan or writes.
+[JUKEBOX.COM 2.3](PICO/docs/midi-jukebox.md) uses firmware 0.7.18. Put songs in the physical SD directory `/MIDI` or one artist folder beneath it. Press F for folders, Up or minus for previous, Down or equals for next, and Return to open or play. Stop with Space before changing folders.
 
 On 17 December 2026 the operator reported excellent tempo and timing on the XEGS with the SC-55 profile selected. The display showed RIDEONST.MID playing with channel 10 enabled.
 
@@ -219,13 +219,13 @@ The Pico 2 W uses UART0 for Atari SIO. The Windows client connects over the loca
 
 [MIDIMON](PICO/docs/midimon-bw.md) · [PIANO](PICO/docs/piano-bw.md) · [AXIOM](PICO/docs/axiom-bw.md) · [AXREC](PICO/docs/axiom-record.md) · [AXIOM Studio](PICO/docs/axiom-studio.md)
 
-- **[JUKEBOX.COM V1.0](PICO/docs/midi-jukebox.md)** adds folder browsing and retains **5** for General MIDI while stopped, with shared profile 8 in MIDIDEV.COM. Requires firmware 0.7.9 for GM. Selection leaves synth settings intact. Stop with Space, toggle D and press P. OFF mutes channel 10 for the whole THRU chain. The JUKEBOX download includes RD6TEST.MID.
+- **[JUKEBOX.COM V2.3](PICO/docs/midi-jukebox.md)** adds folder browsing and retains **5** for General MIDI while stopped, with shared profile 8 in MIDIDEV.COM. Requires firmware 0.7.9 for GM. Selection leaves synth settings intact. Stop with Space, toggle D and press P. OFF mutes channel 10 for the whole THRU chain. The JUKEBOX download includes RD6TEST.MID.
 - **[JUKEBOX.XEX V0.7 profile test](PICO/docs/midi-jukebox.md)** on experimental 0.6.6 checks the shared configuration for GAIA SH-01, SC-55, FB-01 or EMT-10. Press 1–4 while stopped. Playback routing stays unchanged.
 - **JUKEBOX.XEX V0.6 candidate:** ANTIC 2 native 40-column ROM font, blue background and border, GTIA player/missile four-colour 16-channel MIDI velocity visualiser, scrolling highlighted file list, Play/Stop/Next/Previous, shuffled playback and playlist repeat. Uses the existing FAT `/MIDI` library (up to 64 entries, 64 KiB per file); no firmware update required. V0.1/V0.2 confirmed on physical Atari; V0.4 playback reported excellent but meters white; V0.5 GTIA colour correction confirmed on the physical Atari XEGS on 15 December 2026; V0.6 retains it and defaults to five-second delayed skipping of incompatible files (hardware timing test pending). [V0.5.9 shared SysEx compatibility](PICO/docs/smf-059.md) extends V0.5.8 to AXIOM Studio; retains the 64 KiB limit; see the read-only MIDI checker. [Controls, build and commissioning](PICO/docs/midi-jukebox.md) · [Latest build workflow](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/midi-jukebox.yml).
 
 ### Windows development and file management
 
-- Windows Wi-Fi File Manager 1.3 connects to the IPv4 address shown by PCSYNC or WIFISYNC.
+- Windows Wi-Fi File Manager 1.5 connects to the IPv4 address shown by PCSYNC or WIFISYNC.
 - Browse, drag and drop, verify installed files or back up a partition.
 - Native BW-DOS browsing and downloads for D1–D4 and optional D8 using validated file maps and CRC-checked sector reads.
 - Experimental direct native D2–D4 file creation and overwrite in existing directories, including directory expansion; identical-file uploads skip filesystem modification.
@@ -252,7 +252,7 @@ Windows restrictions are separate from normal Atari DOS writes. D2–D4 transact
 - Exclusive read-to-stage lock handoff; normal SIO blocked during Windows maintenance.
 - Allocation graph checks, protected-entry and boot-file checks, copy-on-write replacement allocation, exact original-sector and disk-identity validation.
 - CRC-verified staging, old/new sector journal, per-sector sync/readback, fail-closed handling of invalid or torn sectors.
-- PCSYNC.COM V1.2: foreground maintenance mode, SELECT cancellation, automatic journal installation and Atari cold start for changed uploads; identical files do not trigger reboot.
+- PCSYNC.COM V1.3: foreground maintenance mode, SELECT cancellation, automatic journal installation and Atari cold start for changed uploads; identical files do not trigger reboot.
 - Canonical ATR partition backup with CRC checks and SHA256; offline BW-DOS checker; independent installed-file byte comparison.
 - Incomplete staging timeout and ABORT cleanup. V0.5.4 hardware tests verified eight candidate sectors unchanged, allocation graph valid and fresh staging available.
 - Boot rollback of an armed journal. V0.5.5 controlled physical test restored all eight candidate sectors byte-for-byte after one synchronised metadata-sector change and Pico restart; probe absent, allocation graph valid.

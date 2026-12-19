@@ -2,9 +2,9 @@
 """Build native BW-DOS binary import/export XEXs using OS CIO and private SIO."""
 from pathlib import Path
 import argparse
-from asm6502 import ASM,seg
 import sys
 sys.path.append(str(Path(__file__).resolve().parents[3]/"tools"))
+from asm6502 import ASM,seg
 import pico_ui as ui
 BASE=0x4000; CIO=0xe456; SIO=0xe459; I=0x350; D=0x300
 

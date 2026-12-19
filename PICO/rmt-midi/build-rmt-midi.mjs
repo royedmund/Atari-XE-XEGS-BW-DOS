@@ -1,4 +1,4 @@
-// RMT-MIDI 0.1 independent native 6502 editor. No upstream RMT code copied.
+// RMT-MIDI 0.2 independent native 6502 editor. No upstream RMT code copied.
 import fs from 'node:fs';
 import {pathToFileURL} from 'node:url';
 
@@ -14,21 +14,29 @@ function build(){
  const regs=[0x22f,0x230,0x231,0x2f3,0x2f4,0x2c5,0x2c6,0x2c8];
  const initial=new Uint8Array(1024);
  const text=(row,col,s)=>{if(col+s.length>40)throw Error(s);[...s].forEach((c,i)=>initial[row*40+col+i]=sc(c))};
- text(0,0,"RMT-MIDI 0.1  /  NATIVE PATTERN EDITOR");
+ text(0,0," PICO  /  RMT-MIDI                  0.2 ");
  text(1,0,"PAT:00 ROW:00 TR:1 OCT:4  OFFLINE");
  text(2,0,"ROW  N1 P V   N2 P V   N3 P V   N4 P V");
- text(20,0,"I/K ROW J/L TRACK O/P PAT Q/W OCTAVE");
+ text(20,0,"-/= ROW J/L TRACK O/P PAT Q/W OCTAVE");
  text(21,0,"Z S X D C V G B H N A M  NOTES");
  text(22,0,"F/T PROGRAM -/+   U/Y VELOCITY -/+");
  text(23,0,"SPACE REST  ESC EXIT  HEX VALUES");
+ for(let i=0;i<40;i++)initial[i]|=128;
+ for(let row=20;row<=23;row++){
+   const line=Array.from(initial.slice(row*40,row*40+40),v=>String.fromCharCode(v+32)).join("");
+   for(const match of line.matchAll(/(?:^| )([A-Z]|[-A-Z]\/[=A-Z]|SPACE|ESC)(?= )/g)){
+     const start=row*40+match.index+match[0].length-match[1].length;
+     for(let j=0;j<match[1].length;j++)initial[start+j]|=128;
+   }
+ }
  L("start");E(0xd8);
  regs.forEach((p,i)=>{lda(p);sta("saved",i)});
  set(0x22f,0);jsr("frame");
- for(const [p,v] of [[0x230,dl&255],[0x231,dl>>8],[0x2f3,2],[0x2f4,0xe0],[0x2c5,0x9e],[0x2c6,0x94],[0x2c8,0x94],[0x22f,0x22]])set(p,v);
+ for(const [p,v] of [[0x230,dl&255],[0x231,dl>>8],[0x2f3,2],[0x2f4,0xe0],[0x2c5,0x9e],[0x2c6,0x82],[0x2c8,0x82],[0x22f,0x22]])set(p,v);
  for(const [p,v] of [["pattern",0],["row",0],["track",0],["oct",4]])set(p,v);
  set(ch,255);jmp("redraw");
  L("loop");lda(ch);cmp(255);R(0xf0,"loop");E(0x48);set(ch,255);E(0x68);
- const cmds=[[28,"exit"],[13,"up"],[5,"down"],[1,"left"],[0,"right"],[8,"prev"],[10,"next"],[47,"octdown"],[46,"octup"],[56,"progdown"],[45,"progup"],[11,"veldown"],[43,"velup"],[33,"rest"]];
+ const cmds=[[28,"exit"],[14,"up"],[142,"up"],[15,"down"],[143,"down"],[1,"left"],[0,"right"],[8,"prev"],[10,"next"],[47,"octdown"],[46,"octup"],[56,"progdown"],[45,"progup"],[11,"veldown"],[43,"velup"],[33,"rest"]];
  // Atari CH raw scan codes, unmodified keys.
  for(const [k,n] of cmds){cmp(k);long(0xf0,n)}
  const notes=[[23,0],[62,1],[22,2],[58,3],[18,4],[16,5],[61,6],[21,7],[57,8],[35,9],[63,10],[37,11]];
@@ -51,7 +59,7 @@ function build(){
  L("writecell");A(0x9d,mem);E(0x60);
  L("redraw");jsr("select");set("inv",0);
  function pos(addr){set("out",addr&255,1);set("out",addr>>8,2)}
- pos(screen+4);lda("pattern");jsr("hex");pos(screen+11);lda("row");jsr("hex");pos(screen+17);lda("track");E(0x18);I(0x69,1);jsr("digit");pos(screen+23);lda("oct");jsr("digit");
+ pos(screen+40+4);lda("pattern");jsr("hex");pos(screen+40+11);lda("row");jsr("hex");pos(screen+40+17);lda("track");E(0x18);I(0x69,1);jsr("digit");pos(screen+40+23);lda("oct");jsr("digit");
  pos(screen+3*40);lda("page");E(0x0a,0x0a,0x0a,0x0a);sta("drawrow");I(0xa2,0);
  L("draw");lda("drawrow");jsr("hex");I(0xa9,0);jsr("emit");jsr("emit");
  L("cell");I(0xa9,0);sta("inv");A(0xec,"sel");R(0xd0,"normal");set("inv",128);L("normal");
@@ -88,12 +96,14 @@ function selfTest(){
  function assert(v,s){if(!v)throw Error(s)}
  const line=r=>Array.from(m.slice(0x8000+r*40,0x8000+(r+1)*40),v=>String.fromCharCode((v&127)+32)).join("");
  run();assert(line(3).startsWith("00  -- 00 64"),line(3));assert(m[0x807c]&128,"cursor");
+ key(14);assert(m[l.row]===63,"up wrap");key(143);assert(m[l.row]===0,"down wrap");
+ assert(line(0).includes("RMT-MIDI")&&line(1).includes("ROW:00"),"header");
  key(23);assert(m[0x6000]===60&&m[l.row]===1,"C4");
  key(1);assert(m[l.track]===3,"track wrap");key(37);assert(m[0x601c]===71&&m[l.row]===2,"B4");
- key(13);key(45);key(43);assert(m[0x601d]===1&&m[0x601e]===101,"edit");
+ key(142);key(45);key(43);assert(m[0x601d]===1&&m[0x601e]===101,"edit");
  key(10);assert(m[l.pattern]===1&&m[0x641c]===255,"pattern isolation");key(23);assert(m[0x641c]===60,"second pattern");
- key(8);key(13);assert(m[0x601c]===71,"original pattern");key(33);assert(m[0x601c]===255,"rest");
- for(let i=0;i<14;i++)key(5);assert(m[l.row]===16&&line(3).startsWith("10"),"page scroll");
+ key(8);key(142);assert(m[0x601c]===71,"original pattern");key(33);assert(m[0x601c]===255,"rest");
+ for(let i=0;i<14;i++)key(15);assert(m[l.row]===16&&line(3).startsWith("10"),"page scroll");
  key(23);assert(m[0x610c]===60,"page note");
  key(28);assert(done&&regs.every((r,i)=>m[r]===i+1),"restore");
  return "PASS XEX segments, 6502 mocked execution, note entry, track wrap, program/velocity, pattern isolation, rest, scrolling, display restore";

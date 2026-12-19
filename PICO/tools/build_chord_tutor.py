@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CHORDTUT V0.2: beginner triads using SONGTUT's tested renderer and transport."""
+"""CHORDTUT V0.3: beginner triads using SONGTUT's tested renderer and transport."""
 import argparse,struct
 from pathlib import Path
 

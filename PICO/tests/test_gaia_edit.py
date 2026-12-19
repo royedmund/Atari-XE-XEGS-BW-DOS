@@ -81,56 +81,56 @@ if __name__=='__main__':
     c.key(5);assert c.m[0x230:0x232]==bytes([128,132])
     c.key(5);assert c.m[0x230:0x232]==bytes([0,132])
     assert c.commands==commands and bytes(c.m[BITMAP:BITMAP+3840])==before
-    assert 'GAIA EDIT' in c.line(0) and '0.4' in c.line(0) and 'CUTOFF' in c.line(4) and '064' in c.line(4),c.line(4)
+    assert 'GAIA EDIT' in c.line(0) and '0.5' in c.line(0) and 'CUTOFF' in c.line(4) and '064' in c.line(4),c.line(4)
     from build_gaia_view import SCREEN
     assert c.panel_redraws==[0,20]
     assert all(x&128 for x in c.m[SCREEN+125:SCREEN+128])
     assert not any(x&128 for x in c.m[SCREEN+135:SCREEN+138])
     assert not c.edits and [x for x in c.commands if x]==[14,1,6,7,8]
-    c.key(6);assert c.edits==[(0,12,65)] and '065' in c.line(4),c.line(4)
+    c.key(55);assert c.edits==[(0,12,65)] and '065' in c.line(4),c.line(4)
     assert c.panel_redraws==[0,20], 'cutoff must not redraw ADSR'
-    c.key(14);assert c.edits[-1]==(0,12,64)
+    c.key(54);assert c.edits[-1]==(0,12,64)
     c.key(0x0b);assert c.tones[0][12]==65
     c.key(30);assert 'TONE 2' in c.line(2)
-    c.key(6);assert c.edits[-1]==(1,12,65)
+    c.key(55);assert c.edits[-1]==(1,12,65)
     c.key(0x28);assert c.tones==c.original and '064' in c.line(4)
-    c.key(0x0a);assert 'WAVE' in c.line(4)
+    c.key(14);assert 'WAVE' in c.line(4)
     assert all(x&128 for x in c.m[SCREEN+95:SCREEN+103])
     assert not any(x&128 for x in c.m[SCREEN+125:SCREEN+128])
-    for _ in range(8):c.key(6)
+    for _ in range(8):c.key(55)
     assert c.tones[1][0]==6 and c.edits[-1]==(1,0,6)
     c.key(0x28);assert c.tones==c.original
     # Filter attack is field 5. A changed attack must redraw the graph.
-    for _ in range(5):c.key(0x23)
+    for _ in range(5):c.key(15)
     assert 'FILTER ATTACK' in c.line(4)
     c.panel_redraws.clear()
-    for _ in range(4):c.key(6)
+    for _ in range(4):c.key(55)
     assert c.panel_redraws==[0,0,0,0],c.panel_redraws
     assert c.edits[-1]==(1,0x10,36)
     assert '036' in c.line(4) and c.m[BITMAP:BITMAP+3840]!=expected_graph(2)
     c.key(0x28);assert c.m[BITMAP:BITMAP+3840]==expected_graph(2)
-    c.fail_edit=True;c.key(6)
+    c.fail_edit=True;c.key(55)
     assert 'EDIT UNCERTAIN' in c.line(8) and not c.m[c.labels['cache']]
     assert 'REASON 006 STAGE 005' in c.line(1),c.line(1)
     assert 'BLOCK 002 OFFSET 012' in c.line(2),c.line(2)
     assert 'EXPECTED 065 ACTUAL 064' in c.line(3),c.line(3)
     assert 'DT1 MAY HAVE REACHED GAIA' in c.line(4),c.line(4)
-    prior=c.edits[:];c.key(6);assert c.edits==prior
+    prior=c.edits[:];c.key(55);assert c.edits==prior
     c.fail_edit=False;c.key(12);assert 'CUTOFF' in c.line(4)
     c.m[CH]=28;c.run_to();assert c.exited and c.cio==[12,3,11]
     c=CPU();c.old_fw=True;c.at_key()
     assert 'FW 0.6.5 TO 0.6.8 REQUIRED' in c.line(8) and c.commands==[14]
-    c.key(6);assert not c.edits
+    c.key(55);assert not c.edits
     c.old_fw=False;c.key(12);assert 'CUTOFF' in c.line(4)
-    c.reject_edit=True;c.key(6)
+    c.reject_edit=True;c.key(55)
     assert 'REASON 019 STAGE 255' in c.line(1),c.line(1)
     assert 'REQUEST OP 033 VALUE 065' in c.line(2),c.line(2)
     assert 'REQUEST REJECTED' in c.line(4) and not c.edits
-    c=CPU();c.at_key();c.nak_edit=True;c.key(6)
+    c=CPU();c.at_key();c.nak_edit=True;c.key(55)
     assert 'SIO 139 STATE 255' in c.line(1),c.line(1)
     assert 'OP 033 VALUE 065 PHASE 000' in c.line(2),c.line(2)
     assert not c.edits
-    c=CPU();c.at_key();c.nak_poll=True;c.key(6)
+    c=CPU();c.at_key();c.nak_poll=True;c.key(55)
     assert 'OP 033 VALUE 065 PHASE 001' in c.line(2),c.line(2)
     assert len(c.edits)==1
     c=CPU();c.patch=6;c.at_key();assert c.m[c.labels['cache']]
