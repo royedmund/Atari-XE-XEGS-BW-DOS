@@ -83,7 +83,7 @@ writes. Use the backed-up image if recovery is required.
 | ![TERM80 showing Debian fastfetch output in colour on the VGA monitor](PICO/docs/images/term80-vga.webp) | ![Sony CRT showing the online session, Telnet host and SELECT control](PICO/docs/images/term80-crt.webp) |
 | 80 × 25 text at 640 × 480 with eight ANSI colours | Host entry, connection status and keyboard controls |
 
-These photos show the **0.7.22 development build** connected to a Raspberry Pi 3 Model B running Debian 13. Keyboard responsiveness is still being tuned.
+These photos show the **0.7.22 development build** connected to a Raspberry Pi 3 Model B running Debian 13. The [0.7.23 test kit](PICO/experimental/VGA723/README.txt) includes keyboard responsiveness changes awaiting hardware testing. On VGA firmware 0.7.22 you can try [TERM80.COM](PICO/experimental/VGA723/TERM80.COM) on its own. The optional 0.7.23 firmware also requests immediate Telnet transmission and refreshes the terminal more often.
 
 With the matching VGA test firmware and client installed, run `D2:>COMMS>TERM80`. Enter a host or `host:port` on the CRT and press **RETURN**, or press **RETURN** alone to use the host in `WIFI.CFG`. Press **SELECT** to disconnect and return to BW-DOS. For a single Atari display, use `TELNET80` below.
 

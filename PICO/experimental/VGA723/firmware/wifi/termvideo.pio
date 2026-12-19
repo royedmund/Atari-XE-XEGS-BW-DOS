@@ -1,0 +1,30 @@
+; Two clocks per pixel. Low two bits of each pair carry the sync levels.
+.program term_sync
+.wrap_target
+out pins, 2 [31]
+out pins, 2 [30]
+set x, 4
+lowloop:
+jmp x-- lowloop [31]
+out pins, 2 [27]
+set x, 1
+backloop:
+jmp x-- backloop [31]
+irq 4
+set x, 31
+longloop:
+jmp x-- longloop [31]
+set x, 7
+shortloop:
+jmp x-- shortloop [31]
+.wrap
+
+.program term_rgb
+.wrap_target
+wait 1 irq 4
+mov x, isr
+pixels:
+out pins, 3
+jmp x-- pixels
+set pins, 0
+.wrap
