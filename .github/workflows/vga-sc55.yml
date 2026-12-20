@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
     paths:
+      - 'PICO/experimental/VGA733/**'
       - 'PICO/experimental/VGA732/**'
       - 'PICO/experimental/VGASC55/**'
       - 'PICO/experimental/VGARANDOM/**'
@@ -49,6 +50,7 @@ jobs:
           python PICO/experimental/VGARANDOM/overlay.py
           python PICO/experimental/VGASC55/overlay.py
           git apply PICO/experimental/VGA732/player.patch
+          git apply PICO/experimental/VGA733/player.patch
           cc -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -IPICO/firmware PICO/experimental/VGASC55/test.c -o /tmp/sc55
           /tmp/sc55
           cc -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -IPICO/firmware/wifi PICO/experimental/VGASC55/video.c -o /tmp/sc55-video
@@ -60,7 +62,9 @@ jobs:
           cp PICO/experimental/VGAMUSIC/meters.png release/
           python PICO/experimental/VGAMUSIC/test.py
           python PICO/experimental/VGAMUSIC/build.py release/VGAMULTI.COM --multi --tree-random
-          cmp release/VGAMULTI.COM PICO/experimental/VGARANDOM/VGAMULTI.COM
+          cmp release/VGAMULTI.COM PICO/experimental/VGA733/VGAMULTI.COM
+          cp PICO/experimental/VGA733/FIRST.MID release/
+          python PICO/tests/test_jukebox_stream.py
           python PICO/experimental/VGAMULTI/test.py
           python PICO/experimental/VGARANDOM/test.py
           python PICO/experimental/VGARANDOM/test_sd.py
@@ -95,18 +99,18 @@ jobs:
       - name: Build experimental trial update
         run: |
           export PICO_SDK_PATH="$RUNNER_TEMP/pico-sdk"
-          cmake -S PICO/firmware -B build-w -G Ninja -DPICO_BOARD=pico2_w -DPICO_FATFS_PATH="$RUNNER_TEMP/pico_fatfs" -DATARI_BUILD_UPDATER=ON -DATARI_UPDATE_FLASH=ON -DATARI_UPDATE_TBYB=ON -DATARI_DISK_WRITE=ON -DATARI_SD_PLAYER=ON -DATARI_TRACKER=ON -DATARI_FOUR_DRIVES=ON -DATARI_PICOHD=ON -DATARI_MIDIMON=ON -DATARI_GAIA_STUDIO=ON -DATARI_FILE_TRANSFER=ON -DATARI_FW_MAJOR=0 -DATARI_FW_MINOR=7 -DATARI_FW_PATCH=32 -DATARI_HD_EXPERIMENTAL_WRITE=ON -DATARI_HD_ROLLBACK_TEST=OFF -DATARI_SMF_RAW_SYSEX=OFF
+          cmake -S PICO/firmware -B build-w -G Ninja -DPICO_BOARD=pico2_w -DPICO_FATFS_PATH="$RUNNER_TEMP/pico_fatfs" -DATARI_BUILD_UPDATER=ON -DATARI_UPDATE_FLASH=ON -DATARI_UPDATE_TBYB=ON -DATARI_DISK_WRITE=ON -DATARI_SD_PLAYER=ON -DATARI_TRACKER=ON -DATARI_FOUR_DRIVES=ON -DATARI_PICOHD=ON -DATARI_MIDIMON=ON -DATARI_GAIA_STUDIO=ON -DATARI_FILE_TRANSFER=ON -DATARI_FW_MAJOR=0 -DATARI_FW_MINOR=7 -DATARI_FW_PATCH=33 -DATARI_HD_EXPERIMENTAL_WRITE=ON -DATARI_HD_ROLLBACK_TEST=OFF -DATARI_SMF_RAW_SYSEX=OFF
           cmake --build build-w --target atari_sio_updater
           arm-none-eabi-size build-w/atari_sio_updater.elf
           python3 PICO/tools/package_wifi.py build-w/atari_sio_updater.bin release/ATARISIO.UPD
-          python3 -c "from pathlib import Path; assert Path('release/ATARISIO.UPD').read_bytes()[:12]==b'ATUP2350\x00\x07\x20\x01'"
+          python3 -c "from pathlib import Path; assert Path('release/ATARISIO.UPD').read_bytes()[:12]==b'ATUP2350\x00\x07\x21\x01'"
           cp PICO/experimental/VGA723/*.COM release/
           cp PICO/experimental/VGA728/README.md release/VT100-FONT.md
           cp PICO/experimental/VGASC55/README.md release/SC55.md
-          cp PICO/experimental/VGA732/README.md release/README.md
+          cp PICO/experimental/VGA733/README.md release/README.md
           cp PICO/experimental/VGARANDOM/README.md release/RANDOM.md
           cp PICO/experimental/VGAMULTI/README.md release/VGAMULTI.md
-          cp PICO/experimental/VGA732/preview.png release/preview.png
+          cp PICO/experimental/VGA733/preview.png release/preview.png
           cp PICO/experimental/VGAMULTI/music-preview.png release/music-preview.png
           cp PICO/experimental/VGA728/*.png release/
           cp PICO/fonts/README.md release/FONT.md
@@ -116,6 +120,6 @@ jobs:
           cd release && sha256sum *.COM ATARISIO.UPD > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: VGAMULTI-0732
+          name: VGAMULTI-0733
           path: release/
           if-no-files-found: error

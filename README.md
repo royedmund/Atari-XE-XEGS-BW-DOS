@@ -81,6 +81,14 @@ writes. Use the backed-up image if recovery is required.
 
 The [shared font source](PICO/fonts/README.md) uses original VT100-style 7 × 9 dot-matrix artwork and a simulated dot stretcher adapted to 8 × 16 VGA cells. New VGA applications share this bitmap. 0.7.28 preserves the 0.7.27 music and VT102 features, screen geometry and existing Atari clients.
 
+### VGAMULTI 0.7.33 · automatic Yamaha selection and random playlists
+
+[Installation and controls](PICO/experimental/VGA733/README.md) · [Firmware and matching Atari client](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vga-sc55.yml)
+
+VGAMULTI starts in All 12 mode. The first matching source from the top of the table gets the EMT-10 on channel 1. If no direct match exists, the closest available voice is used. Other melodic sources go to the SC-55. Channel 10 stays with the RD-6. Press **R** then **P** for a visible shuffled playlist across the MIDI tree. Previous and Next follow the displayed rows.
+
+![VGAMULTI random playlist and automatic routing](PICO/experimental/VGA733/preview.png)
+
 ### VGAMULTI and VGAMUSIC · equal odds per song and live instruments (0.7.32 trial)
 
 [Build and installation](PICO/experimental/VGA732/README.md) · [Download the trial kit](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vga-sc55.yml)

@@ -1,0 +1,776 @@
+diff --git a/PICO/experimental/VGAMULTI/test.c b/PICO/experimental/VGAMULTI/test.c
+index 5625f38..c5aa75d 100644
+--- a/PICO/experimental/VGAMULTI/test.c
++++ b/PICO/experimental/VGAMULTI/test.c
+@@ -37,8 +37,8 @@ int main(void){
+     n=sent;assert(multi_send(0x99,65,100)&&sent==n&&route_suppresses(0x99,65));
+     route_view(r,true);assert(r[9].channel==9&&r[9].patch==255);
+     assert(multi_send(0xc4,73,0)&&owner==-1);
+-    assert(multi_send(0x94,66,100)&&parts[4].dest>0);
+-    route_view(r,true);assert(r[4].patch==73&&r[4].channel!=0);
++    assert(multi_send(0x94,66,100)&&parts[4].dest==0&&program0==8);
++    route_view(r,true);assert(r[4].patch==8&&r[4].channel==0);
+     route_view(r,false);assert(r[4].channel==255&&r[4].policy==ROUTE_EMT);
+     assert(multi_end());
+     // Original automatic mode ignores session overrides.
+diff --git a/PICO/experimental/VGAMULTI/test.py b/PICO/experimental/VGAMULTI/test.py
+index 1b2e222..fc31544 100644
+--- a/PICO/experimental/VGAMULTI/test.py
++++ b/PICO/experimental/VGAMULTI/test.py
+@@ -49,7 +49,7 @@ class Player(j.Machine):
+ 
+ for pal in (True,False):
+     p=Player(2,pal);p.run('main')
+-    assert (250,87) in p.ops and (255,1) in p.ops
++    assert (250,87) in p.ops and (255,2) in p.ops and p.get('route_mode')==2
+     assert p.m[0x230:0x232]==[0,DL>>8]
+     p.key(42);assert p.policy[0]==1
+     p.key(18);assert p.selected==1
+diff --git a/PICO/experimental/VGAMULTI/video.c b/PICO/experimental/VGAMULTI/video.c
+index 9642134..195ac8d 100644
+--- a/PICO/experimental/VGAMULTI/video.c
++++ b/PICO/experimental/VGAMULTI/video.c
+@@ -29,27 +29,26 @@ static void ppm(const char *path){
+ }
+ int main(int argc,char **argv){
+     assert(!vg_multi_active());
+-    assert(vg_control(250,87)&&vg_multi_active());
++    assert(vg_control(250,91)&&vg_multi_active());
+     RouteView r[16];
+     for(unsigned i=0;i<16;i++)r[i]=(RouteView){ROUTE_AUTO,255,255};
+-    r[0]=(RouteView){ROUTE_SC55,1,73};
+-    r[4]=(RouteView){ROUTE_EMT,0,6};
+-    r[5]=(RouteView){ROUTE_MUTE,255,255};
+-    r[1]=(RouteView){ROUTE_AUTO,2,32};
++    r[0]=(RouteView){ROUTE_AUTO,1,73};
++    r[2]=(RouteView){ROUTE_AUTO,0,6};
++    r[4]=(RouteView){ROUTE_AUTO,4,0};
+     r[9]=(RouteView){ROUTE_AUTO,9,255};
+-    uint8_t list[40]={0};list[5]=4;strcpy((char *)list+8,"/MIDI/MULTI");
++    uint8_t list[40]={0};list[5]=4;strcpy((char *)list+8,"RANDOM PLAYLIST");
+     vg_directory(2,0,list);
+     for(unsigned i=1;i<=4;i++){
+-        const char *name[]={"AUTO12.MID","AFTRGLOW.MID","PATCH12.MID","SC55TEST.MID"};
++        const char *name[]={"FIRST.MID","AFTRGLOW.MID","PATCH12.MID","SC55TEST.MID"};
+         snprintf((char *)list+8,32,"%s",name[i-1]);vg_directory(2,i,list);
+     }
+-    assert(vg_control(252,0)&&vg_control(253,4)&&vg_control(255,2)&&vg_control(249,4));
++    assert(vg_control(252,0)&&vg_control(253,5)&&vg_control(255,2)&&vg_control(249,2));
+     assert(vg_control(254,6));vg_multi_routes(r);
+-    assert(route_previous[4].channel==0&&route_previous[4].patch==6&&route_selected==4);
+-    assert(vg_control(249,20)&&route_selected==4);
++    assert(route_previous[2].channel==0&&route_previous[2].patch==6&&route_selected==2);
++    assert(vg_control(249,18)&&route_selected==2);
+     assert(!vg_control(249,33));
+     vg_multi_routes(r);assert(!multi_dirty);
+-    memcpy(list+4,"00:1200:24",10);list[14]=10;vg_time(list);
++    memcpy(list+4,"00:0300:08",10);list[14]=10;vg_time(list);
+     status_colours();if(argc>1)ppm(argv[1]);
+     assert(!strcmp(voice_name(1,73),"Flute"));
+     assert(!strcmp(voice_name(0,6),"Strings"));
+@@ -67,7 +66,7 @@ int main(int argc,char **argv){
+     for(unsigned y=0;y<17*16;y++)for(unsigned x=0;x<384;x++)
+         assert(saved[y][x]==pixel(x+256,y+48));
+     assert(vg_control(254,12));vg_multi_routes(r);
+-    assert(route_previous[4].channel==255);
++    assert(route_previous[2].channel==255);
+     assert(vg_control(251,0)&&!vg_multi_active());
+     assert(vg_control(250,86)&&!vg_multi_active());
+     assert(!vg_control(249,4));assert(vg_control(255,2));
+@@ -76,7 +75,7 @@ int main(int argc,char **argv){
+     strcpy((char *)list+8,"AFTRGLOW.MID");vg_directory(2,1,list);
+     strcpy((char *)list+8,"ACMSDEMO.MID");vg_directory(2,2,list);
+     assert(vg_control(252,0)&&vg_control(253,4)&&vg_control(254,6));
+-    memcpy(list+4,"00:1200:24",10);list[14]=10;vg_time(list);
++    memcpy(list+4,"00:0300:08",10);list[14]=10;vg_time(list);
+     status_colours();if(argc>2)ppm(argv[2]);
+     assert(vg_control(251,0));
+     puts("PASS shared-font routing screen, policy highlight, live patch display, stop and ordinary VGA player compatibility");
+diff --git a/PICO/experimental/VGAMUSIC/build.py b/PICO/experimental/VGAMUSIC/build.py
+index 01a2530..f2d51f4 100644
+--- a/PICO/experimental/VGAMUSIC/build.py
++++ b/PICO/experimental/VGAMUSIC/build.py
+@@ -37,6 +37,7 @@ def display():
+     return seg(DL,dl)+seg(BARS,bytes(920)+labels)+seg(FONT,font)
+ 
+ def build(multi=False,tree_random=False):
++    playlist=multi and tree_random
+     a=ASM(0x4000)
+     L,E,A,I=a.label,a.e,a.a,a.i
+     def ld(v):A(0xad,v)
+@@ -63,15 +64,16 @@ def build(multi=False,tree_random=False):
+     for i,v in enumerate(regs):ld(v);A(0x8d,'saved',i)
+     call('levels');I(0xc9,1);ne('upgrade')
+     ld(BUF+7);case(2,'busy');ld(BUF+4);case(3,'busy');case(1,'busy')
+-    I(0xa9,(89 if multi else 88) if tree_random else (87 if multi else 86));I(0xa2,250);call('vga');I(0xc9,1);ne('upgrade')
++    I(0xa9,(91 if multi else 88) if tree_random else (87 if multi else 86));I(0xa2,250);call('vga');I(0xc9,1);ne('upgrade')
+     put(0x22f,0);call('frame')
+     for v,n in [(0x230,0),(0x231,DL>>8),(0x2f3,2),(0x2f4,FONT>>8),
+                 (0x2c4,0xca),(0x2c5,0x1e),(0x2c6,0),(0x2c7,0x38),(0x2c8,0),(CH,255)]:
+         put(v,n)
+     put(0x22f,34);call('frame')
+     if multi:
+-        I(0xa9,1);I(0xa2,255);call('vga');require()
++        I(0xa9,2);I(0xa2,255);call('vga');require()
+     else:call('pico_profile_current');call('device')
++    if playlist:L('root_list');put('queued',0);put('phase',0)
+     put('op',1);I(0xa9,0);call('catalog');require()
+     ld(BUF+4);ne('fault');ld(BUF+7);I(0x29,4);ne('folders');go('tracks')
+ 
+@@ -113,8 +115,12 @@ def build(multi=False,tree_random=False):
+ 
+     ld(BUF+4);case(6,'bad');case(4,'done');I(0xc9,3);ne('stop')
+     call('paint');go('main')
+-    L('browse');ld('phase');ne('poll');ld('child');ne('parent');ld('view');ne('tracks');go('folders')
+-    L('up');ld('phase');ne('poll');ld('child');eq('main')
++    L('browse');ld('phase');ne('poll')
++    if playlist:ld('queued');ne('leave_list')
++    ld('child');ne('parent');ld('view');ne('tracks');go('folders')
++    L('up');ld('phase');ne('poll')
++    if playlist:ld('queued');ne('leave_list')
++    ld('child');eq('main')
+     L('parent');cmd(5);go('folders')
+     L('prev')
+     if tree_random:ld('phase');case(5,'poll');case(6,'poll')
+@@ -132,19 +138,26 @@ def build(multi=False,tree_random=False):
+     L('request');call('pico_midi_stop');require();call('clear');put('phase',1);status('LOADING');go('draw')
+     L('choose');ld(BUF+7);case(2,'main');ld(BUF+4);case(1,'main');case(3,'main')
+     if tree_random:
++        if playlist:
++            ld('queued');eq('no_list');ld('random');eq('root_list');go('choose_track')
++            L('no_list')
+         ld('random');ne('random_start')
+         L('choose_track')
+     ld('selected');E(0x18);I(0x69,1);call('select');require();put('phase',2);go('main')
+     if tree_random:
+         # D/6 start and short polling batches. Key loop remains responsive.
+-        L('random_start');put('phase',5);put('state_v',14);put('op',6);I(0xa9,0);call('catalog');require();go('random_reply')
++        L('random_start');put('phase',5);put('state_v',14);put('op',6);I(0xa9,3 if playlist else 0);call('catalog');require();go('random_reply')
+         L('random_poll');put('op',6);I(0xa9,1);call('catalog');require()
+         L('random_reply');ld(BUF+4);case(6,'main');case(7,'random_empty');I(0xc9,0);ne('random_error')
+         ld(BUF+6);eq('random_error');E(0x38);I(0xe9,1);A(0xcd,BUF+5);br(0xb0,'random_error');st('random_pos')
+         go('tracks')
+-        L('random_ready');ld('random_pos');st('pos');put('phase',6);status('LOADING');go('draw')
++        L('random_ready')
++        if playlist:put('queued',1)
++        ld('random_pos');st('pos');put('phase',6);status('LOADING');go('draw')
+         L('random_empty');put('phase',0);status('NO MIDI FILES');go('main')
+-        L('random_error');put('phase',0);put('count',0);status('FILE ERROR');go('main')
++        L('random_error');put('phase',0)
++        if not playlist:put('count',0)
++        status('FILE ERROR');go('main')
+     L('launch');ld(BUF+4);case(6,'bad');I(0xc9,2);ne('main');ld(BUF+7);case(1,'send');case(3,'send');status('WAITING FOR USB');go('main')
+     if multi:
+         L('send');ld('route_mode');A(0x0d,'mute');I(0x09,84);call('routed')
+@@ -157,7 +170,15 @@ def build(multi=False,tree_random=False):
+     go('main')
+     L('done');call('clear');ld(BUF+7);I(0xc9,3);ne('main');status('FINISHED')
+     L('advance')
+-    if tree_random:ld('random');ne('request')
++    if playlist:
++        ld('random');eq('sequential')
++        ld('queued');eq('request')
++        inc('pos');ld('pos');A(0xcd,'count');br(0x90,'request')
++        # Keep the final row valid while looking for the next batch.
++        A(0xce,'pos');ld('loop');ne('wrap')
++        put('phase',1);call('pico_midi_stop');require();go('random_start')
++        L('sequential')
++    elif tree_random:ld('random');ne('request')
+     inc('pos');ld('pos');A(0xcd,'count');br(0x90,'request');ld('loop');ne('wrap')
+     A(0xce,'pos');put('phase',0);go('main')
+     L('wrap');put('pos',0);go('request')
+@@ -179,6 +200,10 @@ def build(multi=False,tree_random=False):
+     L('stop');ld('phase');eq('main');call('pico_midi_stop');require();put('phase',0);status('STOPPED');call('clear');go('main')
+     if tree_random:
+         L('randkey');ld('phase');case(5,'poll');case(6,'poll')
++        if playlist:
++            ld('queued');eq('toggle_random')
++            L('leave_list');put('random',0);go('request')
++            L('toggle_random')
+         toggle('random');go('poll')
+     else:
+         # The play order is a permutation. Toggle random without losing the current item.
+@@ -265,8 +290,9 @@ def build(multi=False,tree_random=False):
+     for v in 'view child count pos idx selected errors phase mute lo hi op loop random skip limit state_v index'.split():
+         L(v);E(int(v=='skip'))
+     if tree_random:L('random_pos');E(0)
++    if playlist:L('queued');E(0)
+     if multi:
+-        L('route_mode');E(0);L('route_cursor');E(0)
++        L('route_mode');E(2);L('route_cursor');E(0)
+     L('previous_v');E(255)
+     L('options')
+     A(0xad,'mute')
+diff --git a/PICO/experimental/VGARANDOM/test.py b/PICO/experimental/VGARANDOM/test.py
+index ad05971..affdad3 100644
+--- a/PICO/experimental/VGARANDOM/test.py
++++ b/PICO/experimental/VGARANDOM/test.py
+@@ -23,13 +23,17 @@ class Player(j.Machine):
+             assert self.usb!=2 and m[0x308]==40
+             self.ops.append(('random',aux))
+             r=bytearray(40);r[:4]=b'DIR!'
+-            if aux==0:
++            if aux==(3 if self.multi else 0):
+                 self.walk=1;self.starts+=1;r[4]=6
+             elif aux==1:
+                 assert self.walk is not None
+                 if self.walk:
+                     self.walk-=1;r[4]=6
+                 elif self.empty:r[4]=7;self.walk=None
++                elif self.multi:
++                    self.cwd=()
++                    self.files=['THREE.MIDI','TWO.MID','ROOT.MID','ONE.MID']
++                    r[5]=4;r[6]=1;self.walk=None
+                 else:
+                     self.cwd,which=self.choices[(self.starts-1)%len(self.choices)]
+                     if not self.cwd:self.files=['ROOT.MID']
+@@ -42,7 +46,7 @@ class Player(j.Machine):
+             m[0x7000:0x7018]=b'VU16'+bytes([self.state,self.err,self.slot,self.usb])+self.levels
+             m[0x303]=1
+         elif c=='M':
+-            if op==250:assert aux==(89 if self.multi else 88)
++            if op==250:assert aux==(91 if self.multi else 88)
+             self.ops.append((op,aux));m[0x7100:0x7106]=b'META'+bytes([op,aux]);m[0x303]=1
+         elif c=='P' and self.multi:
+             assert aux in (84,85,86,87) and self.state==2
+@@ -62,7 +66,30 @@ for multi in (False,True):
+         p=Player(multi,pal);p.run('main')
+         assert p.get('view')==1 and not p.get('random')
+         p.key(40);assert p.get('random')==1
+-        p.key(10);p.playing();assert p.selected_paths[-1]==('B','Deep','THREE.MIDI')
++        p.key(10);p.playing()
++        if multi:
++            assert ('P',86) in p.ops and p.get('count')==4
++            assert p.selected_paths[-1]==('THREE.MIDI',)
++            assert p.directory_ops[-4:]==[(2,i) for i in range(1,5)]
++            for key,title in [(15,'TWO.MID'),(14,'THREE.MIDI'),(14,'ONE.MID'),(15,'THREE.MIDI')]:
++                p.key(key);p.playing()
++                assert p.starts==1 and p.selected_paths[-1]==(title,)
++            p.complete();p.tick();p.playing();assert p.selected_paths[-1]==('TWO.MID',)
++            p.key(33);p.key(15);p.key(10);p.playing()
++            assert p.starts==1 and p.selected_paths[-1]==('ROOT.MID',)
++            p.complete();p.tick();p.playing();assert p.selected_paths[-1]==('ONE.MID',)
++            p.complete();p.tick();p.playing();assert p.starts==2
++            p.key(40)
++            for _ in range(6):p.tick()
++            assert not p.get('queued') and not p.get('random') and p.get('phase')==0
++            p=Player(True,pal);p.run('main');p.key(40);p.key(10)
++            while p.get('phase')!=5:p.tick()
++            p.key(33);assert p.cancelled==1 and not p.get('queued')
++            p=Player(True,pal,True);p.run('main');p.key(40);p.key(10)
++            for _ in range(8):p.tick()
++            assert p.get('phase')==0 and not p.selected_paths
++            continue
++        assert p.selected_paths[-1]==('B','Deep','THREE.MIDI')
+         assert (254,14) in p.ops
+         for expected in [('A','TWO.MID'),('ROOT.MID',),('A','ONE.MID')]:
+             p.complete();p.tick();p.playing();assert p.selected_paths[-1]==expected
+diff --git a/PICO/experimental/VGARANDOM/test_sd.py b/PICO/experimental/VGARANDOM/test_sd.py
+index 24d6e19..0fc016e 100644
+--- a/PICO/experimental/VGARANDOM/test_sd.py
++++ b/PICO/experimental/VGARANDOM/test_sd.py
+@@ -41,6 +41,22 @@ int main(void){setbuf(stdout,NULL);
+     for(unsigned i=0;i<4;i++){
+         assert(counts[i]>expected[i]*3/4 && counts[i]<expected[i]*5/4);}
+     assert(past_limit>0); // chosen even outside first 64 snapshot entries
++    for(unsigned batch=0;batch<30;batch++){
++        mp_random_reply(3,r);assert(r[4]==6);
++        while(r[4]==6)mp_random_reply(1,r);
++        assert(!r[4]&&queued&&r[5]==14&&r[6]==1&&strcmp(queue_paths[0],selected_path));
++        for(unsigned i=0;i<14;i++){
++            mp_browser_reply(2,i+1,r);
++            assert(!r[4]&&r[5]==14&&r[8]);
++            for(unsigned k=0;k<i;k++)assert(strcmp(queue_paths[i],queue_paths[k]));
++            assert(mp_browser_select(i+1)&&!strcmp(selected_path,queue_paths[i]));
++            set(MP_DONE);
++        }
++        strcpy(previous,queue_paths[3]);
++        mp_random_reply(3,r);mp_random_reply(1,r);mp_stop();
++        assert(mp_browser_select(4)&&!strcmp(previous,selected_path));set(MP_DONE);
++    }
++    mp_browser_reply(1,0,r);assert(!queued);
+     one_song=true;
+     unsigned n=selection();assert(mp_browser_select(n));assert(!strcmp(selected_path,MIDI_ROOT "/Single.MID"));
+     set(MP_DONE);n=selection();assert(mp_browser_select(n));assert(!strcmp(selected_path,MIDI_ROOT "/Single.MID"));
+diff --git a/PICO/experimental/VGASC55/test.c b/PICO/experimental/VGASC55/test.c
+index 7eb0d98..926db96 100644
+--- a/PICO/experimental/VGASC55/test.c
++++ b/PICO/experimental/VGASC55/test.c
+@@ -53,8 +53,11 @@ int main(void){
+     assert(sc55_service(&state,record,delay,&x)&&atomic_load(&state)==SC55_PENDING);
+     route_launch_default();
+     RouteView config[16];route_view(config,false);
+-    assert(config[0].policy==ROUTE_EMT&&config[1].policy==ROUTE_AUTO);
+-    multi_begin(3); // default Piano mode, source 1 exclusively reserved
++    assert(config[0].policy==ROUTE_AUTO&&config[1].policy==ROUTE_AUTO);
++    route_scan_reset();
++    route_scan(0x94,65,100,NULL);
++    route_scan(0x90,60,100,NULL);
++    multi_begin(3); // piano mode, SRC 01 enters later but wins
+     assert(multi_send(0xc4,0,0)&&multi_send(0x94,65,100));
+     assert(parts[4].dest!=0&&parts[4].dest!=9&&owner==-1);
+     assert(multi_send(0xc0,0,0)&&multi_send(0x90,60,100));
+@@ -66,9 +69,48 @@ int main(void){
+     RouteView routes[16];route_view(routes,true);
+     assert(routes[0].channel==0&&routes[9].channel==9);
+     assert(route_cycle(2)&&multi_end()&&!route_suppresses(0x90,60));
+-    route_launch_default();multi_begin(3);
++    route_launch_default();route_scan_reset();
++    route_scan(0xc0,73,0,NULL);route_scan(0x90,60,100,NULL);
++    route_scan(0x92,64,100,NULL);
++    multi_begin(3);
+     assert(multi_send(0xc0,73,0)&&multi_send(0x90,60,100)&&parts[0].dest!=0);
+-    assert(multi_send(0x92,64,100)&&owner==-1); // unsupported patch never steals reservation
+-    route_launch_default();route_view(config,false);assert(config[0].policy==ROUTE_EMT);
++    assert(multi_send(0x92,64,100)&&owner==2); // skip unsupported source 01
++    assert(multi_end());
++    route_launch_default();route_view(config,false);assert(config[0].policy==ROUTE_AUTO);
++    static const unsigned gm[]={0,1,4,5,6,24,48,61,52,32,33,36};
++    for(unsigned v=0;v<12;v++){
++        route_scan_reset();
++        route_scan(0x90,60,0,NULL); // note off
++        route_scan(0xc1,0,0,NULL); // silent source
++        route_scan(0x99,38,100,NULL);
++        route_scan(0x9f,65,80,NULL); // earlier note on a later source
++        route_scan(0xc3,gm[v],0,NULL);route_scan(0x93,60,90,NULL);
++        multi_begin(4);
++        assert(preferred==3);
++        assert(multi_send(0x9f,65,80)&&parts[15].dest!=0&&parts[15].dest!=9);
++        assert(multi_send(0xc3,gm[v],0)&&multi_send(0x93,60,90));
++        route_view(routes,true);
++        assert(routes[3].channel==0&&routes[3].patch==v&&owner==3);
++        assert(multi_end());
++    }
++    assert(route_cycle(3));multi_begin(4);assert(preferred==15);
++    assert(route_cycle(3));multi_begin(4);assert(preferred==3);
++    assert(route_cycle(3));multi_begin(4);assert(preferred==15);
++    route_launch_default();route_scan_reset();
++    route_scan(0x99,38,100,NULL);
++    route_scan(0xc0,73,0,NULL);route_scan(0x90,60,100,NULL); // flute
++    route_scan(0xc6,40,0,NULL);route_scan(0x96,60,100,NULL); // violin
++    route_scan(0xc7,56,0,NULL);route_scan(0x97,60,100,NULL); // trumpet
++    multi_begin(4);assert(preferred==6);
++    assert(multi_send(0xc6,40,0)&&multi_send(0x96,60,100));
++    route_view(routes,true);assert(routes[6].channel==0&&routes[6].patch==6);
++    assert(multi_send(0xc6,56,0)&&multi_send(0x96,64,90));
++    route_view(routes,true);assert(routes[6].channel==0&&routes[6].patch==7);
++    for(unsigned gm=0;gm<128;gm++){
++        int voice=destination_voice(6,gm);assert(voice>=0&&voice<12);
++    }
++    assert(multi_end());
++    route_scan_reset();route_scan(0x99,36,100,NULL);multi_begin(4);
++    assert(preferred==-1&&multi_send(0x99,36,100)&&owner==-1);
+     puts("PASS actual Roland SC-55 DT1 USB packets, checksums, delays, failure, reconnect, once-per-launch and cancelled sessions");
+ }
+diff --git a/PICO/firmware/jukebox_stream.h b/PICO/firmware/jukebox_stream.h
+index 49a2655..cee6452 100644
+--- a/PICO/firmware/jukebox_stream.h
++++ b/PICO/firmware/jukebox_stream.h
+@@ -197,6 +197,9 @@ static bool js_step(JsStream *j){
+             return js_finish(j,t,true);
+         }
+         t->voiced=true;
++#ifdef JS_VALIDATE_CHANNEL
++        if(j->validate)JS_VALIDATE_CHANNEL(s,a,b,NULL);
++#endif
+         if(!j->validate&&!js_push(s>>4,s,a,b,j))return false;
+     }else{
+         uint32_t n;
+diff --git a/PICO/firmware/multi.h b/PICO/firmware/multi.h
+index bee0742..e4a4879 100644
+--- a/PICO/firmware/multi.h
++++ b/PICO/firmware/multi.h
+@@ -23,7 +23,7 @@ static void route_clear_live(void){
+     for(unsigned i=0;i<16;i++)atomic_store(&route_live[i],0xffff);
+ }
+ static void route_reset(void){memset(route_config,0,sizeof route_config);route_clear_live();}
+-static inline void route_launch_default(void){route_reset();route_config[0]=ROUTE_EMT;}
++static inline void route_launch_default(void){route_reset();}
+ static bool route_cycle(unsigned c){
+     if(c>=16||c==9)return false; // D controls RD-6 separately.
+     unsigned p=(route_config[c]+1)&3;
+@@ -59,6 +59,27 @@ static int emt_patch(unsigned gm){
+     default:return -1;
+     }
+ }
++// Approximate by GM family only after checking every direct match.
++// Lower rank is closer. Within a rank the lowest source number wins.
++static inline unsigned voice_rank(unsigned gm){
++    if(emt_patch(gm)>=0)return 0;
++    if(gm<8||(gm>=24&&gm<64))return 1;
++    if(gm>=112)return 3;
++    return 2;
++}
++static inline int destination_voice(unsigned i,unsigned gm){
++    int exact=emt_patch(gm);
++    if(exact>=0 || !custom_route || mode_multi!=2 || preferred!=(int)i)return exact;
++    static const uint8_t family[16]={
++        1,3,2,5,10,6,6,7,7,8,7,6,3,5,4,2
++    };
++    if(gm==7)return 4;                  // clavinet
++    if(gm==45)return 5;                 // pizzicato
++    if(gm==55)return 7;                 // orchestra hit
++    if(gm==85||gm==91)return 8;         // vocal lead or choir pad
++    if(gm==87)return 10;                // bass + lead
++    return family[(gm&127)>>3];
++}
+ static int rd_note(unsigned n){
+     switch(n){
+     case 35:case 36:return 36;
+@@ -72,6 +93,23 @@ static int rd_note(unsigned n){
+     default:return -1;
+     }
+ }
++/* Core 0 collects the program at each source's first sounding note during
++ * validation. Core 1 reads the completed map after the MP_PLAYING handoff.
++ * Unprogrammed sounding sources default to GM piano. Silent ones never match. */
++static uint8_t scan_program[16];
++static unsigned sounding;
++static inline void route_scan_reset(void){
++    memset(scan_program,0,sizeof scan_program);
++    sounding=0;
++}
++static inline bool route_scan(uint8_t s,uint8_t a,uint8_t b,void *ctx){
++    (void)ctx;
++    unsigned i=s&15;
++    if(i==9 || (sounding&(1u<<i)))return true;
++    if((s&240)==192)scan_program[i]=a;
++    if((s&240)==144 && b)sounding|=1u<<i;
++    return true;
++}
+ static void multi_begin(unsigned mode){
+     custom_route=mode>=3;
+     mode_multi=custom_route?mode-2:mode;
+@@ -80,6 +118,20 @@ static void multi_begin(unsigned mode){
+     if(custom_route){
+         memcpy(route_policy,route_config,sizeof route_policy);
+         for(unsigned i=0;i<16;i++)if(route_policy[i]==ROUTE_EMT)preferred=i;
++        // Explicit EMT* overrides automatic selection. Keep a stable source
++        // for the song so a late entry never cuts off another part.
++        if(preferred<0){
++            unsigned best=mode_multi==2?4:1;
++            for(unsigned i=0;i<16;i++){
++                if(!(sounding&(1u<<i))||route_policy[i]!=ROUTE_AUTO)continue;
++                unsigned rank=voice_rank(scan_program[i]);
++                if(rank<best){
++                    preferred=(int)i;
++                    best=rank;
++                    if(!best)break;
++                }
++            }
++        }
+     }
+     route_clear_live();
+     owner=-1;
+@@ -113,7 +165,7 @@ static bool multi_end(void){
+ static bool pedal(int a){return a==64||a==66||a==67;}
+ static bool assign_part(unsigned i){
+     MultiPart *p=&parts[i];
+-    int patch=emt_patch(p->program);
++    int patch=destination_voice(i,p->program);
+     if(patch>=0 && owner<0 && route_policy[i]!=ROUTE_SC55 &&
+        (preferred<0||preferred==(int)i)){
+         owner=(int)i;
+@@ -187,7 +239,7 @@ static bool multi_send(uint8_t s,uint8_t a,uint8_t b){
+             if((s&240)==144&&b&&rd_note(a)>=0)atomic_store(&route_live[i],0xff09);
+         }else{
+             MultiPart *p=&parts[i];
+-            unsigned patch=p->dest==0?(unsigned)emt_patch(p->program):p->program;
++            unsigned patch=p->dest==0?(unsigned)destination_voice(i,p->program):p->program;
+             atomic_store(&route_live[i],p->dest==255?0xffff:p->dest|(patch<<8));
+         }
+     }
+diff --git a/PICO/firmware/random.inc b/PICO/firmware/random.inc
+index e375e93..26d06e1 100644
+--- a/PICO/firmware/random.inc
++++ b/PICO/firmware/random.inc
+@@ -14,7 +14,7 @@ static unsigned depth;
+ static uint32_t candidates;
+ static char walk_path[DIR_BYTES],best_dir[DIR_BYTES],best_alias[NAME_BYTES],best_text[33];
+ static char fallback_dir[DIR_BYTES],fallback_alias[NAME_BYTES],fallback_text[33];
+-static bool walk_active;
++static bool walk_active,building_queue;
+ static uint32_t random_uint(void){
+ #if PICO_ON_DEVICE
+     return get_rand_32();
+@@ -54,8 +54,42 @@ static unsigned random_begin(void){
+     walk_active=true;
+     return 6;
+ }
++// Reservoir sampling without replacement across the entire SD tree.
++static void queue_add(const char *name,const char *alias,unsigned length){
++    unsigned slot=candidates<QUEUE_ROWS?candidates:below(candidates+1);
++    candidates++;
++    if(slot>=QUEUE_ROWS)return;
++    QueueRow *row=&storage.pending[slot];
++    memcpy(row->path,walk_path,length);
++    row->path[length]='/';
++    strcpy(row->path+length+1,alias);
++    display_name(row->title,name);
++}
++static unsigned queue_finish(uint8_t r[40]){
++    if(!candidates)return 7;
++    unsigned count=candidates<QUEUE_ROWS?candidates:QUEUE_ROWS;
++    unsigned order[QUEUE_ROWS];
++    for(unsigned i=0;i<count;i++)order[i]=i;
++    for(unsigned n=count;n>1;n--){
++        unsigned k=below(n),tmp=order[n-1];order[n-1]=order[k];order[k]=tmp;
++    }
++    if(count>1&&!strcmp(storage.pending[order[0]].path,selected_path)){
++        unsigned k=1+below(count-1),tmp=order[0];order[0]=order[k];order[k]=tmp;
++    }
++    memset(&songs,0,sizeof songs);memset(&artists,0,sizeof artists);
++    for(unsigned i=0;i<count;i++){
++        QueueRow *row=&storage.pending[order[i]];
++        strcpy(queue_paths[i],row->path);
++        strcpy(songs.items[i].text,row->title);
++    }
++    songs.count=count;scan_error=0;browser=queued=true;inside=false;
++    strcpy(heading,"RANDOM PLAYLIST");
++    close_music();streaming=recovered=false;size=slot=0;atomic_store(&err,0);set(MP_IDLE);
++    reply_list(&songs,0,0,r);r[6]=1;return 0;
++}
+ static unsigned random_finish(uint8_t r[40]){
+     walk_active=false;
++    if(building_queue)return queue_finish(r);
+     if(!best_alias[0]){
+         if(!fallback_alias[0])return 7;
+         strcpy(best_dir,fallback_dir);strcpy(best_alias,fallback_alias);strcpy(best_text,fallback_text);
+@@ -103,6 +137,7 @@ static unsigned random_step(uint8_t r[40]){
+             walk_path[len]='/';memcpy(walk_path+len+1,alias,n+1);
+             if(!push_dir(len+1+n))walk_path[len]=0;
+         }else if(midi_file(name)){
++            if(building_queue){queue_add(name,alias,w->length);continue;}
+             /* Check the actual path, not merely the basename. */
+             size_t n=w->length;
+             if(!strncmp(selected_path,walk_path,n)&&selected_path[n]=='/'&&!strcmp(selected_path+n+1,alias)){
+@@ -117,6 +152,11 @@ static unsigned random_step(uint8_t r[40]){
+ void mp_random_reply(unsigned op,uint8_t r[40]){
+     memset(r,0,40);memcpy(r,"DIR!",4);
+     if(op==2){random_cancel();return;}
+-    if(!idle_player()||op>2){random_cancel();r[4]=5;return;}
+-    r[4]=op==0?random_begin():random_step(r);
++    if(!idle_player()||op>3){random_cancel();r[4]=5;return;}
++    if(op==1){r[4]=random_step(r);return;}
++    building_queue=op==3;
++    if(building_queue){
++        close_music();streaming=false;set(MP_IDLE);
++    }
++    r[4]=random_begin();
+ }
+diff --git a/PICO/firmware/sd_player.c b/PICO/firmware/sd_player.c
+index fa23ece..0163760 100644
+--- a/PICO/firmware/sd_player.c
++++ b/PICO/firmware/sd_player.c
+@@ -20,9 +20,20 @@ static bool duration_wait(uint64_t us,void *v){
+ #include <stdatomic.h>
+ #include <string.h>
+ #define SONG_MAX (64u*1024u)
++#define JS_VALIDATE_CHANNEL route_scan
+ #include "jukebox_stream.h"
+ _Static_assert(sizeof(JsStream)<=SONG_MAX,"stream exceeds original RAM budget");
+-static union { uint8_t song[SONG_MAX]; JsStream js; } storage;
++// Build the next screen only while stopped. A cancelled scan leaves the
++// published list and every playable path intact.
++#define MIDI_ROOT "0:/MIDI"
++#define MAX_FILES 64
++#define NAME_BYTES 256
++#define DIR_BYTES 512
++#define PATH_BYTES (DIR_BYTES+NAME_BYTES+1)
++#define QUEUE_ROWS 14
++typedef struct { char path[PATH_BYTES],title[33]; } QueueRow;
++_Static_assert(sizeof(QueueRow)*QUEUE_ROWS<=SONG_MAX,"queue exceeds song buffer");
++static union { uint8_t song[SONG_MAX]; JsStream js; QueueRow pending[QUEUE_ROWS]; } storage;
+ static FIL music;
+ static bool streaming,opened,io_error,recovered;
+ static atomic_uint stream_error;
+@@ -46,15 +57,12 @@ static unsigned display_ms(uint64_t us){
+ static size_t size;
+ static unsigned slot;
+ // One snapshot for the current directory. Never recurse or keep a DIR open.
+-#define MIDI_ROOT "0:/MIDI"
+-#define MAX_FILES 64
+-#define NAME_BYTES 256
+-#define DIR_BYTES 512
+-#define PATH_BYTES (DIR_BYTES+NAME_BYTES+1)
+ #define LONG_POOL 4096
+ typedef struct { char text[33],shortname[13]; uint16_t offset; } Item;
+ typedef struct { Item items[MAX_FILES]; unsigned count; bool more; } Listing;
+ static Listing songs,artists;
++static bool queued;
++static char queue_paths[QUEUE_ROWS][PATH_BYTES];
+ static char selected_path[PATH_BYTES],current[DIR_BYTES]=MIDI_ROOT;
+ static char heading[33]="/MIDI",longnames[LONG_POOL];
+ static unsigned used_names,scan_error;
+@@ -105,6 +113,7 @@ static void add_item(Listing *list,const FILINFO *info){
+ }
+ static void scan(void){
+     DIR d;FILINFO info;
++    queued=false;
+     used_names=songs.count=artists.count=scan_error=0;
+     songs.more=artists.more=false;
+     FRESULT rc=f_opendir(&d,current);
+@@ -127,7 +136,8 @@ static void root_scan(bool enhanced){
+ }
+ static void pick(unsigned n,const char *dir,const char *file){
+     close_music();streaming=recovered=false;
+-    strcpy(selected_path,dir);strcat(selected_path,"/");strcat(selected_path,file);
++    if(dir){strcpy(selected_path,dir);strcat(selected_path,"/");strcat(selected_path,file);}
++    else strcpy(selected_path,file);
+     size=0;slot=n;atomic_store(&err,0);set(MP_LOADING);
+ }
+ void mp_select(unsigned n){
+@@ -138,7 +148,9 @@ void mp_select(unsigned n){
+ static bool choose_item(unsigned n,bool enhanced){
+     random_cancel();
+     if(browser!=enhanced||!idle_player()||scan_error||!n||n>songs.count)return false;
+-    pick(n,current,filename(&songs.items[n-1]));return true;
++    if(queued)pick(n,NULL,queue_paths[n-1]);
++    else pick(n,current,filename(&songs.items[n-1]));
++    return true;
+ }
+ bool mp_browser_select(unsigned n){return choose_item(n,true);}
+ bool mp_select_entry(unsigned n){return choose_item(n,false);}
+@@ -192,20 +204,22 @@ void mp_load(void){
+     FSIZE_t n=f_size(&music);
+     if(!n||(FSIZE_t)(uint32_t)n!=n){close_music();fail(MP_E_SIZE);return;}
+     size=(size_t)n;
++    route_scan_reset();
+     if(size<=SONG_MAX){
+         if(!js_read(0,storage.song,size)){close_music();fail(MP_E_FILE);return;}
+ #ifdef ATARI_TRACKER
+         uint64_t duration=0;
+-        int rc=smf_run_ex(storage.song,size,duration_wait,NULL,NULL,&duration);
++        int rc=smf_run_ex(storage.song,size,duration_wait,route_scan,NULL,&duration);
+         if(!rc)meta_reset(&metadata,display_ms(duration));
+ #else
+-        int rc=smf_run_ex(storage.song,size,NULL,NULL,NULL,NULL);
++        int rc=smf_run_ex(storage.song,size,NULL,route_scan,NULL,NULL);
+ #endif
+         if(!rc){
+             if(!close_music()){fail(MP_E_FILE);return;}
+             set(MP_LOADED);return;
+         }
+     }
++    route_scan_reset(); // discard any partial scan before streaming validation
+     streaming=true;
+     atomic_store(&stream_error,0);
+     if(!js_open(&storage.js,size,true)){
+diff --git a/PICO/firmware/sio_update_main.c b/PICO/firmware/sio_update_main.c
+index 5a284b6..71ab104 100644
+--- a/PICO/firmware/sio_update_main.c
++++ b/PICO/firmware/sio_update_main.c
+@@ -744,13 +744,13 @@ int main(void)
+             if(frame[3]>=250){
+                 command_ack(early_ack);
+                 sleep_us(1000);
+-                if(frame[3]==250&&(frame[2]==87||frame[2]==89)&&
++                if(frame[3]==250&&(frame[2]==87||frame[2]==89||frame[2]==91)&&
+                    (usb_status()==USB_PLAYING||fw_busy()||!mp_route_edit(0,0))){
+                     send_byte(0x45);continue;
+                 }
+                 if((frame[3]==251||frame[3]==250)&&vg_tree_active()){uint8_t cancel[40];mp_random_reply(2,cancel);}
+ #ifdef ATARI_MIDIMON
+-                if(frame[3]==250&&(frame[2]==87||frame[2]==89)&&piano_busy()){
++                if(frame[3]==250&&(frame[2]==87||frame[2]==89||frame[2]==91)&&piano_busy()){
+                     send_byte(0x45);continue;
+                 }
+ #endif
+@@ -820,7 +820,7 @@ int main(void)
+             unsigned index=frame[2],op=frame[3];
+             uint8_t reply[40];
+             if(op==6){
+-                if(index>2||!vg_tree_active()||fw_busy()||usb_status()==USB_PLAYING){command_reject(early_ack);continue;}
++                if(index>3||(index==3&&!vg_multi_active())||!vg_tree_active()||fw_busy()||usb_status()==USB_PLAYING){command_reject(early_ack);continue;}
+                 command_ack(early_ack);mp_random_reply(index,reply);
+                 sleep_us(1000);send_byte(0x43);sleep_us(1000);
+                 send_bytes(reply,sizeof reply);send_byte(checksum(reply,sizeof reply));continue;
+diff --git a/PICO/firmware/wifi/multi_view.inc b/PICO/firmware/wifi/multi_view.inc
+index 3ca16b5..c0ef87e 100644
+--- a/PICO/firmware/wifi/multi_view.inc
++++ b/PICO/firmware/wifi/multi_view.inc
+@@ -11,12 +11,12 @@ static void multi_options(void){
+     line(24,7,b,false);
+ }
+ static void multi_layout(void){
+-    route_selected=0;multi_flags=4;multi_mode=1;multi_dirty=true;multi_live=false;
++    route_selected=0;multi_flags=4;multi_mode=2;multi_dirty=true;multi_live=false;
+     memset(route_previous,255,sizeof route_previous);
+     for(unsigned row=3;row<=19;row++)text_v(row,32,48,7,"");
+     text_v(3,32,48,MUSIC_BLUE,"SRC POLICY MODULE INSTRUMENT           CH PATCH");
+     text_v(20,49,31,MUSIC_BLUE,"PLAY TIME / TOTAL");
+-    text_v(28,2,70,7,"EMT* reserves Yamaha for that source; SC-55 fallback for other patches.");
++    text_v(28,2,70,7,"AUTO: first matching SRC to EMT-10. EMT* overrides. CH 10 drums.");
+     line(25,MUSIC_BLUE,"  1 Piano  2 All 12  C Next channel  B Prev  E Patch  T Reset routes",false);
+     multi_options();
+ }
+diff --git a/PICO/firmware/wifi/player.inc b/PICO/firmware/wifi/player.inc
+index 3e628f3..dd90d35 100644
+--- a/PICO/firmware/wifi/player.inc
++++ b/PICO/firmware/wifi/player.inc
+@@ -99,7 +99,7 @@ void vg_close(void){
+     if(jukebox){vga_stop();jukebox=false;multi_view=false;tree_view=false;}
+ }
+ bool vg_control(unsigned op,unsigned value){
+-    if(op==250 && (value>=86&&value<=89)){
++    if(op==250 && ((value>=86&&value<=89)||value==91)){
+         if(jukebox)vg_close();
+         if(!vga_start(27))return false;
+         sc55_drawn=255;
+@@ -121,7 +121,7 @@ bool vg_control(unsigned op,unsigned value){
+         text_v(21,55,1,7,"/");
+         line(26,MUSIC_BLUE,"   P / RETURN  Play or open     SPACE  Stop     - / =  Previous / next",false);
+         line(27,7,"   F  Tracks / folders          U  Parent       ESC    Exit to BW-DOS",false);
+-        line(29,MUSIC_STATUS,"   ATARI  /  16-channel MIDI activity                         PICO 2 W  0.7.32",false);
++        line(29,MUSIC_STATUS,"   ATARI  /  16-channel MIDI activity                         PICO 2 W  0.7.33",false);
+         if(multi_view)multi_layout();
+         if(tree_view)text_v(27,2,75,7," F Tracks / folders   U Parent   R Random all MIDI folders   ESC Exit");
+         return true;
+diff --git a/PICO/firmware/wifi/vga.c b/PICO/firmware/wifi/vga.c
+index 76b3c30..98450fb 100644
+--- a/PICO/firmware/wifi/vga.c
++++ b/PICO/firmware/wifi/vga.c
+@@ -81,7 +81,7 @@ void vga_render(const uint8_t *cells,const uint8_t *attrs,unsigned cursor,bool l
+                    mode>=25?"640 x 480":mode>=23?"80 x 30":"80 x 25");
+             line(1,6,mode>=25?"  VIDEO DIAGNOSTICS":(mode==22||mode==24)?"  SERIAL     9600 8N1":"  TELNET     Wi-Fi",false);
+             line(28,live?2:3,live?"  ONLINE":mode>=25?"  LOCAL COLOUR TEST":"  READY     /     Connect from the Sony CRT",false);
+-            banner(29,"SELECT  Exit to BW-DOS","PICO 2 W 0.7.32");
++            banner(29,"SELECT  Exit to BW-DOS","PICO 2 W 0.7.33");
+         }
+         if(!live)pattern();
+     }
+diff --git a/PICO/tests/test_jukebox_stream.py b/PICO/tests/test_jukebox_stream.py
+index b5ca404..ee3b4ea 100644
+--- a/PICO/tests/test_jukebox_stream.py
++++ b/PICO/tests/test_jukebox_stream.py
+@@ -84,11 +84,18 @@ int main(int argc,char **argv){
+     assert(mp_select_entry(1));mp_load();
+     if(mode==6)mp_stop();
+     while(mp_state()==MP_LOADING)mp_service();
+-    if(mp_state()==MP_LOADED){assert(mp_start_filtered(mode==5));
++    if(mp_state()==MP_LOADED){assert(mode==7?mp_start_multi(false,4):mp_start_filtered(mode==5));
+ #ifdef ATARI_TRACKER
+         uint8_t r[56];mp_peak_reply(r);assert(r[5]==128*atoi(argv[7]));
+ #endif
+         mp_play();
++        if(mode==7){
++            RouteView routes[16];route_view(routes,true);
++            assert(preferred==2 && routes[2].channel==0 && routes[2].patch==6);
++            assert(routes[0].channel==1 && routes[0].patch==73);
++            assert(routes[4].channel==4 && routes[4].patch==0);
++            assert(routes[9].channel==9);
++        }
+ #ifdef ATARI_TRACKER
+         mp_peak_reply(r);assert(!(r[5]&128));
+ #endif
+@@ -124,6 +131,10 @@ with tempfile.TemporaryDirectory() as tmp:
+         subprocess.run([str(d/'test'),str(f),str(mode),str(state),str(count),str(duration),str(packets),str(int(recovered))],check=True,timeout=15)
+     end=b'\0\xff\x2f\0'
+     note=b'\0\x90\x3c\x40'
++    # SRC 05 piano sounds before SRC 03 strings. SRC 01 flute is unsupported.
++    voices=b'\0\x94\x40\x55\0\xc0\x49\0\x90\x3c\x60\0\x99\x26\x50\0\xc2\x30\x60\x92\x3e\x60'
++    for padding in (0,17000):
++        run(song(0,96,voices+b'\0\xb4\x01\x00'*padding+end),0,0,mode=7)
+     run(song(0,96,note+b'\x60\x80\x3c\0'+end),2,500000)
+     run(song(0,96,note+end)+b'junk',1,0,recovered=True)
+     run(song(0,96,note+end+bytes(6)),1,0,recovered=True)
