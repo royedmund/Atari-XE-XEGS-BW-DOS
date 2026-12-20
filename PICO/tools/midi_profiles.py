@@ -55,6 +55,16 @@ def load(folder=ROOT/'devices'):
         display(d['sysex']['protocol'],14)
         display(d['role'].upper(),10)
         if not d['model'] or not d['source'] or not d['sysex']['detail']:raise ValueError(path)
+        if 'voice_notes' in d:
+            voices=d['voice_notes']
+            if 'drums' not in d['capabilities'] or not 1<=len(voices)<=16:
+                raise ValueError('drum voices')
+            for voice in voices:
+                display(voice['label'],7)
+                if type(voice['note'])!=int or not 0<=voice['note']<=127:
+                    raise ValueError('drum note')
+            if len({v['note'] for v in voices})!=len(voices):
+                raise ValueError('duplicate drum note')
         profiles[path.stem]=d
     # The binary field order is shared with the 0.6.5 editor and G39 archives.
     g=profiles['GAIA']

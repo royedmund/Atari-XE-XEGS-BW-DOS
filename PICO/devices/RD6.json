@@ -28,5 +28,39 @@
     "MIDI",
     "USB",
     "trigger"
+  ],
+  "voice_notes": [
+    {
+      "label": "KICK",
+      "note": 36
+    },
+    {
+      "label": "SNARE",
+      "note": 40
+    },
+    {
+      "label": "LOW TOM",
+      "note": 45
+    },
+    {
+      "label": "HI TOM",
+      "note": 50
+    },
+    {
+      "label": "CLAP",
+      "note": 39
+    },
+    {
+      "label": "CYMBAL",
+      "note": 51
+    },
+    {
+      "label": "OPEN HH",
+      "note": 46
+    },
+    {
+      "label": "CLOS HH",
+      "note": 42
+    }
   ]
 }

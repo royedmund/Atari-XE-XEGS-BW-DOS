@@ -5,10 +5,16 @@ from py65.devices.mpu6502 import MPU
 root=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(root/'tools'))
 import build_media as b
-from pico_media import Canvas,clip_pages,note_number,score
+from pico_media import Canvas,Event,clip_pages,note_number,score,rd6_grid,rd6_voices
 b.generate(check=True)
 assert note_number('C4')==60 and note_number('Bb3')==58
 assert len(Canvas.text(29,79,'A'))==84
+assert tuple(note for _,note in rd6_voices())==(36,40,45,50,39,51,46,42)
+full,duration,grid=rd6_grid(['X'*16]*8)
+assert len(full)==128 and grid==bytes([120])*128 and len(clip_pages(full,duration))==6
+assert all(e.status==0x99 for e in full)
+empty,_,grid=rd6_grid(['-'*16]*8)
+assert len(empty)==128 and all(e.status==0x89 and e.b==0 for e in empty) and grid==bytes(128)
 for fn in (lambda:Canvas.text(30,0,'A'),lambda:score('H4:4'),lambda:Canvas.row(479,2,[0]*80)):
     try:fn()
     except ValueError:pass
@@ -91,11 +97,34 @@ for name in b.NAMES:
     if name=='MIDIDRUM':
         m.press(' ') # first step kick accent -> off
         assert m.m[m.labels['grid']]==0
+        # Select the snare on step 2 and edit across the last page boundary.
         m.press('D');m.press('S');m.press(' ')
-        assert m.m[m.labels['grid']+5]==55
+        assert m.m[m.labels['grid']+9]==55
+        # Up from lane 1 twice wraps to lane 7; left twice wraps to step 15.
+        m.press('W');m.press('W');m.press('A');m.press('A')
+        assert m.m[m.labels['lane']]==7 and m.m[m.labels['step']]==15
+        old=m.m[m.labels['grid']+127]
+        m.press(' ')
+        assert m.m[m.labels['grid']+127]=={0:55,55:92,92:120,120:0}[old]
+        # GFX packet rows include each of the eight lanes.
+        assert all(any(p[0]+256*p[1]==row*16 and p[2]==16 for p in m.text)
+                   for row in range(b.GRID_ROW,b.GRID_ROW+8))
         m.press('l');assert len(m.played)==2
-        assert m.played[-1][0][1]==1 and m.played[-1][0][12]==0
-        assert m.played[-1][0][12+40+5]==55
+        label,events,duration,_=b.presets(name)[1]
+        grid=m.m[m.labels['grid']:m.labels['grid']+128]
+        expected=[Event(e.time,0x99 if v else 0x89,e.a,v) for e,v in zip(events,grid)]
+        assert m.played[-1]==clip_pages(expected,duration,True,2)
+        assert len(m.played[-1])==6 and m.played[-1][0][0]==128
+        m.press('X')
+        # Voice-check preset audibly cycles through each of the eight real RD-6 keys.
+        for _ in range(3):m.press('N')
+        label,e,d,_=b.presets(name)[4]
+        assert m.m[m.labels['selection']]==4 and label.startswith('VOICE CHECK')
+        assert [(x.status,x.a) for x in e if x.b]==[(0x99,n) for n in (36,40,45,50,39,51,46,42)]
+        assert all(x.status in (0x89,0x99) and x.a!=38 for x in e)
+        m.press('P')
+        assert m.played[-1]==clip_pages(e,d,generation=3)
+        m.press('X');m.press('N');assert m.m[m.labels['selection']]==0
     elif name=='MIDISYN':
         m.press('8');p=m.played[-1][0]
         assert p[0]==3 and p[11]==89 and p[16]==72 and p[21]==72

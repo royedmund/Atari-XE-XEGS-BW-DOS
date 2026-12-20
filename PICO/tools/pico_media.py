@@ -115,6 +115,36 @@ def drum_pattern(rows,bpm=120,swing=50,ch=9):
             events+=note_events(t,ch,note,max(1,int(step/5)),{'.':55,'x':92,'X':120}[hit])
     return events,round(16*step)
 
+def rd6_voices():
+    """The RD-6 hardware note table comes from the shared device profile."""
+    from midi_profiles import load
+    return tuple((v['label'],v['note']) for v in load()['RD6']['voice_notes'])
+
+def rd6_grid(lanes,bpm=120,swing=50):
+    """Eight editable 16-step trigger lanes, RD-6 receive channel 10.
+
+    One MIDI slot per cell: Note On for hits; explicit Note Off for rests.
+    MUS1 releases a previously active key before retrigger, at the next
+    empty slot or at stop/loop/completion. 128 events fit the existing ABI.
+    Designed for the RD-6's percussion voices, not for pitched sustained
+    instruments needing an independently timed note gate.
+    Returns events, duration and a step-major array of velocities.
+    """
+    voices=rd6_voices()
+    levels={'-':0,'.':55,'x':92,'X':120}
+    if (len(lanes)!=len(voices) or not 30<=bpm<=300 or not 50<=swing<=75
+        or any(len(lane)!=16 or set(lane)-levels.keys() for lane in lanes)):
+        raise ValueError('RD-6 grid')
+    events=[];grid=[];step=60000/(4*bpm)
+    for i in range(16):
+        t=int(i*step+(2*swing/100-1)*step*(i%2))
+        for (_,note),lane in zip(voices,lanes):
+            velocity=levels[lane[i]]
+            grid.append(velocity)
+            events.append(Event(t,0x99 if velocity else 0x89,note,velocity))
+    return events,round(16*step),bytes(grid)
+
+
 class Terminal:
     """Existing WF1 connectors; no direct UART or parallel network stack."""
     ANSI=86

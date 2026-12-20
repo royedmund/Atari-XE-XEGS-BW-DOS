@@ -64,5 +64,33 @@ int main(void){
     mc_reset(&m);header(p,2,0,100,7);event(p,0,0,0x91,60,90);event(p,1,10,0x81,60,0);
     assert(mc_load(&m,0,p)&&mc_arm(&m,7));fail=0;mc_tick(&m,UINT32_MAX-5,send);mc_tick(&m,4,send);
     assert(atomic_load(&m.position)==2);mc_tick(&m,94,send);assert(atomic_load(&m.state)==MC_DONE);
+    // RD-6: a full eight-lane, sixteen-step pattern fits in 128 events.
+    // Every repeated hit gets a release before the next trigger; stop/done
+    // releases all eight remaining voices without changing the MUS1 ABI.
+    static const unsigned rd6[]={36,40,45,50,39,51,46,42};
+    mc_reset(&m);count=0;
+    for(unsigned page=0;page<6;page++){
+        header(p,128,0,1600,8);
+        for(unsigned i=0;i<24&&page*24+i<128;i++){
+            unsigned slot=page*24+i;
+            event(p,i,100*(slot/8),0x99,rd6[slot%8],120);
+        }
+        assert(mc_load(&m,page,p));
+    }
+    assert(mc_arm(&m,8));
+    for(unsigned step=0;step<16;step++)mc_tick(&m,1000+step*100,send);
+    assert(count==248&&atomic_load(&m.position)==128);
+    for(unsigned lane=0;lane<8;lane++){
+        assert(packets[lane][1]==0x99&&packets[lane][2]==rd6[lane]);
+        for(unsigned step=1;step<16;step++){
+            unsigned i=8+(step-1)*16+lane*2;
+            assert(packets[i][1]==0x89&&packets[i][2]==rd6[lane]);
+            assert(packets[i+1][1]==0x99&&packets[i+1][2]==rd6[lane]);
+        }
+    }
+    mc_tick(&m,2600,send);assert(count==256&&atomic_load(&m.state)==MC_DONE);
+    for(unsigned i=248;i<256;i++)assert(packets[i][1]==0x89);
+    for(unsigned ch=0;ch<16;ch++)for(unsigned j=0;j<16;j++)assert(!m.notes[ch][j]);
+    puts("PASS RD-6 dense 128-slot clip, eight simultaneous voices and cleanup");
     puts("PASS MUS1 clip pages, retries, timing, loop, stop, wrap, bounds, errors and cleanup");
 }

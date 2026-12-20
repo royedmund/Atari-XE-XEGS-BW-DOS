@@ -5,31 +5,38 @@ import struct
 from asm6502 import ASM,seg
 import pico_protocol as api
 import pico_ui as ui
-from pico_media import Canvas,Event,clip_pages,note_events,score,BLUE,WHITE,BLACK,CYAN,GREEN
+from pico_media import Canvas,Event,clip_pages,note_events,score,rd6_voices,rd6_grid,BLUE,WHITE,BLACK,CYAN,GREEN
 ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/'atari/media'
 BASE,BUF,SCREEN,DL,CH=0x4000,0x7000,0x8000,0x8400,0x2fc
 NAMES=('MIDISYN','MIDIDRUM','MIDISONG','MIDISFX')
-DRUM_NOTES=(36,38,42,39)
-# Original patterns; not copied from FabGL's sound or pattern banks.
+RD6_VOICES=rd6_voices()
+LANES=len(RD6_VOICES)
+STEPS=16
+GRID_SIZE=LANES*STEPS
+GRID_ROW=11
+PRESET_ROW=5
+assert LANES==8 and GRID_SIZE==128
+# Original patterns; lane order matches the shared RD-6 device profile.
 DRUMS=(
- ('STRAIGHT 120',120,50,('X---x---X---x---','----X-------X---','x-x-x-x-x-x-x-x-','--------.-.-----')),
- ('SHUFFLE 100',100,66,('X-----x-X---x---','----X-------X---','x.x.x.x.x.x.x.x.','----------x---x-')),
- ('ELECTRO 128',128,50,('X--x--x-X--x----','----X-----.-X---','x-x.x-x.x-x.x-x.','----x-----x-X---')),
- ('HALF TIME 90',90,56,('X-------x---x---','--------X-------','x--.x--.x--.x--.','------.-------x-')),
+ ('STRAIGHT 120',120,50,(
+  'X---x---X---x---','----X-------X---','------------x---','--------------x-',
+  '--------.-.-----','X---------------','-------x-------x','x-x-x-x-x-x-x-x-')),
+ ('SHUFFLE 100',100,66,(
+  'X-----x-X---x---','----X-------X---','----------x-----','--------------x-',
+  '----------x---x-','X---------------','-------x-------x','x.x.x.x.x.x.x.x.')),
+ ('ELECTRO 128',128,50,(
+  'X--x--x-X--x----','----X-----.-X---','------x---------','--------------x-',
+  '----x-----x-X---','X-------x-------','---x-------x----','x-x.x-x.x-x.x-x.')),
+ ('HALF TIME 90',90,56,(
+  'X-------x---x---','--------X-------','------x---------','--------------x-',
+  '------.-------x-','X---------------','-------x-------x','x--.x--.x--.x--.')),
+ ('VOICE CHECK 90',90,50,tuple('-'*(2*i)+'X'+'-'*(15-2*i) for i in range(LANES))),
 )
-LEVEL={'-':0,'.':55,'x':92,'X':120}
 def drum_clip(pattern):
     name,bpm,swing,lanes=pattern
-    events=[];grid=[];step=60000/(4*bpm)
-    for i in range(16):
-        t=int(i*step+(2*swing/100-1)*step*(i%2))
-        gate=int(step/5)
-        for note,lane in zip(DRUM_NOTES,lanes):
-            v=LEVEL[lane[i]];grid.append(v)
-            events.append(Event(t,0x99,note,v))
-        for note in DRUM_NOTES:events.append(Event(t+gate,0x89,note,0))
-    return name,events,round(16*step),bytes(grid)
+    return name,*rd6_grid(lanes,bpm,swing)
+
 def presets(name):
     if name=='MIDIDRUM':return [drum_clip(p) for p in DRUMS]
     if name=='MIDISYN':
@@ -58,6 +65,7 @@ def presets(name):
 
 def build(name,labels=False):
     drum=name=='MIDIDRUM';synth=name=='MIDISYN'
+    preset_row=PRESET_ROW if drum else 6
     bank=presets(name);bundles=[clip_pages(e,d) for _,e,d,_ in bank]
     a=ASM(BASE);E,L,I,A,R=a.e,a.label,a.i,a.a,a.r
     panel=ui.UI(a,SCREEN)
@@ -83,20 +91,20 @@ def build(name,labels=False):
     E(0xe8);R(0xd0,'blank')
     for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,0xe0),
                 *ui.PALETTE,(0x26f,0),(0x22f,0x22),(0x2be,0),(CH,255)]:put(p,v)
-    panel.text(0,0,ui.title({'MIDISYN':'MIDI SYNTH','MIDIDRUM':'MIDI DRUM GRID','MIDISONG':'MIDI SONGS','MIDISFX':'MIDI EFFECTS'}[name],'1.0'))
-    panel.text(2,2,'USB MIDI / PICO TIMED CLIPS')
+    panel.text(0,0,ui.title({'MIDISYN':'MIDI SYNTH','MIDIDRUM':'RD-6 DRUM GRID','MIDISONG':'MIDI SONGS','MIDISFX':'MIDI EFFECTS'}[name],'1.1' if drum else '1.0'))
+    panel.text(2,2,'BEHRINGER RD-6 / MIDI CH 10' if drum else 'USB MIDI / PICO TIMED CLIPS')
     panel.text(4,2,'SELECTED')
-    for i,(label,_,_,_) in enumerate(bank):panel.text(6+i,4,label.ljust(25))
+    for i,(label,_,_,_) in enumerate(bank):panel.text(preset_row+i,4,label.ljust(25))
     if drum:
-        panel.text(11,8,'1234567890123456')
-        for i,label in enumerate(('KICK','SNARE','HAT','CLAP')):panel.text(12+i,1,label)
-        panel.text(17,2,'W/S LANE  A/D STEP  SPACE HIT')
-        panel.text(18,2,'- OFF  . SOFT  X NORMAL  * ACCENT')
+        panel.text(GRID_ROW-1,8,'1234567890123456')
+        for i,(label,_) in enumerate(RD6_VOICES):panel.text(GRID_ROW+i,1,label)
+        panel.text(21,2,'W/S LANE  A/D STEP  SPACE HIT')
+        panel.text(22,2,'- OFF  . SOFT  X NORMAL  * ACCENT')
     elif synth:panel.text(13,2,'1-8  AUDITION C4 THROUGH C5')
     elif name=='MIDISONG':panel.text(13,2,'ORIGINAL TEXT SCORES / CH 02')
     else:panel.text(13,2,'GM PATCH AND PITCH BEND / CH 02')
     panel.text(20,2,ui.options('P PLAY  L LOOP  X STOP  N NEXT'))
-    panel.text(22,2,ui.options('SELECT OR ESC EXIT'))
+    panel.text(23 if drum else 22,2,ui.options('SELECT OR ESC EXIT'))
     for v in ('owner','video','selection','generation','state','usb','lane','step'):put(v,0)
     put('last_status',255)
     js('api_music_probe');far(0xf0,'unavailable')
@@ -108,8 +116,7 @@ def build(name,labels=False):
     js('api_vga_gfx_open');R(0xf0,'novideo');A(0xad,BUF+5);I(0xc9,1);R(0xd0,'novideo');put('video',1)
     L('novideo');js('select_preset')
     # Mirror static screen rows to VGA (80x30, 40 cells on the left, optional).
-    for row in (0,2,4,6,7,8,9,11,12,13,14,15,17,18,20,22):
-        if drum and 11<=row<=15:continue
+    for row in ((0,2,4,20,21,22,23) if drum else (0,2,4,6,7,8,9,11,12,13,14,15,17,18,20,22)):
         I(0xa9,row);js('mirror')
     L('poll');js('api_music_probe');far(0xf0,'failure')
     A(0xad,BUF+5);I(0xc9,1);far(0xd0,'failure')
@@ -154,11 +161,11 @@ def build(name,labels=False):
         A(0xae,'note_index');A(0xbd,'notes');A(0x8d,BUF+16);A(0x8d,BUF+21)
         I(0xa9,0);js('api_music_load');far(0xf0,'failure');j('play_uploaded')
     if drum:
-        for label,var,delta,mask in [('up','lane',-1,3),('down','lane',1,3),('left','step',-1,15),('right','step',1,15)]:
+        for label,var,delta,mask in [('up','lane',-1,LANES-1),('down','lane',1,LANES-1),('left','step',-1,15),('right','step',1,15)]:
             L(label);js('editable');far(0xf0,'poll');A(0xad,var);E(0x18);I(0x69,delta);I(0x29,mask);A(0x8d,var)
             js('grid_view');j('poll')
         L('edit');js('editable');far(0xf0,'poll')
-        A(0xad,'step');E(0x0a,0x0a);A(0x0d,'lane');E(0xaa)
+        A(0xad,'step');E(0x0a,0x0a,0x0a);A(0x0d,'lane');E(0xaa)
         A(0xbd,'grid');I(0xc9,0);R(0xf0,'soft');I(0xc9,55);R(0xf0,'normal')
         I(0xc9,92);R(0xf0,'accent');I(0xa9,0);j('set_hit')
         L('soft');I(0xa9,55);j('set_hit');L('normal');I(0xa9,92);j('set_hit');L('accent');I(0xa9,120)
@@ -167,12 +174,15 @@ def build(name,labels=False):
         A(0xae,'page');A(0xbd,'gridend');A(0x8d,'limit')
         A(0xae,'page');A(0xbd,'gridstart');E(0xaa)
         L('patch_loop');A(0xbc,'gridoff');A(0xbd,'grid');A(0x99,BUF)
+        R(0xf0,'patch_off');I(0xa9,0x99);R(0xd0,'patch_status')
+        L('patch_off');I(0xa9,0x89)
+        L('patch_status');E(0x88,0x88);A(0x99,BUF)
         E(0xe8);A(0xec,'limit');R(0xd0,'patch_loop');E(0x60)
         L('grid_view')
-        # Update all 64 visible cells only when editing or selecting a pattern.
-        for lane in range(4):
+        # Update all 128 visible cells only when editing or selecting a pattern.
+        for lane in range(LANES):
             I(0xa2,0);L(f'grid_{lane}')
-            E(0x8a,0x0a,0x0a,0xa8);A(0xb9,'grid',lane)
+            E(0x8a,0x0a,0x0a,0x0a,0xa8);A(0xb9,'grid',lane)
             I(0xc9,0);R(0xf0,f'empty_{lane}');I(0xc9,55);R(0xf0,f'soft_{lane}')
             I(0xc9,92);R(0xf0,f'normal_{lane}');I(0xa9,ord('*')-32);j(f'draw_{lane}')
             L(f'empty_{lane}');I(0xa9,ord('-')-32);j(f'draw_{lane}')
@@ -181,7 +191,7 @@ def build(name,labels=False):
             L(f'draw_{lane}');E(0x48);A(0xad,'lane');I(0xc9,lane);R(0xd0,f'not_{lane}')
             A(0xec,'step');R(0xd0,f'not_{lane}');E(0x68);I(0x09,128);j(f'write_{lane}')
             L(f'not_{lane}');E(0x68)
-            L(f'write_{lane}');A(0x9d,SCREEN+40*(12+lane)+8);E(0xe8);I(0xe0,16);R(0xd0,f'grid_{lane}')
+            L(f'write_{lane}');A(0x9d,SCREEN+40*(GRID_ROW+lane)+8);E(0xe8);I(0xe0,16);R(0xd0,f'grid_{lane}')
         js('grid_vga');E(0x60)
         L('grid_vga');A(0xad,'video');R(0xd0,'grid_vga_on');E(0x60)
         L('grid_vga_on')
@@ -189,10 +199,10 @@ def build(name,labels=False):
             I(0xa2,83);tag='copy_'+label;L(tag);A(0xbd,label);A(0x9d,BUF);E(0xca);R(0x10,tag)
             js('api_vga_text');far(0xf0,'grid_lost')
         text_packet('grid_header')
-        for lane in range(4):
+        for lane in range(LANES):
             I(0xa2,83);I(0xa9,0);L(f'vga_zero{lane}');A(0x9d,BUF);E(0xca);R(0x10,f'vga_zero{lane}')
-            put(BUF,(12+lane)*16&255);put(BUF+1,(12+lane)*16>>8);put(BUF+2,16)
-            I(0xa2,0);L(f'vga_tile{lane}');E(0x8a,0x0a,0x0a,0xa8);A(0xb9,'grid',lane)
+            put(BUF,(GRID_ROW+lane)*16&255);put(BUF+1,(GRID_ROW+lane)*16>>8);put(BUF+2,16)
+            I(0xa2,0);L(f'vga_tile{lane}');E(0x8a,0x0a,0x0a,0x0a,0xa8);A(0xb9,'grid',lane)
             I(0xc9,0);R(0xf0,f'vga_empty{lane}');I(0xc9,55);R(0xf0,f'vga_soft{lane}')
             I(0xc9,92);R(0xf0,f'vga_normal{lane}');I(0xa9,GREEN);j(f'vga_colour{lane}')
             L(f'vga_empty{lane}');I(0xa9,73);j(f'vga_colour{lane}')
@@ -213,13 +223,13 @@ def build(name,labels=False):
     L('usb_yes');I(0xa9,1);E(0x60)
     L('select_preset')
     for i in range(len(bank)):
-        I(0xa9,ord(' ')-32);A(0x8d,SCREEN+40*(6+i)+2)
+        I(0xa9,ord(' ')-32);A(0x8d,SCREEN+40*(preset_row+i)+2)
         A(0xad,'selection');I(0xc9,i);R(0xd0,f'not_sel{i}')
-        I(0xa9,ord('>')-32);A(0x8d,SCREEN+40*(6+i)+2)
-        L(f'not_sel{i}');I(0xa9,6+i);js('mirror')
+        I(0xa9,ord('>')-32);A(0x8d,SCREEN+40*(preset_row+i)+2)
+        L(f'not_sel{i}');I(0xa9,preset_row+i);js('mirror')
     if drum:
         A(0xae,'selection');A(0xbd,'gridlo');A(0x8d,'gridcopy',1)
-        A(0xbd,'gridhi');A(0x8d,'gridcopy',2);I(0xa2,63)
+        A(0xbd,'gridhi');A(0x8d,'gridcopy',2);I(0xa2,GRID_SIZE-1)
         L('gridcopy');A(0xbd,0xffff);A(0x9d,'grid');E(0xca);R(0x10,'gridcopy')
         js('grid_view')
     E(0x60)
@@ -267,16 +277,16 @@ def build(name,labels=False):
         for i in range(len(bank)):address_byte(f'clip{i}',bool(shift))
     # Low/high table entries share the assembler's normal label relocations.
     if drum:
-        L('grid');E(*bytes(64))
+        L('grid');E(*bytes(GRID_SIZE))
         L('tile_col');E(*[18+3*i for i in range(16)])
-        L('grid_header');E(*Canvas.text(11,18,''.join(f'{i+1:02d} ' for i in range(16)),CYAN,BLACK))
-        for lane,label in enumerate(('KICK','SNARE','HAT','CLAP')):
-            L(f'grid_label{lane}');E(*Canvas.text(12+lane,6,label,WHITE,BLACK))
+        L('grid_header');E(*Canvas.text(GRID_ROW-1,18,''.join(f'{i+1:02d} ' for i in range(16)),CYAN,BLACK))
+        for lane,(label,_) in enumerate(RD6_VOICES):
+            L(f'grid_label{lane}');E(*Canvas.text(GRID_ROW+lane,6,label,WHITE,BLACK))
         for shift,n in ((0,'gridlo'),(8,'gridhi')):
             L(n)
             for i in range(len(bank)):address_byte(f'pattern{i}',bool(shift))
-        L('gridstart');E(*range(0,64,12));L('gridend');E(*[min(i+12,64) for i in range(0,64,12)])
-        L('gridoff');E(*[12+40*((i%12)//4)+5*(i%4) for i in range(64)])
+        L('gridstart');E(*range(0,GRID_SIZE,24));L('gridend');E(*[min(i+24,GRID_SIZE) for i in range(0,GRID_SIZE,24)])
+        L('gridoff');E(*[12+5*(i%24) for i in range(GRID_SIZE)])
         for i,(_,_,_,grid) in enumerate(bank):L(f'pattern{i}');E(*grid)
     if synth:
         L('programs');E(*[p[3] for p in bank]);L('notes');E(60,62,64,65,67,69,71,72)

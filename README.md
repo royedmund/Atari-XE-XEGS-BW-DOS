@@ -128,7 +128,7 @@ application and user-interface host.
 
 [Media SDK and wire protocol](PICO/docs/media-sdk.md) ·
 [Native music and network applications](PICO/atari/media/README.md).
-The kit includes MIDISYN (patch auditions), MIDIDRUM (editable step
+The kit includes MIDISYN (patch auditions), MIDIDRUM 1.1 (eight-voice RD-6 step
 sequencer), MIDISONG (text-score songs), MIDISFX (MIDI effects) and
 NETTERM (local commands and ANSI Telnet). Uses existing VGA wiring
 and external MIDI instruments. The development kit requires hardware

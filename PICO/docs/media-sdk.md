@@ -31,7 +31,7 @@ adaptation to MIDI instruments and the existing VGA/network stack.
 | Reference application | Atari equivalent | Initial scope |
 |---|---|---|
 | [Synth](https://www.fabglib.org/app__synth.html) | MIDISYN | Four GM patches, notes, chords and arpeggios |
-| [DrumMachine](https://www.fabglib.org/app__drum_machine.html) | MIDIDRUM | Four editable 16-step lanes, three velocities, swing presets |
+| [DrumMachine](https://www.fabglib.org/app__drum_machine.html) | MIDIDRUM | Eight editable RD-6 16-step lanes, three velocities, swing and individual voice check |
 | [Songs](https://www.fabglib.org/app__songs.html) | MIDISONG | Original text-score compiler and three playable melodies |
 | [SoundChipSimulator](https://www.fabglib.org/app__sound_chip_simulator.html) | MIDISFX | Four original MIDI effects |
 | [AnsiTerminal](https://www.fabglib.org/app__ansi_terminal.html) | ANSI80 | Existing 256-colour ANSI subset |
@@ -146,6 +146,24 @@ a repeated Note On releases the preceding note first.
    fails, the service stops on error; cleanup is best effort, so stop
    or reset the external instrument if notes remain sounding. Reconnect
    USB when required. No persistent data is changed.
+
+### RD-6 sequencer client
+
+MIDIDRUM 1.1 uses all eight hardware voice keys from the
+[RD-6 device profile](../devices/RD6.json). Its fixed receive channel
+10 matches this project's cabling. The SDK helper `rd6_grid(lanes,
+bpm, swing)` returns a 128-slot step-major editable grid, its MIDI
+events and duration; `rd6_voices()` returns the profile label/key pairs.
+Each of 16 steps carries eight Note On (0x99, velocity 55/92/120)
+or Note Off (0x89, velocity 0) slots. MUS1 suppresses releases of
+inactive keys and releases an active key before retriggering it,
+on subsequent rests, Stop, completion or loop boundary. This enables
+all eight lanes at every step in six pages without changing MUS1.
+Unlike the generic score helper, it does not schedule a separate
+short gate for each hit. The RD-6 is the percussion sound source;
+no MIDI clock, start/stop, SysEx, SC-55 settings or internal pattern
+storage is modified. See the [controls and setup](../atari/media/README.md#rd-6-setup-and-voice-grid).
+Hardware velocity/accent response and audio remain unverified.
 
 ### Examples
 
