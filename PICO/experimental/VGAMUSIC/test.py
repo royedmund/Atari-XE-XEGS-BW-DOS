@@ -36,9 +36,15 @@ for pal in (True,False):
         for row in range(23):
             k=BARS+40*row+x
             code=150 if row<4 else 21 if row<12 else 20
-            pair=[code+6*(i%2),code+3-3*(i%2)]
-            assert p.m[k:k+2]==(pair if row>=23-p.levels[i] else [0,0])
-        assert list(p.m[BARS+920+x:BARS+922+x])==[int(n)+1 for n in f'{i+1:02}']
+            cells=[code+6,code,code+9] if i%2 else [code+3,code]
+            assert p.m[k:k+len(cells)]==(cells if row>=23-p.levels[i] else [0]*len(cells))
+    assert list(p.m[BARS+920:BARS+960])==list(range(40,80))
+    for row in range(23):
+        for x in range(160):
+            code=p.m[BARS+row*40+x//4]
+            bits=p.m[FONT+8*(code&127)+2]
+            ink=(bits>>(6-2*(x%4)))&3
+            assert bool(ink)==(1<=x%10<=7 and row>=23-p.levels[x//10])
     p.levels=bytes(16)
     p.tick()
     assert not any(p.m[BARS:BARS+920])

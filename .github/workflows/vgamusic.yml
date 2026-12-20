@@ -36,6 +36,8 @@ jobs:
           sed -i -E 's/0\.7\.2[45]/0.7.26/g' PICO/firmware/wifi/player.inc
           python PICO/experimental/VGAMUSIC/overlay.py
           python PICO/experimental/VGAMUSIC/build.py release/VGAMUSIC.COM
+          cmp release/VGAMUSIC.COM PICO/experimental/VGAMUSIC/VGAMUSIC.COM
+          cp PICO/experimental/VGAMUSIC/meters.png release/
           python PICO/experimental/VGAMUSIC/test.py
           cc -std=c11 -Wall -Wextra -Werror -IPICO/firmware PICO/experimental/VGAMUSIC/test.c -o /tmp/music
           /tmp/music

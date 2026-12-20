@@ -17,15 +17,22 @@ def display():
         addr=BARS+40*row
         dl.extend([0x44 if row<23 else 0x42,addr&255,addr>>8])
     dl.extend([0x41,DL&255,DL>>8])
-    for c,x in enumerate(COLS):
-        labels[x:x+2]=[int(i)+1 for i in f'{c+1:02}']
     font=bytearray(1024)
     digits=['75557','26227','71747','71717','55711','74717','74757','71111','75757','75717']
-    for i,d in enumerate(digits,1):
-        font[8*i+2:8*i+7]=bytes(12*(int(v)&1)+48*((int(v)>>1)&1)+192*(int(v)>>2) for v in d)
-    # Each pair occupies 5 character cells. Offset the two 7-pixel bars
-    # to leave a gutter between channels. Inverse 11 selects PF3.
-    for i,bits in enumerate((0x55,0xaa,0xff,0x54,0xa8,0xfc,0x15,0x2a,0x3f),20):
+    # Pack the complete label row into 40 custom text cells so that each
+    # two-digit channel number is centred in a 20-dot slot.
+    for x in range(40):labels[x]=40+x
+    for c in range(16):
+        for j,n in enumerate(f'{c+1:02}'):
+            for y,v in enumerate(digits[int(n)]):
+                for k in range(3):
+                    if int(v)&(4>>k):
+                        x=20*c+3+8*j+2*k
+                        for dot in (x,x+1):
+                            font[8*(40+dot//8)+y+2]|=128>>(dot%8)
+    # Pair of 7-pixel bars in 20 colour pixels. The first occupies
+    # pixels 1..7 and the second 11..17. Inverse 11 selects PF3.
+    for i,bits in enumerate((0x55,0xaa,0xff,0x15,0x2a,0x3f,0x01,0x02,0x03,0x50,0xa0,0xf0),20):
         font[8*i:8*i+8]=bytes([0]+[bits]*6+[0])
     return seg(DL,dl)+seg(BARS,bytes(920)+labels)+seg(FONT,font)
 
@@ -162,20 +169,25 @@ def build():
     E(0xe8);a.r(0xd0,'blank');ret()
     # Levels arrive as ready-to-draw segment counts. No MIDI decoding,
     # scaling or decay on the 6502.
-    L('paint');I(0xa2,15);L('channel')
-    A(0x8e,'index');A(0xbc,BUF+8);A(0xbd,'side');st('delta');E(0x4a);st('half')
-    A(0xbd,'left');E(0xaa)
-    for row in range(23):
-        I(0xc0,23-row);a.r(0x90,'off'+str(row))
-        code=150 if row<4 else 21 if row<12 else 20
-        I(0xa9,code);E(0x18);A(0x6d,'delta');A(0x9d,BARS+40*row)
-        I(0xa9,code+3);E(0x38);A(0xed,'half');A(0x9d,BARS+40*row+1)
-        go('next'+str(row))
-        L('off'+str(row));I(0xa9,0);A(0x9d,BARS+40*row);A(0x9d,BARS+40*row+1)
-        L('next'+str(row))
-    A(0xae,'index');E(0xca,0x30,3);go('channel');ret()
+    L('paint')
+    for parity in (0,1):
+        name='odd' if parity else 'even'
+        I(0xa2,14+parity);L(name)
+        A(0x8e,'index');A(0xbc,BUF+8);A(0xbd,'left');E(0xaa)
+        for row in range(23):
+            tag=name+str(row)
+            I(0xc0,23-row);a.r(0x90,'off'+tag)
+            code=150 if row<4 else 21 if row<12 else 20
+            parts=(6,0,9) if parity else (3,0)
+            for i,delta in enumerate(parts):
+                I(0xa9,code+delta);A(0x9d,BARS+40*row+i)
+            go('next'+tag)
+            L('off'+tag);I(0xa9,0)
+            for i in range(len(parts)):A(0x9d,BARS+40*row+i)
+            L('next'+tag)
+        A(0xae,'index');E(0xca,0xca,0x30,3);go(name)
+    ret()
     L('left');E(*COLS)
-    L('side');E(*([0,6]*8))
     L('busy');L('upgrade');ret()
     L('fault');call('clear');call('pico_midi_stop');I(0xa9,13);I(0xa2,254);call('vga');go('restore')
     L('exit');ld('phase');eq('restore');call('pico_midi_stop')
@@ -189,7 +201,7 @@ def build():
     bus.emit(a,'select','select',BUF,high=1)
     bus.bind(a,BUF,80,'profile_current','profile_select','midi_stop','midi_play','midi_play_no_drums')
     L('saved');E(*bytes(len(regs)));L('order');E(*range(64))
-    for v in 'view child count pos idx selected errors phase mute lo hi op loop random skip limit state_v index delta half'.split():
+    for v in 'view child count pos idx selected errors phase mute lo hi op loop random skip limit state_v index'.split():
         L(v);E(int(v=='skip'))
     L('previous_v');E(255)
     L('options')

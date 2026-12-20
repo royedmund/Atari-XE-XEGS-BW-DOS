@@ -31,6 +31,10 @@ keeps the labels and clears all bars. Test a file with drums on channel 10,
 then stop, disable drums with D and replay. Check transitions, timing and
 the return to DOS on hardware. Colours depend on the display and video standard.
 
+![Emulated Atari display with example MIDI activity](meters.png)
+
+Simulated input rendered from the 6502 client display memory. Colours are approximate.
+
 ## Division of work
 
 The Pico reads and schedules MIDI, sends USB MIDI, tracks successful nonzero
