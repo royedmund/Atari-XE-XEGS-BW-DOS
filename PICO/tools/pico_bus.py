@@ -1,4 +1,4 @@
-"""PICO Bus 1.0. Generate only the requested Atari OS SIO routines."""
+"""PICO Bus 1.1. Generate only the requested Atari OS SIO routines."""
 from typing import NamedTuple
 
 
@@ -14,6 +14,7 @@ WIRES = {
     'fw_write': Wire(0x47,16,b'FWUP\x01',5),
     'fw_status': Wire(0x48,16,b'FWUP\x01',5),
     'fw_restart': Wire(0x4a,16,b'FWUP\x01',5),
+    'realtime': Wire(0x73,40,b'RT1!',1),
     'wifi': Wire(0x71,48,b'WF1',6),
     'id': Wire(0x49,8,b'MIDI'),
     'usb': Wire(0x55,8,b'USB!'),
@@ -34,6 +35,7 @@ WIRES = {
 
 # Service, AUX1 (None means caller's A), AUX2.
 CALLS = {
+    'rt_discover':('realtime',0,0),
     'identify':('id',0,0), 'usb_status':('usb',0,0), 'usb_scale':('scale',0,0),
     'midi_directory':('directory',None,0), 'midi_select':('select',None,0),
     'midi_play':('play',0,0), 'midi_play_no_drums':('play',10,0), 'midi_stop':('stop',0,0),
@@ -111,6 +113,11 @@ def emit(a, label, service, dst, low=None, high=0, state=None, transport=None):
     if service=='midi':
         check(dst+6,7,0xb0)
         check(dst+7,129,0xb0)
+    elif service=='realtime':
+        check(dst+4,7,0xb0)
+        check(dst+7,5,0xb0)
+        check(dst+34,21,0xb0)
+        if low is not None:check(dst+38,low)
     elif service=='seq':
         A(0xad,dst+5)
         I(0x29,127)
@@ -272,3 +279,33 @@ def capture_job(a, dst, capacity=76):
         L('job_'+field)
         E(0)
     emit(a,'job_query','gaia',dst)
+
+def player_realtime(a, dst, rt):
+    """Optional RT1 acceleration. Legacy TRK!/META callers keep their layout.
+    Only negotiate once, only poll the active player, and never retry a
+    destructive RT read after a bad SIO reply. Subsequent reads use legacy.
+    The two reply buffers must not overlap.
+    """
+    assert dst+80<=rt or rt+40<=dst
+    L,E,I,A,R=a.label,a.e,a.i,a.a,a.r
+    emit(a,'rt_discover','realtime',rt,low=0)
+    emit(a,'rt_player','realtime',rt,low=1)
+    L('rt_probe')
+    A(0x20,'rt_discover');R(0xf0,'rt_no')
+    A(0xad,rt+36);I(0x29,1);A(0x8d,'rt_enabled')
+    E(0x60)
+    L('rt_no');I(0xa9,0);A(0x8d,'rt_enabled');E(0x60)
+    L('player_poll')
+    A(0xad,'rt_enabled');E(0xd0,3);A(0x4c,'rt_legacy')
+    A(0x20,'rt_player');E(0xd0,3);A(0x4c,'rt_fail')
+    for n in range(4,8):A(0xad,rt+n);A(0x8d,dst+n)
+    for n in range(16):A(0xad,rt+8+n);A(0x8d,dst+9+3*n)
+    I(0xa9,1);E(0x60)
+    L('rt_fail');I(0xa9,0);A(0x8d,'rt_enabled')
+    L('rt_legacy');A(0x4c,'pico_midi_peaks')
+    L('player_time')
+    A(0xad,'rt_enabled');R(0xf0,'rt_meta')
+    for n in range(11):A(0xad,rt+24+n);A(0x8d,dst+4+n)
+    I(0xa9,1);E(0x60)
+    L('rt_meta');A(0x4c,'meta')
+    L('rt_enabled');E(0)

@@ -6,48 +6,6 @@ from asm6502 import ASM,seg
 
 SCREEN,DL,CH,RTC=0x8000,0x8400,0x2fc,20
 BUF,PM,CACHE=0x7000,0x7800,0x9000
-def bordered_display(p):
-    # ANTIC F raster strips bridge the gaps between text rows. The frame
-    # uses no display-list interrupts and lives outside the sprite data.
-    import struct
-    raw=bytearray(p.segments(DL))
-    lo,hi=struct.unpack_from('<HH',raw)
-    strips=bytearray(80)
-    for i in (0,40):
-        strips[i]=192;strips[i+39]=3
-        strips[i+1]=31 if i else 24
-        strips[i+18]=248 if i else 24
-    strips[42:58]=bytes([255])*16
-    y=0
-    for offset in range(7,4+hi-lo+1-3,3):
-        mode=raw[offset]
-        if 39<=y<=105 and mode==0x4f:
-            struct.pack_into('<H',raw,offset+1,0x8700+(40 if y in (39,105) else 0))
-        y+=8 if mode==0x42 else 1
-    assert y==192
-    offset=0
-    while offset<len(raw):
-        start,end=struct.unpack_from('<HH',raw,offset)
-        if start==0x8800:
-            def glyph(code,rows):
-                addr=offset+4+code*8
-                raw[addr:addr+8]=bytes(rows)
-            # 5x6 glyphs, one per channel in MIDI order 1..9 0 A..F.
-            meters=[
-                [4,12,4,4,4,14],[14,17,2,4,8,31],[30,1,14,1,1,30],
-                [2,6,10,18,31,2],[31,16,30,1,1,30],[14,16,30,17,17,14],
-                [31,1,2,4,8,8],[14,17,14,17,17,14],[14,17,17,15,1,14],
-                [14,17,17,17,17,14],
-                [14,17,17,31,17,17],[30,17,30,17,17,30],[15,16,16,16,16,15],
-                [30,17,17,17,17,30],[31,16,30,16,16,31],[31,16,30,16,16,16]]
-            for code,bits in enumerate(meters,82):
-                glyph(code,[0]+[v<<1 for v in bits]+[0])
-            arrow=[0,24,60,126,24,24,24,0]
-            glyph(98,arrow);glyph(99,arrow[::-1])
-            break
-        offset+=5+end-start
-    else:raise ValueError('Missing panel font')
-    return bytes(raw)+seg(0x8700,strips)
 
 def build():
     a=ASM(0x4000)
@@ -104,6 +62,7 @@ def build():
         put(0x2c0+k,c);put(0xd000+k,57+16*k);put(0xd008+k,1)
     put(0xd01d,2);put(0x22f,58);call('frame')
     call('pico_midi_peaks');require();ld(BUF+7);case(2,'busy');ld(BUF+4);case(3,'busy');case(1,'busy')
+    call('rt_probe')
 
     put('op',1);I(0xa9,0);call('catalog');I(0xc9,1);ne('upgrade')
     ld(BUF+4);ne('fault');ld(BUF+7);I(0x29,4);ne('folders');go('tracks')
@@ -147,7 +106,7 @@ def build():
     for k,t in [(28,'exit'),(33,'stop'),*ui.vertical_keys('prev','next'),(10,'play'),(12,'play'),(0,'loopkey'),(40,'randkey'),(62,'skipkey'),(56,'browse'),(11,'up'),(58,'drums')]:case(k,t)
     case(31,'piano');case(30,'all12')
     L('poll');ld('phase');eq('main');case(4,'wait')
-    call('pico_midi_peaks');require();ld('phase');case(1,'choose');case(2,'launch')
+    call('player_poll');require();ld('phase');case(1,'choose');case(2,'launch')
     ld(BUF+4);case(6,'bad');case(4,'done');call('meter');ld(RTC);E(0x38);A(0xed,'last');I(0xc9,12);br(0x90,'main')
     ld(RTC);st('last');call('time');go('main')
     L('browse');ld('phase');ne('poll');ld('child');ne('parent');ld('view');ne('tracks');go('folders')
@@ -201,7 +160,7 @@ def build():
     L('piano');ld('phase');ne('poll');put('route',0);txt(2,13,'PIANO ');go('main')
     L('all12');ld('phase');ne('poll');put('route',2);txt(2,13,'ALL 12');go('main')
     L('resetbar');txt(12,19,'  ');txt(12,24,'--:-- / --:--');put('fill',0);go('bar')
-    L('time');call('meta');I(0xc9,1);ne('no_time');ld(BUF+14);I(0xc9,21);br(0xb0,'no_time');st('fill')
+    L('time');call('player_time');I(0xc9,1);ne('no_time');ld(BUF+14);I(0xc9,21);br(0xb0,'no_time');st('fill')
     for n in range(10):
         ld(BUF+4+n);E(0x38);I(0xe9,32);st(at(12,24+n+3*(n//5)))
     L('bar');txt(13,2,bytes([68]));txt(13,31,bytes([69]))
@@ -249,6 +208,7 @@ def build():
     bus.emit(a,'catalog','directory',BUF,high='op')
     bus.emit(a,'select','select',BUF,high=1)
     bus.emit(a,'meta','metadata',BUF,low=1)
+    bus.player_realtime(a,BUF,BUF+80)
     bus.emit(a,'routed','play',BUF,low=None)
     bus.bind(a,BUF,80,'midi_peaks','midi_stop')
     L('pixels')
@@ -263,6 +223,6 @@ def build():
         L(v);E(int(v=='skip'))
     code=p.finish()
     assert a.base+len(code)<BUF
-    return b'\xff\xff'+seg(a.base,code)+seg(PM,bytes(2048))+seg(SCREEN,screen)+bordered_display(p)+seg(0x2e0,b'\x00\x40'),a.labels
+    return b'\xff\xff'+seg(a.base,code)+seg(PM,bytes(2048))+seg(SCREEN,screen)+panel.player_display(p,DL)+seg(0x2e0,b'\x00\x40'),a.labels
 if __name__=='__main__':
     data,_=build();Path(sys.argv[1]).parent.mkdir(parents=True,exist_ok=True);Path(sys.argv[1]).write_bytes(data);print('MULTI 1.0',len(data))

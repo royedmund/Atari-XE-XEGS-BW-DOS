@@ -8,13 +8,13 @@ import pico_bus as bus
 
 BASE,BUF,SCREEN,DL,CH=0x4000,0x6000,0x8000,0x8400,0x2fc
 PROBES=(('identify','PICO FIRMWARE',4),('usb_status','USB HOST',4),
-        ('midi_input','MIDI FLAGS',5))
+        ('midi_input','MIDI FLAGS',5),('rt_discover','RT1 CAPS / OWNER',36))
 
 
 def build():
     a=ASM(BASE)
     L,E,I,A,R=a.label,a.e,a.i,a.a,a.r
-    panel=style.Panel(a,SCREEN,((2,4,5,6),(10,11),(13,14,15,17),(20,),(22,)))
+    panel=style.Panel(a,SCREEN,((2,4,5,6,7),(10,11),(13,14,15,17),(20,),(22,)))
     text=panel.text
     def put(p,v):
         I(0xa9,v)
@@ -97,10 +97,13 @@ def build():
         if not i:
             hx(BUF+5,4,35)
             hx(BUF+7,4,37)
+        if name=='rt_discover':hx(BUF+37,7,36)
         jump('advance')
         L('fail_'+name)
-        text(4+i,22,'ERROR      ------')
-        hx(0x303,4+i,33)
+        if name=='rt_discover':text(4+i,22,'LEGACY     ------')
+        else:
+            text(4+i,22,'ERROR      ------')
+            hx(0x303,4+i,33)
         jump('advance')
         L('next_'+name)
     jump('main')

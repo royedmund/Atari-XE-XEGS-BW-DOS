@@ -21,12 +21,37 @@ An Atari SIO coprocessor for BW-DOS storage, USB-MIDI, Wi-Fi file transfer and d
 
 | Build | Includes |
 | --- | --- |
-| **[Pico 2 W VGA trial 0.7.34](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vga-sc55.yml)** | VGAMULTI, VGAMUSIC, compatible VGAPLAY, TERM80/30, SER80/30, diagnostics, FIRST.MID, DRUMS.MID and ATARISIO.UPD |
-| [Standard Pico 2 W firmware 0.7.19](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml) | BW-DOS storage, original MIDI player, USB-MIDI and Wi-Fi |
+| **[Pico 2 W VGA trial 0.7.35](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vga-sc55.yml)** | VGAMULTI, VGAMUSIC, compatible VGAPLAY, TERM80/30, SER80/30, diagnostics, FIRST.MID, DRUMS.MID and ATARISIO.UPD |
+| [Standard Pico 2 W firmware 0.7.20](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml) | BW-DOS storage, original MIDI player, USB-MIDI and Wi-Fi |
 | [Wi-Fi clients](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi-client.yml) | Windows File Manager 1.7, PCSYNC 1.3, Atari network commands |
 | [Native Atari UI suite](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/pico-ui.yml) | MIDI tools, tutors, GAIA workstation and PICO utilities |
 
 Back up your SD card and PICOHD.IMG. Choose the build matching your hardware and applications. Install a newer ATARISIO.UPD from the physical SD card's /UPDATE directory using D2:>TOOLS>PICOUPD. Keep your existing image and settings. [Update and recovery procedure](PICO/docs/pcsync-update.md).
+
+## Common Atari application design and Pico real-time bus
+
+The JUKEBOX interface is the reference for the native Atari applications:
+shared legible typeface, blue/black palette, inverse title and key bands,
+section rules, bounded status panels and progress indicators. GAIA's
+envelope/keyboard views, PIANOTUT, SONGTUT and CHORDTUT use the same font
+and section styling without reducing their graphics resolution. The
+independent offline RMT MIDI editor uses the same font and table heading.
+Terminal text and DOS commands retain their native character set and
+purpose-built layouts.
+
+Pico firmware 0.7.20 (standard) and 0.7.35 (VGA trial) add **RT1**,
+a versioned real-time SIO discovery and telemetry service. JUKEBOX and
+MULTI automatically combine timing and 16-channel meter updates when
+RT1 is available and fall back to the established firmware commands on
+earlier versions. PICOBUS reports capabilities and active service
+ownership. The Pico remains responsible for MIDI timing, parsing, routing,
+USB, buffering, sequencing and network operations. The Atari owns graphics,
+keyboard controls and local lesson scoring.
+
+See [PICO UI](PICO/docs/pico-ui.md) and the [RT1 protocol](PICO/docs/realtime-bus.md).
+The two new firmware numbers are development builds pending physical
+commissioning. Existing firmware 0.7.34 users should stay on the VGA
+branch when upgrading; do not install the lower-numbered standard build.
 
 ## Dual-screen MIDI workstation
 

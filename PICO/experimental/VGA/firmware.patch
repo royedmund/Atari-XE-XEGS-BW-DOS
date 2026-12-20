@@ -724,10 +724,10 @@ index 504aba5..b03989d 100644
 +
 +void mp_random_reply(unsigned op,uint8_t r[40]);
 diff --git a/PICO/firmware/sio_update_main.c b/PICO/firmware/sio_update_main.c
-index c281b3a..71ab104 100644
+index 330a298..d3016a0 100644
 --- a/PICO/firmware/sio_update_main.c
 +++ b/PICO/firmware/sio_update_main.c
-@@ -20,6 +20,10 @@
+@@ -21,6 +21,10 @@
  #endif
  #ifdef ATARI_SD_PLAYER
  #include "sd_player.h"
@@ -738,7 +738,7 @@ index c281b3a..71ab104 100644
  #endif
  #endif
  #ifdef ATARI_USB_SCALE
-@@ -74,6 +78,14 @@ static void command_reject(bool sent){send_byte(sent?0x45:0x4e);}
+@@ -75,6 +79,14 @@ static void command_reject(bool sent){send_byte(sent?0x45:0x4e);}
   * to Atari SIO during enumeration and the entire scale. */
  enum { USB_WAIT=0, USB_READY=1, USB_PLAYING=2, USB_DONE=3, USB_ERROR=4 };
  static atomic_uint usb_state = ATOMIC_VAR_INIT(USB_WAIT);
@@ -753,7 +753,7 @@ index c281b3a..71ab104 100644
  #ifdef ATARI_MIDIMON
  static midi_rx_queue rxq;
  static atomic_bool rx_requested,rx_available,rx_fault;
-@@ -229,6 +241,9 @@ static void usb_set(unsigned s) {
+@@ -230,6 +242,9 @@ static void usb_set(unsigned s) {
      atomic_store_explicit(&usb_state, s, memory_order_release);
  }
  static unsigned request_scale(void) {
@@ -763,7 +763,7 @@ index c281b3a..71ab104 100644
      unsigned s = usb_status();
      if (s == USB_READY || s == USB_DONE) {
          if (atomic_compare_exchange_strong_explicit(&usb_state, &s,
-@@ -259,6 +274,9 @@ static void midi_idle_check(void) {
+@@ -260,6 +275,9 @@ static void midi_idle_check(void) {
      if(gaia_foreground)return;
      if(!midi_running() || time_us_64()<midi_deadline)return;
      if(usb_status()==USB_PLAYING
@@ -773,7 +773,7 @@ index c281b3a..71ab104 100644
  #ifdef ATARI_MIDIMON
         || piano_busy() || rx_lease()
  #endif
-@@ -294,6 +312,9 @@ static void usb_worker(void) {
+@@ -295,6 +313,9 @@ static void usb_worker(void) {
          }
  #endif
          usb_set(USB_WAIT);
@@ -783,7 +783,7 @@ index c281b3a..71ab104 100644
  #ifdef ATARI_MIDIMON
          atomic_store(&rx_available,false);atomic_store(&rx_fault,false);
  #endif
-@@ -315,6 +336,14 @@ static void usb_worker(void) {
+@@ -316,6 +337,14 @@ static void usb_worker(void) {
              usb_set(USB_READY);
              while (midi_running() && hcd_port_speed()==HCD_SPEED_FULL) {
                  fw_core1_checkpoint();
@@ -798,7 +798,7 @@ index c281b3a..71ab104 100644
                  if (usb_status()==USB_PLAYING) {
  #ifdef ATARI_MIDIMON
                      atomic_store(&live_requested,LIVE_NONE);live_cleanup();
-@@ -419,6 +448,7 @@ int main(void)
+@@ -420,6 +449,7 @@ int main(void)
  #ifdef ATARI_SD_PLAYER
              mp_service();
              if(!gpio_get(CMD_PIN))break;
@@ -806,9 +806,9 @@ index c281b3a..71ab104 100644
  #endif
              if (uart_is_readable(PORT)) (void)uart_getc(PORT);
  #ifdef ATARI_WIFI
-@@ -463,6 +493,12 @@ int main(void)
-             checksum(frame, 4) != frame[4])
-             continue;
+@@ -502,6 +532,12 @@ int main(void)
+         }
+ #endif
  #ifdef ATARI_WIFI
 +        if(frame[0]!=MIDI_DEVICE || !midi_command(frame[1])){
 +#ifdef ATARI_SD_PLAYER
@@ -819,7 +819,7 @@ index c281b3a..71ab104 100644
          /* Explicit PC upload maintenance session: do not start SIO operations
           * (including MIDI/flash) while the staging file is open. */
          /* PCSYNC's single private command remains available while ordinary
-@@ -567,7 +603,11 @@ int main(void)
+@@ -606,7 +642,11 @@ int main(void)
                  if(frame[3]||fw_busy()){command_reject(early_ack);continue;}
                  gaia_session_reply(&gs,reply);
              }else{
@@ -832,7 +832,7 @@ index c281b3a..71ab104 100644
                      (atomic_load(&rx_fault)?GG_FAULT:0)|(usb_status()==USB_PLAYING?GG_PLAY:0)|
                      (rx_lease()?GG_LEASE:0)|
                      ((atomic_load(&live_requested)||atomic_load(&live_active))?GG_LIVE:0);
-@@ -608,7 +648,11 @@ int main(void)
+@@ -647,7 +687,11 @@ int main(void)
          if (frame[1]==0x46 || frame[1]==0x47 || frame[1]==0x48 || frame[1]==0x4a) {
              uint8_t fw[16];
              uint16_t aux=(uint16_t)(frame[2]|((uint16_t)frame[3]<<8));
@@ -845,7 +845,7 @@ index c281b3a..71ab104 100644
              command_ack(early_ack); sleep_us(1000); send_byte(0x43); sleep_us(1000);
              send_bytes(fw,sizeof fw); send_byte(checksum(fw,sizeof fw));
              fw_tick(); continue;
-@@ -653,6 +697,10 @@ int main(void)
+@@ -692,6 +736,10 @@ int main(void)
              uint8_t reply[RX_REPLY];
              unsigned op=frame[2];
              if(frame[3]||op>4||fw_busy()||(op>=3 && (usb_status()==USB_PLAYING ||
@@ -856,7 +856,7 @@ index c281b3a..71ab104 100644
                  !atomic_load(&rx_available)||atomic_load(&rx_fault)))){command_reject(early_ack);continue;}
              if(op==1||op==3||op==4){
                  atomic_store_explicit(&rx_last_poll,rx_ms(),memory_order_release);
-@@ -676,11 +724,88 @@ int main(void)
+@@ -715,11 +763,88 @@ int main(void)
  #ifdef ATARI_TRACKER
          if(frame[1]==0x4d){ /* M: counter and selected GM instrument */
              uint8_t reply[40];
@@ -945,7 +945,7 @@ index c281b3a..71ab104 100644
          if(frame[1]==0x54 || frame[1]==0x56) { /* T: legacy snapshot; V: interval peaks */
              uint8_t reply[56];
              if(frame[2]||frame[3]) {command_reject(early_ack);continue;}
-@@ -694,11 +819,17 @@ int main(void)
+@@ -733,11 +858,17 @@ int main(void)
          if(frame[1]==0x44) { /* D: refresh or read directory snapshot */
              unsigned index=frame[2],op=frame[3];
              uint8_t reply[40];
@@ -964,7 +964,7 @@ index c281b3a..71ab104 100644
              else{
                  if(!index)mp_directory_refresh();
                  mp_directory_reply(index,reply);
-@@ -712,7 +843,7 @@ int main(void)
+@@ -751,7 +882,7 @@ int main(void)
              uint8_t reply[8];
              if ((frame[1]==0x4c && (aux<1||aux>9)) ||
                  (frame[1]==0x4e && (frame[2]<1||frame[2]>64||frame[3]>1)) ||
@@ -973,7 +973,7 @@ index c281b3a..71ab104 100644
                  (fw_busy() && frame[1]!=0x51)) { command_reject(early_ack); continue; }
              if(frame[1]==0x4c) {
                  if(usb_status()!=USB_PLAYING) mp_select(aux);
-@@ -720,7 +851,10 @@ int main(void)
+@@ -759,7 +890,10 @@ int main(void)
                  if(usb_status()==USB_PLAYING||!(frame[3]?mp_browser_select(frame[2]):mp_select_entry(frame[2]))) {command_reject(early_ack);continue;}
              } else if(frame[1]==0x50) {
                  unsigned expected=usb_status();

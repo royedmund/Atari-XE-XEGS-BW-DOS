@@ -87,3 +87,70 @@ class Panel(ui.UI):
             a.a(0x8d,self.screen+40*row+32+i)
             if i<6:a.a(0xad,velocity)
         a.label(end)
+
+# Mixed graphics and text keep their existing raster geometry and logical
+# screen positions. Use the same typeface, title bands and glyph rules;
+# specialist glyphs are allocated after their own keyboard/staff tiles.
+RULE = 79
+def graphic_font(tiles=(), rule=RULE):
+    _, font = artwork()
+    if len(tiles)>64 or not 64+len(tiles)<=rule<128:
+        raise ValueError("graphic font glyph collision")
+    for code,tile in enumerate(tiles,64):
+        if len(tile)!=8:raise ValueError("invalid glyph")
+        font[code*8:code*8+8]=tile
+    font[rule*8:rule*8+8]=bytes((0,0,0,255,255,0,0,0))
+    return bytes(font)
+
+class GraphicPanel(ui.UI):
+    """For bitmap/character graphics, never change its display geometry."""
+    def section(self,row,value):
+        self.text(row,0,bytes(c|128 for c in ui.codes(value.center(40))))
+    def rule(self,row,code=RULE):
+        self.text(row,0,bytes([code])*40)
+    def font_segment(self,address,tiles=(),rule=RULE):
+        if address%1024:raise ValueError("CHBASE needs aligned font")
+        return seg(address,graphic_font(tiles,rule))
+
+def player_display(p, dl):
+    # ANTIC F raster strips bridge the gaps between text rows. The frame
+    # uses no display-list interrupts and lives outside the sprite data.
+    import struct
+    raw=bytearray(p.segments(dl))
+    lo,hi=struct.unpack_from('<HH',raw)
+    strips=bytearray(80)
+    for i in (0,40):
+        strips[i]=192;strips[i+39]=3
+        strips[i+1]=31 if i else 24
+        strips[i+18]=248 if i else 24
+    strips[42:58]=bytes([255])*16
+    y=0
+    for offset in range(7,4+hi-lo+1-3,3):
+        mode=raw[offset]
+        if 39<=y<=105 and mode==0x4f:
+            struct.pack_into('<H',raw,offset+1,0x8700+(40 if y in (39,105) else 0))
+        y+=8 if mode==0x42 else 1
+    assert y==192
+    offset=0
+    while offset<len(raw):
+        start,end=struct.unpack_from('<HH',raw,offset)
+        if start==0x8800:
+            def glyph(code,rows):
+                addr=offset+4+code*8
+                raw[addr:addr+8]=bytes(rows)
+            # 5x6 glyphs, one per channel in MIDI order 1..9 0 A..F.
+            meters=[
+                [4,12,4,4,4,14],[14,17,2,4,8,31],[30,1,14,1,1,30],
+                [2,6,10,18,31,2],[31,16,30,1,1,30],[14,16,30,17,17,14],
+                [31,1,2,4,8,8],[14,17,14,17,17,14],[14,17,17,15,1,14],
+                [14,17,17,17,17,14],
+                [14,17,17,31,17,17],[30,17,30,17,17,30],[15,16,16,16,16,15],
+                [30,17,17,17,17,30],[31,16,30,16,16,31],[31,16,30,16,16,16]]
+            for code,bits in enumerate(meters,82):
+                glyph(code,[0]+[v<<1 for v in bits]+[0])
+            arrow=[0,24,60,126,24,24,24,0]
+            glyph(98,arrow);glyph(99,arrow[::-1])
+            break
+        offset+=5+end-start
+    else:raise ValueError('Missing panel font')
+    return bytes(raw)+seg(0x8700,strips)

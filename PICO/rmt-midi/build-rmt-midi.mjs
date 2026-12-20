@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import {pathToFileURL} from 'node:url';
 
 function build(){
- const base=0x4000, screen=0x8000, dl=0x8400, mem=0x6000, ch=0x2fc, rtc=0x14;
+ const base=0x4000, screen=0x8000, dl=0x8400, font=0x8800, mem=0x6000, ch=0x2fc, rtc=0x14;
  const b=[], labels={},fix=[];
  const L=n=>{if(n in labels)throw Error(n);labels[n]=base+b.length}, E=(...v)=>b.push(...v), I=(o,v)=>E(o,v&255);
  const A=(o,v,d=0)=>{E(o);if(typeof v==="string"){fix.push([b.length,v,d,"w"]);E(0,0)}else E((v+d)&255,(v+d)>>8)};
@@ -21,7 +21,7 @@ function build(){
  text(21,0,"Z S X D C V G B H N A M  NOTES");
  text(22,0,"F/T PROGRAM -/+   U/Y VELOCITY -/+");
  text(23,0,"SPACE REST  ESC EXIT  HEX VALUES");
- for(let i=0;i<40;i++)initial[i]|=128;
+ for(let i=0;i<40;i++){initial[i]|=128;initial[80+i]|=128;}
  for(let row=20;row<=23;row++){
    const line=Array.from(initial.slice(row*40,row*40+40),v=>String.fromCharCode(v+32)).join("");
    for(const match of line.matchAll(/(?:^| )([A-Z]|[-A-Z]\/[=A-Z]|SPACE|ESC)(?= )/g)){
@@ -32,7 +32,7 @@ function build(){
  L("start");E(0xd8);
  regs.forEach((p,i)=>{lda(p);sta("saved",i)});
  set(0x22f,0);jsr("frame");
- for(const [p,v] of [[0x230,dl&255],[0x231,dl>>8],[0x2f3,2],[0x2f4,0xe0],[0x2c5,0x9e],[0x2c6,0x82],[0x2c8,0x82],[0x22f,0x22]])set(p,v);
+ for(const [p,v] of [[0x230,dl&255],[0x231,dl>>8],[0x2f3,2],[0x2f4,font>>8],[0x2c5,0x9e],[0x2c6,0x82],[0x2c8,0x82],[0x22f,0x22]])set(p,v);
  for(const [p,v] of [["pattern",0],["row",0],["track",0],["oct",4]])set(p,v);
  set(ch,255);jmp("redraw");
  L("loop");lda(ch);cmp(255);R(0xf0,"loop");E(0x48);set(ch,255);E(0x68);
@@ -76,7 +76,7 @@ function build(){
  const patterns=new Uint8Array(8192);for(let i=0;i<patterns.length;i+=4){patterns[i]=255;patterns[i+2]=100}
  const display=[0x70,0x70,0x70,0x42,0,0x80,...Array(23).fill(2),0x41,0,0x84];
  const out=[255,255];function seg(addr,bytes){const end=addr+bytes.length-1;out.push(addr&255,addr>>8,end&255,end>>8,...bytes)}
- seg(base,b);seg(mem,patterns);seg(screen,initial);seg(dl,display);seg(0x2e0,[0,0x40]);
+ seg(base,b);seg(mem,patterns);seg(screen,initial);seg(dl,display);const glyphs=fs.readFileSync(new URL("../midimon/font.fnt",import.meta.url));if(glyphs.length!==1024)throw Error("shared font size");seg(font,glyphs);seg(0x2e0,[0,0x40]);
  return {data:Uint8Array.from(out),labels};
 }
 

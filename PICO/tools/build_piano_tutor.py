@@ -3,6 +3,7 @@
 from pathlib import Path
 import argparse
 import pico_ui as ui
+import pico_panel as style
 import pico_bus
 from pico_keyboard import WHITE_KEYS, KEY_X, keyboard_bitmap
 from asm6502 import ASM,seg
@@ -93,6 +94,12 @@ def lesson_screens():
         put(22,2,"D DEMO   S SAVE /TUTOR   ESC EXIT")
         put(23,2,"RELEASE KEYS BEFORE CHANGING LESSON")
         screens.append(bytes(s))
+    rule=64+len(glyphs)
+    assert rule<128
+    for i,screen in enumerate(screens):
+        screen=bytearray(screen)
+        for row in (1,11):screen[row*40:(row+1)*40]=bytes([rule])*40
+        screens[i]=bytes(screen)
     return screens,glyphs
 
 def build():
@@ -108,7 +115,7 @@ def build():
     def load(p,d=0):A(0xad,p,d)
     def jsr(p):A(0x20,p)
     def jmp(p):A(0x4c,p)
-    panel_ui = ui.UI(a, SCREEN)
+    panel_ui = style.GraphicPanel(a, SCREEN)
     text = panel_ui.text
     def msg(name):jsr(name)
     def query(n):I(0xa9,n);jsr("query")
@@ -117,17 +124,6 @@ def build():
     L("start");E(0xd8)
     for i,p in enumerate(regs):load(p);A(0x8d,"saved",i)
     setb(0x22f,0);jsr("frame")
-    I(0xa2,0);L("copyfont")
-    for j in range(4):A(0xbd,0xe000+j*256);A(0x9d,FONT+j*256)
-    E(0xe8);R(0xd0,"copyfont")
-    # Custom symbols are only loaded into RAM, not the ROM font.
-    fontpatch=b"".join(glyphs)
-    for page in range(0,len(fontpatch),256):
-        length=min(256,len(fontpatch)-page)
-        I(0xa2,0);L(f"glyphcopy{page}")
-        A(0xbd,"glyph_data",page);A(0x9d,FONT+512+page);E(0xe8)
-        if length<256:I(0xe0,length)
-        R(0xd0,f"glyphcopy{page}")
     for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,FONT>>8),
                 *ui.PALETTE,(0x22f,0x22)]:setb(p,v)
     setb(CH,255);setb("lesson",0);setb("active",0);setb("state",0);setb("lost",0);setb("resync",0);jsr("clear_held")
@@ -293,11 +289,10 @@ def build():
         L(name);E(0)
     L("saved");E(*bytes(len(regs)))
     L("counters");E(*bytes(8))
-    L("glyph_data");E(*fontpatch)
     for j,s in enumerate(screens):L(f"screen{j}");E(*s)
     code=panel_ui.finish();assert BASE+len(code)<=REPLY,hex(BASE+len(code))
     dl=ui.display(SCREEN, DL)
-    return b"\xff\xff"+seg(BASE,code)+seg(REPLY,bytes(120))+seg(SCREEN,bytes(1024))+seg(DL,dl)+seg(HELD,bytes(128))+seg(0x2e0,bytes([BASE&255,BASE>>8])),a.labels
+    return b"\xff\xff"+seg(BASE,code)+seg(REPLY,bytes(120))+seg(SCREEN,bytes(1024))+seg(DL,dl)+panel_ui.font_segment(FONT,glyphs,64+len(glyphs))+seg(HELD,bytes(128))+seg(0x2e0,bytes([BASE&255,BASE>>8])),a.labels
 
 def demo_midi():
     """Original six chord examples, two beats held and one beat rest, 60 BPM."""

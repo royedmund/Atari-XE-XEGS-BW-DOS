@@ -5,6 +5,8 @@ on:
     branches: [gaia-studio-v01, main]
     paths:
       - 'PICO/devices/**'
+      - 'PICO/rmt-midi/**'
+      - 'PICO/firmware/realtime.h'
       - 'PICO/firmware/midi_profiles.inc'
       - 'PICO/tools/**'
       - 'PICO/tests/**'
@@ -24,10 +26,15 @@ jobs:
       - name: Build all native tools and run instruction tests
         shell: pwsh
         run: ./PICO/tools/build_gaia.ps1 -Suite
+      - name: Verify RT1 compatibility and build complete Atari suite
+        shell: pwsh
+        run: |
+          python PICO/tests/test_realtime.py
+          python PICO/tools/build_atari_suite.py build-gaia-xex/all
+          Copy-Item -Recurse build-gaia-xex/suite/TUTOR build-gaia-xex/all/TUTOR
       - uses: actions/upload-artifact@v4
         with:
           name: PICO-UI-Atari-XEX
           path: |
-            build-gaia-xex/suite/*.XEX
-            build-gaia-xex/suite/TUTOR/*.MID
+            build-gaia-xex/all/
           if-no-files-found: error

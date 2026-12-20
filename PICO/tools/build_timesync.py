@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 from asm6502 import ASM, seg
 import pico_bus
+import pico_ui as ui
 
 BASE, BUF, DATE = 0x4000, 0x5000, 0x733
 STAMP = BUF + 8 + 8  # screen codes YYYY-MM-DD  HH:MM:SS
@@ -29,7 +30,8 @@ def build():
         jump_if(0xf0, 'ioerror')
 
     messages = {
-        'start': 'PICO / TIME SYNC   WAITING FOR WI-FI',
+        'banner': ui.console_title('TIME SYNC','1.0'),
+        'start': 'WAITING FOR WI-FI / NETWORK TIME',
         'dos': 'NEEDS BW-DOS 1.5',
         'driver': 'CHECK CLOCK DRIVER: D1:>DOS>CLOCK.SYS ON',
         'ioerror': 'NO PICO WI-FI RESPONSE',
@@ -46,6 +48,7 @@ def build():
         A(0xad, addr+1)
         I(0xc9, 7)
         jump_if(0x90, 'driver')
+    call('banner')
     call('start')
     put('tag', 0x58)
     command(6)  # NETTIME
@@ -175,7 +178,7 @@ def build():
     A(0x4c, 0xe456)
     for name, line in messages.items():
         L(name+'_text')
-        E(*line.encode(), 155)
+        E(*(bytes(c|128 for c in line.encode()) if name=='banner' else line.encode()), 155)
     L('days')
     E(0,31,28,31,30,31,30,31,31,30,31,30,31)
     L('local')

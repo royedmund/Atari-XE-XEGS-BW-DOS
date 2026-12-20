@@ -1,4 +1,4 @@
-# Pico 2 W VGA music and terminal · 0.7.34
+# Pico 2 W VGA music and terminal · 0.7.35
 
 [Download the current combined kit](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vga-sc55.yml).
 
@@ -6,7 +6,7 @@ This is the maintained VGA trial for the Atari XEGS / XL / XE and Pico 2 W. Use 
 
 ## Install
 
-Back up the SD card and PICOHD.IMG. For an upgrade from firmware earlier than 0.7.34, copy ATARISIO.UPD to /UPDATE and run PICOUPD from D2:>TOOLS using the existing compatible A/B updater. Do not reinstall the same version. Use the client binaries in the kit. The VGAMULTI client from 0.7.33 is unchanged.
+Back up the SD card and PICOHD.IMG. For an upgrade from firmware earlier than 0.7.35, copy ATARISIO.UPD to /UPDATE and run PICOUPD from D2:>TOOLS using the existing compatible A/B updater. Do not reinstall the same version. Use the client binaries in the kit. The VGAMULTI client from 0.7.33 is unchanged. The 0.7.34 hardware-tested routing and VGA paths are retained; 0.7.35 adds [RT1](../../docs/realtime-bus.md) for Atari-only clients and is a development update pending hardware verification.
 
 | Location | Clients / files |
 |---|---|

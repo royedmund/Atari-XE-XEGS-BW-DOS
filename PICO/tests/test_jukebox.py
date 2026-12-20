@@ -42,6 +42,7 @@ class Machine:
         self.usb=1
         self.slot=0
         self.ops=[]
+        self.rt=False
         self.timing=b"00:0003:42"+bytes([0])
         self.legacy=False
         self.profile=0
@@ -84,7 +85,22 @@ class Machine:
         assert m[0x300:0x302]==[0x6d,1] and (c in ('l','D','N') or m[0x30b]==0)
         self.ops.append((c,aux))
         r=bytearray(n);m[0x303]=1
-        if c=='l':
+        if c=='s':
+            assert n==40
+            if not self.rt:
+                m[0x303]=139
+                return
+            r[:4]=b'RT1!'
+            r[4:8]=bytes([self.state,self.err,self.slot,self.usb])
+            if aux:
+                r[8]=self.vel
+                for ch,v in self.peaks.items():r[8+ch]=v
+                self.peaks.clear()
+                self.vel=0
+                r[24:35]=self.timing or b'00:0000:00\x00'
+            r[36]=1
+            r[38]=aux
+        elif c=='l':
             assert aux==16 and n==76
             if self.profile_fault=='offline':
                 m[0x303]=139

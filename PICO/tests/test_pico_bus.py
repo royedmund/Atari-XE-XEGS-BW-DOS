@@ -99,7 +99,7 @@ class Dashboard:
         m[0x2c6]=54
         self.tick()
         for _ in range(5):self.tick()
-        assert [c for c,_ in self.calls]==[0x49,0x55,0x52]
+        assert [c for c,_ in self.calls]==[0x49,0x55,0x52,0x73]
         self.tick(12)
     def get(self,key):return self.m[self.labels[key]]
     def tick(self,key=255):
@@ -118,6 +118,8 @@ class Dashboard:
         assert len(self.calls)-old<=1
     def response(self,c,l,h,n,t):
         self.calls.append((c,l))
+        if c==0x73:
+            return b"RT1!".ljust(n,b"\0")
         if c!=0x6c:
             return {0x49:b'MIDI',0x55:b'USB!',0x52:b'RXM!\1'}[c].ljust(n,b'\0')
         assert h==0 and n==76 and l in (0,1,6,11)

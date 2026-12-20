@@ -3,11 +3,12 @@
 import argparse,struct
 from pathlib import Path
 import pico_ui as ui
+import pico_panel as style
 import pico_bus
 from asm6502 import ASM,seg
 from build_piano_tutor import note_name,screen_code
 BASE=0x4000; REPLY=0x7000; SEQ=0x7040; FILE=0x7050
-SCREEN=0x8000; DL=0x8400; HELD=0x8c00; BITMAP=0x9000
+SCREEN=0x8000; DL=0x8400; FONT=0x8800; HELD=0x8c00; BITMAP=0x9000
 from pico_keyboard import WIDTH, HEIGHT, STRIDE, KEY_FIRST, KEY_LAST, WHITE_KEYS, BLACK_KEYS, KEY_X, keyboard_bitmap
 CH=0x2fc; RTC=0x14
 PITCH=dict(C=48,D=50,E=52,F=53,G=55,A=57)
@@ -112,7 +113,7 @@ def build(chord_mode=False):
     def store(p):A(0x8d,p)
     def jsr(p):A(0x20,p)
     def jmp(p):A(0x4c,p)
-    panel_ui = ui.UI(a, SCREEN)
+    panel_ui = style.GraphicPanel(a, SCREEN)
     text = panel_ui.text
     def query(n):I(0xa9,n);jsr("query")
     def seq(n):I(0xa9,n);jsr("seqquery")
@@ -125,7 +126,7 @@ def build(chord_mode=False):
     for i,p in enumerate(regs):load(p);A(0x8d,"saved",i)
     setb(0x22f,0);jsr("frame")
     # ANTIC 2 text above/below ANTIC F 320x96 bitmap. Normal GTIA mode.
-    for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,0xe0),
+    for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,FONT>>8),
                 *ui.PALETTE,(0x26f,0),(0x22f,0x22)]:setb(p,v)
     setb("visible",255);setb("auto_next",1)
     for name in ("song","phrase","step","whole","active","state","lost","resync","demo","owned","notice"):
@@ -436,6 +437,7 @@ def build(chord_mode=False):
     # The loaded bitmap can overlap old DOS screen RAM. Restoring SDLST
     # alone is insufficient; rebuild the OS editor via CLOSE/OPEN #0 E:.
     # Leave RAMTOP and other channels alone; use the existing DOS return.
+    load("saved",4);A(0x8d,0x2f4)
     setb(0x342,12);I(0xa2,0);jsr(0xe456);E(0xd8)
     a.lo(0xa9,"editor_name");A(0x8d,0x344)
     a.lo(0xa9,"editor_name",True);A(0x8d,0x345)
@@ -498,11 +500,12 @@ def build(chord_mode=False):
           (4,2,"HELD: 0/3"),(18,2,"STATUS: "),(20,2,"1 MAJOR  2 MINOR  3 PROGRESSION"),
           (21,2,"D SET DEMO  L CHORD DEMO  /TUTOR"),(22,2,"- PREV = NEXT  W ALL  T RETRY"),
           (23,2,"A AUTO  SPACE STOP  ESC EXIT")]:common_text(row,col,t)
+    for row in (1,19):common[row*40:(row+1)*40]=bytes([style.RULE])*40
     L("common");E(*common)
     code=panel_ui.finish();assert BASE+len(code)<=REPLY,hex(BASE+len(code))
     dl=ui.display(SCREEN, DL, BITMAP, 18, HEIGHT)
     assert BITMAP%4096+HEIGHT*STRIDE<=4096 and DL%1024+len(dl)<=1024
-    return b"\xff\xff"+seg(BASE,code)+seg(REPLY,bytes(120))+seg(SCREEN,bytes(1024))+seg(DL,dl)+seg(HELD,bytes(128))+seg(BITMAP,keyboard_bitmap())+seg(0x2e0,bytes([BASE&255,BASE>>8])),a.labels
+    return b"\xff\xff"+seg(BASE,code)+seg(REPLY,bytes(120))+seg(SCREEN,bytes(1024))+seg(DL,dl)+panel_ui.font_segment(FONT)+seg(HELD,bytes(128))+seg(BITMAP,keyboard_bitmap())+seg(0x2e0,bytes([BASE&255,BASE>>8])),a.labels
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)

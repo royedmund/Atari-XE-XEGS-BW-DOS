@@ -4,6 +4,7 @@
  */
 #include <stdint.h>
 #include <stdbool.h>
+#include "realtime.h"
 #include "pico/stdlib.h"
 #include "hardware/uart.h"
 #ifdef ATARI_WIFI
@@ -462,6 +463,44 @@ int main(void)
         if (invalid || n != sizeof frame ||
             checksum(frame, 4) != frame[4])
             continue;
+#ifdef ATARI_WIFI
+        /* Read-only service discovery precedes the radio shutdown and disk
+         * ownership gates. Neither operation starts USB or Wi-Fi. The
+         * destructive player peak poll is allowed only for active MIDI. */
+        if(frame[0]==MIDI_DEVICE&&frame[1]==RT_COMMAND){
+            static uint8_t seq;
+            uint8_t reply[RT_BYTES],caps=RT_CAP_WIFI;
+            bool busy=fw_busy()||sio_xfer_active()||pc_files_busy();
+            uint8_t flags=(midi_running()?RT_MIDI_ACTIVE:0)|
+                          (wifi_active?RT_WIFI_ACTIVE:0)|(busy?RT_MAINTENANCE:0);
+#if defined(ATARI_SD_PLAYER) && defined(ATARI_TRACKER)
+            caps|=RT_CAP_PLAYER;
+#endif
+#ifdef ATARI_MIDIMON
+            caps|=RT_CAP_RX;
+#endif
+#ifdef ATARI_GAIA_STUDIO
+            caps|=RT_CAP_GAIA;
+#endif
+            sleep_us(1000);
+            if(!gpio_get(CMD_PIN))continue;
+            if(!rt_allowed(frame[2],frame[3],caps,flags)){
+                send_byte(0x4e);continue;
+            }
+            rt_header(reply,frame[2],++seq,caps,flags,(uint8_t)usb_status());
+#if defined(ATARI_SD_PLAYER) && defined(ATARI_TRACKER)
+            if(frame[2]==RT_PLAYER){
+                uint8_t peaks[56],meta[40];
+                mp_peak_reply(peaks);mp_metadata_reply(1,meta);
+                rt_player(reply,peaks,meta);
+                midi_deadline=time_us_64()+30000000;
+            }
+#endif
+            send_byte(0x41);sleep_us(1000);send_byte(0x43);sleep_us(1000);
+            send_bytes(reply,sizeof reply);send_byte(checksum(reply,sizeof reply));
+            continue;
+        }
+#endif
 #ifdef ATARI_WIFI
         /* Explicit PC upload maintenance session: do not start SIO operations
          * (including MIDI/flash) while the staging file is open. */

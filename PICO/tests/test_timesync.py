@@ -35,7 +35,10 @@ class Sync(unittest.TestCase):
                 m[20] = (m[20]+1)&255
             if cpu.pc == 0xe456:
                 start = m[0x344]+256*m[0x345]
-                lines.append(bytes(m[start:m.index(155,start)]).decode())
+                raw=bytes(m[start:m.index(155,start)])
+                if raw and raw[0]&128:
+                    self.assertTrue(all(v&128 for v in raw))
+                lines.append(bytes(v&127 for v in raw).decode())
             if cpu.pc == 0xe459:
                 self.assertEqual(m[0x30b], 88+len(calls)%2)
                 calls.append(m[0x30a])
