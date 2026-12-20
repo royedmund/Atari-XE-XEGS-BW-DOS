@@ -75,6 +75,12 @@ If acknowledgement is lost, check the Atari before repeating an operation.
 Do not reset during installation. A pending or recovery status blocks new
 writes. Use the backed-up image if recovery is required.
 
+### VGAMUSIC · full-screen MIDI channel meters
+
+[VGAMUSIC.COM and Pico 2 W firmware 0.7.27](PICO/experimental/VGAMUSIC/README.md) · [Build and download](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vgamusic.yml)
+
+The VGA monitor keeps the existing VGAPLAY browser and controls. Composite is dedicated to 16 segmented colour meters, numbered 01–16. The Pico plays the MIDI file, drives USB MIDI, updates the VGA clock and calculates each meter. The Atari reads the keyboard, controls track selection and displays the levels.
+
 ### VGAPLAY dual-screen MIDI jukebox (experimental)
 
 [VGAPLAY.COM and Pico 2 W test instructions](PICO/experimental/VGAPLAY/README.md) · [Build and download the matched 0.7.25 kit](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vgaplay.yml)

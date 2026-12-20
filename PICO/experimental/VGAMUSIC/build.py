@@ -1,0 +1,212 @@
+"""VGAMUSIC. 6502 keyboard, playlist control and full-screen ANTIC meters."""
+from pathlib import Path
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'tools'))
+import pico_bus as bus, pico_ui as ui
+from asm6502 import ASM,seg
+from vgaplay import STATES
+from midi_profiles import load,record
+BUF,DL,BARS,FONT,CH,RTC=0x7000,0x7300,0x7400,0x8800,0x2fc,20
+bus.WIRES['vu16']=bus.Wire(0x56,24,b'VU16',4)
+COLS=[5*(c//2)+2*(c%2) for c in range(16)]
+
+def display():
+    dl=bytearray([0x70]*3)
+    labels=bytearray(40)
+    for row in range(24):
+        addr=BARS+40*row
+        dl.extend([0x44 if row<23 else 0x42,addr&255,addr>>8])
+    dl.extend([0x41,DL&255,DL>>8])
+    for c,x in enumerate(COLS):
+        labels[x:x+2]=[int(i)+1 for i in f'{c+1:02}']
+    font=bytearray(1024)
+    digits=['75557','26227','71747','71717','55711','74717','74757','71111','75757','75717']
+    for i,d in enumerate(digits,1):
+        font[8*i+2:8*i+7]=bytes(12*(int(v)&1)+48*((int(v)>>1)&1)+192*(int(v)>>2) for v in d)
+    # Each pair occupies 5 character cells. Offset the two 7-pixel bars
+    # to leave a gutter between channels. Inverse 11 selects PF3.
+    for i,bits in enumerate((0x55,0xaa,0xff,0x54,0xa8,0xfc,0x15,0x2a,0x3f),20):
+        font[8*i:8*i+8]=bytes([0]+[bits]*6+[0])
+    return seg(DL,dl)+seg(BARS,bytes(920)+labels)+seg(FONT,font)
+
+def build():
+    a=ASM(0x4000)
+    L,E,A,I=a.label,a.e,a.a,a.i
+    def ld(v):A(0xad,v)
+    def st(v):A(0x8d,v)
+    def put(v,n):I(0xa9,n);st(v)
+    def call(v):A(0x20,v)
+    def go(v):A(0x4c,v)
+    def br(op,v):E(op^32,3);go(v)
+    def eq(v):br(0xf0,v)
+    def ne(v):br(0xd0,v)
+    def case(n,v):I(0xc9,n);eq(v)
+    def require():I(0xc9,1);ne('fault')
+    def inc(v):A(0xee,v)
+    def ret():E(0x60)
+    def status(name):
+        if name in STATES:put('state_v',STATES.index(name))
+    def checkdir():require();ld(BUF+4);ne('fault')
+    def cmd(op,n=0):
+        put('op',op);I(0xa9,n);call('catalog');checkdir()
+    def toggle(v):ld(v);I(0x49,1);st(v)
+
+    regs=[0x22f,0x230,0x231,0x2f3,0x2f4,*range(0x2c4,0x2c9)]
+    L('start');E(0xd8)
+    for i,v in enumerate(regs):ld(v);A(0x8d,'saved',i)
+    call('levels');I(0xc9,1);ne('upgrade')
+    ld(BUF+7);case(2,'busy');ld(BUF+4);case(3,'busy');case(1,'busy')
+    I(0xa9,86);I(0xa2,250);call('vga');I(0xc9,1);ne('upgrade')
+    put(0x22f,0);call('frame')
+    for v,n in [(0x230,0),(0x231,DL>>8),(0x2f3,2),(0x2f4,FONT>>8),
+                (0x2c4,0xca),(0x2c5,0x1e),(0x2c6,0),(0x2c7,0x38),(0x2c8,0),(CH,255)]:
+        put(v,n)
+    put(0x22f,34);call('frame')
+    call('pico_profile_current');call('device')
+    put('op',1);I(0xa9,0);call('catalog');require()
+    ld(BUF+4);ne('fault');ld(BUF+7);I(0x29,4);ne('folders');go('tracks')
+
+    L('folders');put('view',1);cmd(3);go('read')
+    L('tracks');put('view',0);cmd(2)
+    L('read');ld(BUF+5);st('count');ld(BUF+7);I(0x29,2);st('child')
+    put('idx',0);put('pos',0);put('errors',0)
+    L('fetch');ld('idx');A(0xcd,'count');eq('loaded');E(0x18);I(0x69,1);call('catalog');checkdir()
+    A(0xae,'idx');E(0x8a);A(0x9d,'order');inc('idx');go('fetch')
+    L('loaded');ld('count');eq('empty')
+    ld('view');ne('pick');ld('random');eq('ready');call('mix')
+    L('ready');status('READY');go('draw')
+    L('pick');status('CHOOSE FOLDER');go('draw')
+    L('empty');status('NO MIDI FILES');ld('view');eq('draw');status('NO FOLDERS')
+    L('draw');A(0xae,'pos');A(0xbd,'order');st('selected')
+
+    ld('selected');I(0xa2,252);call('vga');require();go('main')
+    L('main')
+    call('options')
+    ld('state_v');A(0xcd,'previous_v');a.r(0xf0,'clean_v')
+    st('previous_v');I(0xa2,254);call('vga');require()
+    L('clean_v')
+    call('frame');put(0x4d,0);ld(CH);E(0xaa);put(CH,255);E(0x8a)
+    for k,t in [(28,'exit'),(33,'stop'),*ui.vertical_keys('prev','next'),(10,'play'),(12,'play'),(0,'loopkey'),(40,'randkey'),(62,'skipkey'),(56,'browse'),(11,'up'),(58,'drums')]:case(k,t)
+    for k,n in zip([31,30,26,24,29],[1,2,3,4,8]):case(k,'dev'+str(n))
+    L('poll');ld('phase');eq('main');case(4,'wait')
+    call('levels');require();ld('phase');case(1,'choose');case(2,'launch')
+
+    ld(BUF+4);case(6,'bad');case(4,'done');I(0xc9,3);ne('stop')
+    call('paint');go('main')
+    L('browse');ld('phase');ne('poll');ld('child');ne('parent');ld('view');ne('tracks');go('folders')
+    L('up');ld('phase');ne('poll');ld('child');eq('main')
+    L('parent');cmd(5);go('folders')
+    L('prev');ld('count');eq('main');ld('pos');ne('back');ld('count');st('pos')
+    L('back');A(0xce,'pos');go('change')
+    L('next');ld('count');eq('main');inc('pos');ld('pos');A(0xcd,'count');ne('change');put('pos',0)
+    L('change');put('errors',0);ld('phase');ne('request');go('draw')
+    L('play');ld('count');eq('main');ld('phase');ne('poll');ld('view');eq('begin')
+    put('op',4);ld('selected');E(0x18);I(0x69,1);call('catalog');checkdir();go('tracks')
+    L('begin');put('errors',0)
+    L('request');call('pico_midi_stop');require();call('clear');put('phase',1);status('LOADING');go('draw')
+    L('choose');ld(BUF+7);case(2,'main');ld(BUF+4);case(1,'main');case(3,'main')
+    ld('selected');E(0x18);I(0x69,1);call('select');require();put('phase',2);go('main')
+    L('launch');ld(BUF+4);case(6,'bad');I(0xc9,2);ne('main');ld(BUF+7);case(1,'send');case(3,'send');status('WAITING FOR USB');go('main')
+    L('send');ld('mute');ne('muted');call('pico_midi_play');go('sent')
+    L('muted');call('pico_midi_play_no_drums')
+    L('sent');require();ld(BUF+4);case(3,'live');case(4,'live');go('bad')
+    L('live');put('errors',0);put('phase',3);status('PLAYING')
+
+    go('main')
+    L('done');call('clear');ld(BUF+7);I(0xc9,3);ne('main');status('FINISHED')
+    L('advance');inc('pos');ld('pos');A(0xcd,'count');br(0x90,'request');ld('loop');ne('wrap')
+    A(0xce,'pos');put('phase',0);go('main')
+    L('wrap');put('pos',0);go('request')
+    L('bad');call('clear');put('phase',0);ld(BUF+5);case(4,'usb');case(1,'file');case(2,'size')
+    status('MIDI FORMAT ERR');go('maybe')
+    L('file');status('FILE ERROR');go('maybe')
+    L('size');status('SIZE ERROR')
+    L('maybe');ld('skip');eq('main');inc('errors');ld('errors');A(0xcd,'count');br(0xb0,'main')
+    put('phase',4);ld(0x62);eq('ntsc');I(0xa9,250);go('deadline')
+    L('ntsc');I(0xa9,44)
+    L('deadline');E(0x18);A(0x6d,RTC);st('lo');ld(0x62);E(0x49,1);I(0x29,1);A(0x6d,RTC-1);st('hi');go('main')
+    L('wait');ld(RTC);E(0x38);A(0xed,'lo');ld(RTC-1);A(0xed,'hi');br(0x30,'main');go('advance')
+    L('usb');status('USB ERROR');go('main')
+    L('stop');ld('phase');eq('main');call('pico_midi_stop');require();put('phase',0);status('STOPPED');call('clear');go('main')
+    # The play order is a permutation. Toggle random without losing the current item.
+    L('randkey');ld('view');ne('poll');ld('count');eq('poll');toggle('random');eq('sorted')
+    call('mix');go('poll')
+    L('sorted');ld('selected');st('pos');I(0xa2,63);L('linear');E(0x8a);A(0x9d,'order');E(0xca);a.r(0x10,'linear');go('poll')
+    L('mix');A(0xae,'pos');ld('order');E(0x48);A(0xbd,'order');st('order');E(0x68);A(0x9d,'order');put('pos',0)
+    A(0xae,'count');E(0xca);L('shuffle');I(0xe0,2);br(0x90,'mixed')
+    ld(0xd20a);I(0x29,63);A(0x8e,'limit')
+    L('mod');A(0xcd,'limit');a.r(0x90,'swap');A(0xed,'limit');go('mod')
+    L('swap');E(0xa8,0xc8);A(0xbd,'order');E(0x48);A(0xb9,'order');A(0x9d,'order');E(0x68);A(0x99,'order');E(0xca);go('shuffle')
+    L('mixed');ret()
+    L('loopkey');toggle('loop');go('poll')
+    L('skipkey');toggle('skip');eq('nos');go('poll')
+    L('nos');ld('phase');case(4,'stop');go('poll')
+    L('drums');ld('phase');ne('poll');toggle('mute');go('poll')
+    models=load()
+    for name in ['GAIA','SC55','FB01','EMT10','GM']:
+        ident=models[name]['id'];L('dev'+str(ident));ld('phase');ne('poll')
+        I(0xa2,ident);call('pico_profile_select');call('device');go('main')
+    L('device');I(0xc9,1);ne('unknown');ld(BUF+11)
+    for name in ['GAIA','SC55','FB01','EMT10','GM']:
+        d=models[name];case(d['id'],'desc'+name)
+    L('unknown');ret()
+    for name in ['GAIA','SC55','FB01','EMT10','GM']:
+        L('desc'+name);I(0xa2,57);L('cmp'+name);A(0xbd,BUF+10);A(0xdd,'def'+name);ne('mismatch');E(0xca);a.r(0x10,'cmp'+name)
+        I(0xa9,models[name]['id']);I(0xa2,255);call('vga')
+        ret()
+        L('def'+name);E(*record(models[name]))
+    L('mismatch');ret()
+
+    L('clear');I(0xa2,0);I(0xa9,0);L('blank')
+    for off in (0,256,512,664):A(0x9d,BARS+off)
+    E(0xe8);a.r(0xd0,'blank');ret()
+    # Levels arrive as ready-to-draw segment counts. No MIDI decoding,
+    # scaling or decay on the 6502.
+    L('paint');I(0xa2,15);L('channel')
+    A(0x8e,'index');A(0xbc,BUF+8);A(0xbd,'side');st('delta');E(0x4a);st('half')
+    A(0xbd,'left');E(0xaa)
+    for row in range(23):
+        I(0xc0,23-row);a.r(0x90,'off'+str(row))
+        code=150 if row<4 else 21 if row<12 else 20
+        I(0xa9,code);E(0x18);A(0x6d,'delta');A(0x9d,BARS+40*row)
+        I(0xa9,code+3);E(0x38);A(0xed,'half');A(0x9d,BARS+40*row+1)
+        go('next'+str(row))
+        L('off'+str(row));I(0xa9,0);A(0x9d,BARS+40*row);A(0x9d,BARS+40*row+1)
+        L('next'+str(row))
+    A(0xae,'index');E(0xca,0x30,3);go('channel');ret()
+    L('left');E(*COLS)
+    L('side');E(*([0,6]*8))
+    L('busy');L('upgrade');ret()
+    L('fault');call('clear');call('pico_midi_stop');I(0xa9,13);I(0xa2,254);call('vga');go('restore')
+    L('exit');ld('phase');eq('restore');call('pico_midi_stop')
+    L('restore');I(0xa9,0);I(0xa2,251);call('vga')
+    put(0x22f,0);call('frame')
+    for i,v in reversed(list(enumerate(regs))):A(0xad,'saved',i);st(v)
+    put(CH,255);call('frame');ret()
+    L('frame');ld(RTC);L('frame_wait');A(0xcd,RTC);a.r(0xf0,'frame_wait');ret()
+    bus.emit(a,'levels','vu16',BUF,low=27)
+    bus.emit(a,'catalog','directory',BUF,high='op')
+    bus.emit(a,'select','select',BUF,high=1)
+    bus.bind(a,BUF,80,'profile_current','profile_select','midi_stop','midi_play','midi_play_no_drums')
+    L('saved');E(*bytes(len(regs)));L('order');E(*range(64))
+    for v in 'view child count pos idx selected errors phase mute lo hi op loop random skip limit state_v index delta half'.split():
+        L(v);E(int(v=='skip'))
+    L('previous_v');E(255)
+    L('options')
+    A(0xad,'mute')
+    for name in ('skip','loop','random'):E(0x0a);A(0x0d,name)
+    A(0xcd,'old_flags');a.r(0xf0,'same_flags')
+    A(0x8d,'old_flags');I(0xa2,253);call('vga')
+    L('same_flags');E(0x60)
+    L('old_flags');E(255)
+    bus.emit(a,'vga','metadata',0x7100,high=None)
+
+
+    code=a.finish()
+    assert a.base+len(code)<BUF
+    return b'\xff\xff'+seg(a.base,code)+display()+seg(0x2e0,b'\x00\x40'),a.labels
+
+if __name__=='__main__':
+    data,_=build()
+    Path(sys.argv[1]).write_bytes(data)
+    print('VGAMUSIC',len(data))
