@@ -64,6 +64,7 @@ that playback, connection, patch capture or file creation has finished.
 | 71–76 | VGA Telnet, serial terminals and tests | VGA build only |
 | 78 | Set and verify the BW-DOS clock | [TIMESYNC.COM](#timesynccom) owns WF1 until close |
 | 80–85 | VGA player screens, selection, VU and routing | VGA music build only |
+| 86–87 | ANSI colour Telnet and serial | [VGA 0.7.36](#ansi80-and-ansiser) |
 | 90–91 | Firmware preflight and status | [PICOUPD.COM](#picoupdcom) requires exclusive maintenance access |
 
 Start from idle. Use ID 2 for discovery. Byte 36 bits 0–3 advertise combined
@@ -75,6 +76,50 @@ Use the installed build profile, check each response and handle rejection.
 On older firmware probe only at idle. A legacy dispatcher may close a session
 on an unknown command. ID 1 returns version bytes 4, 5 and 7. Use this for
 identification because some VGA screens retain an earlier hard-coded version.
+
+### ANSI80 and ANSISER
+
+VGA firmware 0.7.36 adds two exclusive WF1 launches using the same terminal
+lease and keyboard protocol as TERM80. No changes to IDs 71–77 are required.
+
+| ID | Binding | AUX1 | Transport |
+|---|---|---|---|
+| 86 | ansi_telnet | 28 | ANSI80.COM, Telnet with TTYPE ANSI and NAWS 80 × 25 |
+| 87 | ansi_serial | 29 | ANSISER.COM, UART1 GP4/GP5 at 9600 8N1 |
+
+1. Start idle. Check the VGA build and version with ID 1. RT1 has no ANSI
+   capability bit. Send one launch to $6D, command $71, AUX2 $58. The
+   response is a 48-byte WF1 read. On rejection or missing mode 86 at byte
+   7, close with 62 and report unavailable. Older releases can use 71/72.
+2. The Pico owns parsing, font lookup, colour conversion, alternate screen,
+   device replies and VGA scanout. The Atari sends host input and keys (77)
+   and polls (60) inside the three-second lease. Alternate tag parity on
+   every new request, including keys. Reuse the same tag for an OS retry.
+   Check success and WF1 on each call. Byte 4 signals connection, byte 5
+   selects the Atari status row (0–23) and bytes 8–47 carry its 40 cells.
+   UART can be connected without Wi-Fi. The VGA text never travels over SIO.
+3. On SELECT or failure, close with 62 and restore the Atari screen. After
+   a timeout, return to idle before reconnecting. Never replay typed keys.
+   There is no persistent terminal state.
+
+Native clients can bind `api.bind(a, 0x6000, 48, 'ansi_telnet', 'ansi_serial',
+'net_poll', 'terminal_key', 'net_close')`. The
+[6502 clients](../tools/build_term80.py) show the live keyboard loop.
+This BASIC probe opens and closes ANSI80 without logging in. Run it only
+from idle with the SDK listing loaded.
+
+```basic
+10 GOSUB 8000
+20 OP=86:GOSUB 8500
+30 IF ST<>1 THEN GOTO 60
+40 IF PEEK(B+7)<>86 THEN GOTO 60
+50 PRINT "ANSI VGA READY"
+60 OP=62:GOSUB 8500
+70 END
+```
+
+See the [terminal reference](../experimental/VGA/terminal.md) for supported
+sequences, colour limits and commissioning.
 
 ### TIMESYNC.COM
 

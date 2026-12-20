@@ -24,7 +24,58 @@ static void draw(bool phase){
     vga_terminal_effects(console_reverse(),phase);
     vga_render(s,console_attrs(),pos,true);
 }
+static void ansi_test(void){
+    console_size80(false);console_ansi(true);init_frame(28);
+    const uint8_t req[]={255,250,24,1,255,240};
+    for(unsigned i=0;i<sizeof req;i++)console_feed(req[i]);
+    expect("\377\372\030\000ANSI\377\360",10);
+    feed("\033[?25l\033[31;44mA\033[91;104mB\033[0mC");
+    draw(true);
+    for(unsigned col=0;col<3;col++){
+        unsigned counts[8]={0};
+        for(unsigned i=0;i<16;i++)for(unsigned j=0;j<8;j++)
+            counts[pixel(col*8+j,32+i)]++;
+        if(!col)assert(counts[1]&&counts[4]&&counts[0]);
+        if(col==1)assert(counts[1]&&counts[4]&&counts[1]+counts[4]==128);
+        if(col==2)assert(counts[7]&&counts[0]&&counts[7]+counts[0]==128);
+    }
+    feed("\033[38;5;196;48;2;0;0;255mD\033[38:2::255:0:0;48:5:21mE");
+    assert(console_attrs()[3]==ansi_pack(ansi_rgb(255,0,0),ansi_rgb(0,0,255)));
+    assert(console_attrs()[4]==console_attrs()[3]);
+    feed("\033[1;3;4;9mF\033[22;23;24;29mG");
+    assert(console_attrs()[5]==(console_attrs()[3]|BOLD|ITALIC|ATTR_UNDERLINE|STRIKE));
+    assert(console_attrs()[6]==console_attrs()[3]);
+    feed("\033[?1049hALT\033[?1049h\033[?1049lH");
+    row(0,"ABCDEFGH");assert(console_attrs()[7]==console_attrs()[3]);
+    feed("\033[0m\033[2;1H\333\334\335\336\337\304\263");
+    draw(true);
+    for(unsigned i=0;i<16;i++)for(unsigned j=0;j<8;j++){
+        assert(pixel(j,48+i)==7);
+        assert(pixel(8+j,48+i)==(i>=8?7:0));
+        assert(pixel(16+j,48+i)==(j<4?7:0));
+        assert(pixel(24+j,48+i)==(j>=4?7:0));
+        assert(pixel(32+j,48+i)==(i<8?7:0));
+        assert(pixel(40+j,48+i)==(i==7||i==8?7:0));
+        assert(pixel(48+j,48+i)==(j==3||j==4?7:0));
+    }
+    feed("\033[3;1Ha\033[3b\033[2I\033[ZX");row(2,"aaaa    X");
+    feed("\033[25;80H\033[101m \033[0m");draw(true);
+    assert(pixel(639,431)==1);
+    for(unsigned v=0;v<256;v++){
+        char seq[48];snprintf(seq,sizeof seq,"\033[1;1H\033[48;5;%um ",v);feed(seq);draw(true);
+        if(v==0||v==16)assert(pixel(0,32)==0);
+        if(v==15||v==231)assert(pixel(0,32)==7);
+    }
+    feed("\033[0m\033[2J\033[H\033[38;2;999;0;0mA\033[48;5;300mB");
+    assert(console_attrs()[0]==7&&console_attrs()[1]==7);
+    feed("\033[38;2;1;2mX");row(0,"ABX");
+    console_size80(false);console_ansi(true);console_serial(true);init_frame(29);
+    feed("\033[2J\033[H\033[1;32mSERIAL");draw(true);row(0,"SERIAL");
+    console_key(155);expect("\r",1);
+    puts("PASS ANSI Telnet, UART, RGB and indexed colours, PC blocks, REP, tabs and alternate screen");
+}
 int main(void){
+    ansi_test();
     console_size80(false);
     feed("\033[1;1HHEADER\033[2;1HAAA\033[3;1HBBB\033[4;1HCCC\033[5;1HFOOT"
          "\033[2;4r\033[?6h\033[3;1H\n");

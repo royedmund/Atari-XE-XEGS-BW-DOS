@@ -25,7 +25,10 @@ def build(dest):
         writer = hd.ImageWriter(dev)
         vga = hd.ROOT/'PICO/experimental/VGA'
         files = sorted((vga/'clients').glob('*.COM'))
-        if len(files)!=9:
+        if {src.stem for src in files} != {
+            'TERM80','TERM30','SER80','SER30','ANSI80','ANSISER',
+            'VGATEST','VGAALT','VGAPLAY','VGAMUSIC','VGAMULTI'
+        }:
             raise ValueError('Check VGA client inventory')
         for src in files+[hd.ROOT/'PICO/sdk/PICOBUS.LST']:
             folder = 'TOOLS' if src.suffix=='.LST' else 'MUSIC' if src.stem in ('VGAMULTI','VGAMUSIC','VGAPLAY') else 'COMMS'

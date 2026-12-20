@@ -681,6 +681,28 @@
     "magic": "4d455441"
   },
   {
+    "id": 86,
+    "name": "ansi_telnet",
+    "command": 113,
+    "aux1": 28,
+    "aux2": "tag",
+    "direction": 64,
+    "length": 48,
+    "timeout": 6,
+    "magic": "574631"
+  },
+  {
+    "id": 87,
+    "name": "ansi_serial",
+    "command": 113,
+    "aux1": 29,
+    "aux2": "tag",
+    "direction": 64,
+    "length": 48,
+    "timeout": 6,
+    "magic": "574631"
+  },
+  {
     "id": 90,
     "name": "fw_check",
     "command": 70,

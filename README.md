@@ -33,7 +33,7 @@ DARK
 
 | Build | Includes |
 | --- | --- |
-| **[Pico 2 W VGA trial 0.7.35](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vga-sc55.yml)** | VGAMULTI, VGAMUSIC, compatible VGAPLAY, TERM80/30, SER80/30, diagnostics, FIRST.MID, DRUMS.MID and ATARISIO.UPD |
+| **[Pico 2 W VGA trial 0.7.36](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vga-sc55.yml)** | VGAMULTI, VGAMUSIC, compatible VGAPLAY, ANSI80, ANSISER, TERM80/30, SER80/30, diagnostics, FIRST.MID, DRUMS.MID and ATARISIO.UPD |
 | [Standard Pico 2 W firmware 0.7.20](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml) | BW-DOS storage, original MIDI player, USB-MIDI and Wi-Fi |
 | [Wi-Fi clients](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi-client.yml) | Windows File Manager 1.7, PCSYNC 1.3, Atari network commands |
 | [Native Atari UI suite](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/pico-ui.yml) | MIDI tools, tutors, GAIA workstation and PICO utilities |
@@ -42,7 +42,7 @@ Back up your SD card and PICOHD.IMG. Choose the build matching your hardware and
 
 ## Atari ↔ Pico development interface
 
-[Programming guide and protocol diagram](PICO/docs/protocol.md) · [63 operation IDs](PICO/docs/protocol-calls.md) · [Atari BASIC demo](PICO/sdk/PICOBUS.LST) · [JSON registry](PICO/sdk/bus-v1.json)
+[Programming guide and protocol diagram](PICO/docs/protocol.md) · [65 operation IDs](PICO/docs/protocol-calls.md) · [Atari BASIC demo](PICO/sdk/PICOBUS.LST) · [JSON registry](PICO/sdk/bus-v1.json)
 
 Native 6502 and Atari BASIC clients share the PICO Bus v1 application interface.
 The Atari initiates SIO calls and the Pico performs the requested work. The
@@ -105,6 +105,8 @@ For the normal Atari display, retain [JUKEBOX.COM](PICO/docs/midi-jukebox.md) or
 
 ## VGA terminal and Wi-Fi
 
+The [ANSI colour terminals](PICO/experimental/VGA/terminal.md) require **VGA trial 0.7.36**. Use ANSI80.COM for Telnet or ANSISER.COM for 9600 8N1. Both use the TERM80 font, 80 × 25 layout, alternate screen and PC box graphics. The three VGA colour pins approximate extended colours with pixel patterns. The 0.7.35 R2 kit predates these clients.
+
 TERM80.COM offers 80 × 25 text and an expanded VT102-compatible subset on VGA, with Atari keyboard and session controls on composite. TERM30 uses the full 80 × 30 screen. SER80 and SER30 support a separate wired UART at 9600 8N1. The shared [VT100-style bitmap font](PICO/fonts/README.md) is used by music and terminal displays.
 
 | VGA terminal | Atari composite controls |
@@ -120,6 +122,7 @@ Use the SD root WIFI.CFG with your SSID and password. Wi-Fi starts when needed a
 | WIFISYNC / PCSYNC | Authorise file sharing and display local IP |
 | IPCONFIG / PING | Network status and connectivity |
 | TELNET / TELNET80 | Single-screen text terminal |
+| ANSI80 / ANSISER | Colour Telnet and serial terminals |
 | TERM80 / TERM30 | Pico VGA Telnet terminal |
 | SER80 / SER30 | Pico VGA wired serial terminal |
 | FTP | Download to SD TRANSFER |
