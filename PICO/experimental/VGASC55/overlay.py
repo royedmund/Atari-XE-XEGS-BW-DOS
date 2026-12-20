@@ -7,6 +7,14 @@ shutil.copyfile(here/'sc55_setup.h',root/'sc55_setup.h')
 def rep(s,a,b):
     assert s.count(a)==1,a
     return s.replace(a,b)
+# Default UI policy is source channel 1 reserved for the Yamaha.
+# Legacy MULTI and the underlying route_reset() remain unchanged.
+p=root/'multi.h';s=p.read_text()
+s=rep(s,'static bool route_cycle(unsigned c){','static inline void route_launch_default(void){route_reset();route_config[0]=ROUTE_EMT;}\nstatic bool route_cycle(unsigned c){')
+p.write_text(s)
+p=root/'sd_player.c';s=p.read_text()
+s=rep(s,'if(op==0){route_reset();return true;}','if(op==0){route_launch_default();return true;}')
+p.write_text(s)
 p=root/'sio_update_main.c';s=p.read_text()
 s=rep(s,'static atomic_uint usb_state = ATOMIC_VAR_INIT(USB_WAIT);','''static atomic_uint usb_state = ATOMIC_VAR_INIT(USB_WAIT);
 #ifdef ATARI_SD_PLAYER

@@ -85,7 +85,7 @@ The [shared font source](PICO/fonts/README.md) uses original VT100-style 7 × 9 
 
 [Automatic SC-55 setup and wiring](PICO/experimental/VGASC55/README.md) · [Build and download](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vga-sc55.yml)
 
-On VGAMULTI launch, the Pico sends two Roland GS DT1 writes to disable SC-55 receive channels for parts 1 and 10, reserving physical channel 1 for Yamaha EMT-10 piano and channel 10 for RD-6 drums. The VGA status reports transmission, and routed playback waits for setup. The existing 0.7.30 executables remain compatible; factory SC-55 Device ID 17 and Rx SysEx ON are required.
+On VGAMULTI launch, the Pico sends two Roland GS DT1 writes to disable SC-55 receive channels for parts 1 and 10, reserving physical channel 1 for Yamaha EMT-10 piano and channel 10 for RD-6 drums. The VGA status reports transmission, and routed playback waits for setup. The Yamaha is reserved exclusively for MIDI-file source channel 1 by default (EMT*); supported piano patches are translated to its native voices. The existing 0.7.30 executables remain compatible; factory SC-55 Device ID 17 and Rx SysEx ON are required.
 
 ### Global random play · VGAMUSIC and VGAMULTI (0.7.30 trial)
 

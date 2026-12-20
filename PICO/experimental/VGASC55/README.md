@@ -33,9 +33,13 @@ channels 1 and 10, respectively, if required.
 | 10 | Behringer RD-6 — GM percussion mapping |
 | 2–9 and 11–16 | Roland SC-55 — remaining melodic assignments |
 
-The Yamaha is still single-part; select EMT* on a source channel to
-reserve it, or use automatic allocation. Channel 10 mute, All 12 Yamaha
-mode and the manual routing controls remain available. Set Yamaha to
+The Yamaha is still single-part. On launch (and when T resets the
+routes), MIDI file source channel 1 is marked EMT*: only that source
+can claim the Yamaha. In the default Piano mode, supported GM piano
+patches map to EMT-10 voices; an unsupported source-1 patch falls back
+to SC-55 without handing the Yamaha to another source. Select E to
+change source policies, including another EMT* preference or AUTO. 
+Channel 10 mute, All 12 Yamaha mode and manual routing remain available. Set Yamaha to
 channel 1 (Omni OFF), RD-6 to channel 10 and use the
 [existing three-module wiring](../../docs/multi-jukebox.md). The setup
 does not change Yamaha or RD-6 settings.

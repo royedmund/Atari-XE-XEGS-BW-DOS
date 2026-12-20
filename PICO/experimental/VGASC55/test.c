@@ -51,7 +51,12 @@ int main(void){
     atomic_store(&state,SC55_PENDING);
     x=(Capture){.state=&state,.relaunch=true};
     assert(sc55_service(&state,record,delay,&x)&&atomic_load(&state)==SC55_PENDING);
-    route_reset();multi_begin(3); // default Piano mode
+    route_launch_default();
+    RouteView config[16];route_view(config,false);
+    assert(config[0].policy==ROUTE_EMT&&config[1].policy==ROUTE_AUTO);
+    multi_begin(3); // default Piano mode, source 1 exclusively reserved
+    assert(multi_send(0xc4,0,0)&&multi_send(0x94,65,100));
+    assert(parts[4].dest!=0&&parts[4].dest!=9&&owner==-1);
     assert(multi_send(0xc0,0,0)&&multi_send(0x90,60,100));
     assert(last_status==0x90&&last_note==60&&parts[0].dest==0);
     assert(multi_send(0x99,38,100)&&last_status==0x99&&last_note==40);
@@ -61,5 +66,9 @@ int main(void){
     RouteView routes[16];route_view(routes,true);
     assert(routes[0].channel==0&&routes[9].channel==9);
     assert(route_cycle(2)&&multi_end()&&!route_suppresses(0x90,60));
+    route_launch_default();multi_begin(3);
+    assert(multi_send(0xc0,73,0)&&multi_send(0x90,60,100)&&parts[0].dest!=0);
+    assert(multi_send(0x92,64,100)&&owner==-1); // unsupported patch never steals reservation
+    route_launch_default();route_view(config,false);assert(config[0].policy==ROUTE_EMT);
     puts("PASS actual Roland SC-55 DT1 USB packets, checksums, delays, failure, reconnect, once-per-launch and cancelled sessions");
 }

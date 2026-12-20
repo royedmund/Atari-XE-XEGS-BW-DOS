@@ -1,6 +1,6 @@
 # VGAMULTI.COM — multi-module VGA player (Pico 2 W trial 0.7.29)
 
-**0.7.31:** [Automatic SC-55 setup](../VGASC55/README.md) turns off receive channels for parts 1 and 10 on VGAMULTI launch. The manual SC-55 steps below apply to older firmware or verification.
+**0.7.31:** [Automatic SC-55 setup](../VGASC55/README.md) turns off receive channels for parts 1 and 10 on VGAMULTI launch. Source channel 1 is reserved for the EMT-10 by default (EMT*), including after T reset. The manual SC-55 steps below apply to older firmware or verification.
 
 
 **0.7.30:** [Global random playback kit](../VGARANDOM/README.md) selects folders and tracks across the SD MIDI tree; use its matched clients and firmware.
@@ -47,7 +47,7 @@ VGAMULTI. The client requires the matching firmware.
 | 1 / 2 | Piano / All 12 Yamaha patch modes |
 | C / B | Next / previous source channel |
 | E | Cycle the selected source policy (except channel 10) |
-| T | Reset all source policies to AUTO |
+| T | Reset to default policies (0.7.31: source 1 EMT*, others AUTO; earlier firmware: all AUTO) |
 | D | Enable / mute RD-6 percussion |
 | P / Return | Play / open selected folder |
 | Space | Stop |
