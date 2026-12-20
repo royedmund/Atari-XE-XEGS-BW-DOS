@@ -1,0 +1,118 @@
+name: VGA SC-55 automatic setup
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'PICO/experimental/VGASC55/**'
+      - 'PICO/experimental/VGARANDOM/**'
+      - 'PICO/experimental/VGAMULTI/**'
+      - 'PICO/experimental/VGA728/**'
+      - 'PICO/fonts/**'
+      - 'PICO/tools/build_vt100_font.py'
+      - 'PICO/firmware/wifi/font_vt100.h'
+      - 'PICO/experimental/VGAMUSIC/**'
+      - 'PICO/experimental/VGA726/**'
+      - 'PICO/experimental/VGA723/**'
+      - 'PICO/experimental/VGAPLAY/**'
+      - '.github/workflows/vga-sc55.yml'
+permissions:
+  contents: read
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test terminal, Atari clients and dual-screen renderer
+        run: |
+          python -m pip install py65==1.2.0
+          mkdir release
+          cc -std=c11 -Wall -Wextra -Werror PICO/tests/test_update_stage.c -o /tmp/stage
+          /tmp/stage
+          python PICO/tests/test_jukebox.py
+          python PICO/tests/test_vgaplay.py
+          python PICO/tools/build_jukebox.py release/VGAPLAY.COM --vga
+          cmp release/VGAPLAY.COM PICO/experimental/VGAPLAY/VGAPLAY.COM
+          cp -R PICO/experimental/VGA723/firmware/. PICO/firmware/
+          cp PICO/experimental/VGAPLAY/player.inc PICO/firmware/wifi/
+          git apply PICO/experimental/VGAPLAY/sio.patch
+          cp -R PICO/experimental/VGA726/firmware/. PICO/firmware/
+          sed -i -E 's/0\.7\.2[45]/0.7.26/g' PICO/firmware/wifi/player.inc
+          python PICO/experimental/VGAMUSIC/overlay.py
+          python PICO/tools/build_vt100_font.py --check
+          python PICO/experimental/VGA728/overlay.py
+          python PICO/experimental/VGAMULTI/overlay.py
+          python PICO/experimental/VGARANDOM/overlay.py
+          python PICO/experimental/VGASC55/overlay.py
+          cc -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -IPICO/firmware PICO/experimental/VGASC55/test.c -o /tmp/sc55
+          /tmp/sc55
+          cc -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -IPICO/firmware/wifi PICO/experimental/VGASC55/video.c -o /tmp/sc55-video
+          /tmp/sc55-video
+          cc -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -IPICO/firmware/wifi PICO/experimental/VGA728/video.c PICO/firmware/wifi/console.c -o /tmp/font
+          /tmp/font
+          python PICO/experimental/VGAMUSIC/build.py release/VGAMUSIC.COM --tree-random
+          cmp release/VGAMUSIC.COM PICO/experimental/VGARANDOM/VGAMUSIC.COM
+          cp PICO/experimental/VGAMUSIC/meters.png release/
+          python PICO/experimental/VGAMUSIC/test.py
+          python PICO/experimental/VGAMUSIC/build.py release/VGAMULTI.COM --multi --tree-random
+          cmp release/VGAMULTI.COM PICO/experimental/VGARANDOM/VGAMULTI.COM
+          python PICO/experimental/VGAMULTI/test.py
+          python PICO/experimental/VGARANDOM/test.py
+          python PICO/experimental/VGARANDOM/test_sd.py
+          python PICO/tests/test_jukebox_folders.py
+          cc -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -IPICO/firmware PICO/experimental/VGAMULTI/test.c -o /tmp/route
+          /tmp/route
+          cc -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -IPICO/firmware/wifi PICO/experimental/VGAMULTI/video.c -o /tmp/multi-video
+          /tmp/multi-video
+          python PICO/tests/test_multi_player.py
+          python PICO/tests/test_multi.py
+          cc -std=c11 -Wall -Wextra -Werror -IPICO/firmware PICO/experimental/VGAMUSIC/test.c -o /tmp/music
+          /tmp/music
+          cc -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -IPICO/firmware/wifi PICO/experimental/VGA726/tests/terminal.c PICO/firmware/wifi/console.c -o /tmp/terminal
+          /tmp/terminal
+          for test in wifi_console_test test_wide_delta; do
+            cc -std=c11 -Wall -Wextra -Werror -IPICO/firmware/wifi PICO/tests/$test.c PICO/firmware/wifi/console.c -o /tmp/$test
+            /tmp/$test
+          done
+          python PICO/experimental/VGA723/tests/atari.py
+          python PICO/experimental/VGA723/tests/timing.py
+          python PICO/tests/test_telnet80.py
+          cc -Wall -Wextra -Werror -fsanitize=undefined PICO/experimental/VGAPLAY/video.c -o /tmp/video
+          /tmp/video
+      - name: Install established Pico 2 W toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib ninja-build
+          git clone --depth 1 --branch 2.3.0 --recurse-submodules --shallow-submodules https://github.com/raspberrypi/pico-sdk.git "$RUNNER_TEMP/pico-sdk"
+          git clone https://github.com/elehobica/pico_fatfs.git "$RUNNER_TEMP/pico_fatfs"
+          git -C "$RUNNER_TEMP/pico_fatfs" checkout 417fca7fa519a915a7a697e3edf7b9a183243eaa
+          git -C "$RUNNER_TEMP/pico_fatfs" submodule update --init --recursive
+      - name: Build experimental trial update
+        run: |
+          export PICO_SDK_PATH="$RUNNER_TEMP/pico-sdk"
+          cmake -S PICO/firmware -B build-w -G Ninja -DPICO_BOARD=pico2_w -DPICO_FATFS_PATH="$RUNNER_TEMP/pico_fatfs" -DATARI_BUILD_UPDATER=ON -DATARI_UPDATE_FLASH=ON -DATARI_UPDATE_TBYB=ON -DATARI_DISK_WRITE=ON -DATARI_SD_PLAYER=ON -DATARI_TRACKER=ON -DATARI_FOUR_DRIVES=ON -DATARI_PICOHD=ON -DATARI_MIDIMON=ON -DATARI_GAIA_STUDIO=ON -DATARI_FILE_TRANSFER=ON -DATARI_FW_MAJOR=0 -DATARI_FW_MINOR=7 -DATARI_FW_PATCH=31 -DATARI_HD_EXPERIMENTAL_WRITE=ON -DATARI_HD_ROLLBACK_TEST=OFF -DATARI_SMF_RAW_SYSEX=OFF
+          cmake --build build-w --target atari_sio_updater
+          arm-none-eabi-size build-w/atari_sio_updater.elf
+          python3 PICO/tools/package_wifi.py build-w/atari_sio_updater.bin release/ATARISIO.UPD
+          python3 -c "from pathlib import Path; assert Path('release/ATARISIO.UPD').read_bytes()[:12]==b'ATUP2350\x00\x07\x1f\x01'"
+          cp PICO/experimental/VGA723/*.COM release/
+          cp PICO/experimental/VGA728/README.md release/VT100-FONT.md
+          cp PICO/experimental/VGASC55/README.md release/README.md
+          cp PICO/experimental/VGARANDOM/README.md release/RANDOM.md
+          cp PICO/experimental/VGAMULTI/README.md release/VGAMULTI.md
+          cp PICO/experimental/VGAMULTI/preview.png release/preview.png
+          cp PICO/experimental/VGAMULTI/music-preview.png release/music-preview.png
+          cp PICO/experimental/VGA728/*.png release/
+          cp PICO/fonts/README.md release/FONT.md
+          cp PICO/experimental/VGAMUSIC/README.md release/VGAMUSIC.md
+          cp PICO/experimental/VGA726/README.md release/VT102.md
+          cp PICO/experimental/VGA723/README.txt release/VGA-WIRING.txt
+          cd release && sha256sum *.COM ATARISIO.UPD > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VGAMULTI-SC55-0731
+          path: release/
+          if-no-files-found: error

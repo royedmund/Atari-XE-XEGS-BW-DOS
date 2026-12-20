@@ -1,5 +1,8 @@
 # VGAMULTI.COM — multi-module VGA player (Pico 2 W trial 0.7.29)
 
+**0.7.31:** [Automatic SC-55 setup](../VGASC55/README.md) turns off receive channels for parts 1 and 10 on VGAMULTI launch. The manual SC-55 steps below apply to older firmware or verification.
+
+
 **0.7.30:** [Global random playback kit](../VGARANDOM/README.md) selects folders and tracks across the SD MIDI tree; use its matched clients and firmware.
 
 

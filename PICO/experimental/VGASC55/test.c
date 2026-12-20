@@ -1,0 +1,65 @@
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include "sc55_setup.h"
+typedef struct {unsigned count,waits,fail;uint8_t packets[8][4];atomic_uint *state;bool cancel,relaunch;} Capture;
+static bool record(uint8_t cin,uint8_t a,uint8_t b,uint8_t c,void *ctx){
+    Capture *x=ctx;
+    unsigned n=x->count++;
+    if(x->fail&&x->count==x->fail)return false;
+    assert(n<8);
+    x->packets[n][0]=cin;x->packets[n][1]=a;x->packets[n][2]=b;x->packets[n][3]=c;
+    return true;
+}
+static void delay(unsigned ms,void *ctx){
+    Capture *x=ctx;
+    assert(ms>=20);x->waits++;
+    if(x->cancel)atomic_store(x->state,SC55_NONE);
+    if(x->relaunch)atomic_store(x->state,SC55_PENDING);
+}
+static unsigned last_status,last_note;
+static bool otg_send(unsigned cin,unsigned st,unsigned a,unsigned b,bool verbose){
+    (void)b;(void)verbose;assert(cin==st>>4);last_status=st;last_note=a;return true;
+}
+#include "multi.h"
+int main(void){
+    const uint8_t exact[8][4]={
+        {4,0xf0,0x41,0x10},{4,0x42,0x12,0x40},{4,0x11,0x02,0x10},{6,0x1d,0xf7,0},
+        {4,0xf0,0x41,0x10},{4,0x42,0x12,0x40},{4,0x10,0x02,0x10},{6,0x1e,0xf7,0}
+    };
+    for(unsigned s=SC55_NONE;s<=SC55_FAILED;s++){
+        assert(sc55_can_play(s,true)==(s==SC55_SENT));
+        assert(sc55_can_play(s,false)==(s!=SC55_PENDING&&s!=SC55_SENDING));
+    }
+    atomic_uint state=ATOMIC_VAR_INIT(SC55_NONE);
+    Capture x={.state=&state};
+    assert(sc55_service(&state,record,delay,&x)&&x.count==0);
+    atomic_store(&state,SC55_PENDING);assert(sc55_busy(atomic_load(&state)));
+    assert(sc55_service(&state,record,delay,&x));
+    assert(x.count==8&&x.waits==2&&!memcmp(x.packets,exact,sizeof exact));
+    assert(atomic_load(&state)==SC55_SENT&&!sc55_busy(atomic_load(&state)));
+    assert(sc55_service(&state,record,delay,&x)&&x.count==8);
+    sc55_reconnect(&state);assert(atomic_load(&state)==SC55_PENDING);
+    x=(Capture){.state=&state,.fail=4};
+    assert(!sc55_service(&state,record,delay,&x)&&x.count==4&&x.waits==0);
+    assert(atomic_load(&state)==SC55_FAILED);
+    assert(sc55_service(&state,record,delay,&x)&&x.count==4);
+    sc55_reconnect(&state);assert(atomic_load(&state)==SC55_PENDING);
+    x=(Capture){.state=&state,.cancel=true};
+    assert(sc55_service(&state,record,delay,&x)&&atomic_load(&state)==SC55_NONE);
+    sc55_reconnect(&state);assert(atomic_load(&state)==SC55_NONE);
+    atomic_store(&state,SC55_PENDING);
+    x=(Capture){.state=&state,.relaunch=true};
+    assert(sc55_service(&state,record,delay,&x)&&atomic_load(&state)==SC55_PENDING);
+    route_reset();multi_begin(3); // default Piano mode
+    assert(multi_send(0xc0,0,0)&&multi_send(0x90,60,100));
+    assert(last_status==0x90&&last_note==60&&parts[0].dest==0);
+    assert(multi_send(0x99,38,100)&&last_status==0x99&&last_note==40);
+    assert(multi_send(0xc1,73,0)&&multi_send(0x91,72,100));
+    assert(parts[1].dest!=0&&parts[1].dest!=9);
+    // The public manual policy entry points remain intact.
+    RouteView routes[16];route_view(routes,true);
+    assert(routes[0].channel==0&&routes[9].channel==9);
+    assert(route_cycle(2)&&multi_end()&&!route_suppresses(0x90,60));
+    puts("PASS actual Roland SC-55 DT1 USB packets, checksums, delays, failure, reconnect, once-per-launch and cancelled sessions");
+}
