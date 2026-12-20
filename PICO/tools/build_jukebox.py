@@ -49,7 +49,8 @@ def bordered_display(p):
     else:raise ValueError('Missing panel font')
     return bytes(raw)+seg(0x8700,strips)
 
-def build():
+def build(vga=False):
+    if vga:import vgaplay as vg
     a=ASM(0x4000)
     L,E,A,I=a.label,a.e,a.a,a.i
     def ld(v):A(0xad,v)
@@ -65,7 +66,10 @@ def build():
     def inc(v):A(0xee,v)
     def at(y,x):return SCREEN+40*y+x
     def ret():E(0x60)
-    def status(s):txt(12,2,s.ljust(17))
+    def status(s):
+        txt(12,2,s.ljust(17))
+        if vga and s in vg.STATES:
+            put('state_v',vg.STATES.index(s))
     def checkdir():require();ld(BUF+4);ne('fault')
     def cmd(op,n=0):
         put('op',op);I(0xa9,n);call('catalog');checkdir()
@@ -95,6 +99,9 @@ def build():
     line(17,2,'F FOLDERS   U UP   R RANDOM   L LOOP',True)
     line(18,2,'S SKIP      D DRUMS         ESC EXIT',True)
     regs=[0x22f,0x230,0x231,0x2f3,0x2f4,0x2c5,0x2c6,0x2c8,0x26f,*range(0x2c0,0x2c4)]
+    if vga:
+        regs.extend([0x2c4,0x2c7])
+        screen[:40]=bytes(c|128 for c in ui.title('VGAPLAY / MIDI ACTIVITY','1.0'))
     L('start');E(0xd8);ld(0x22f);I(0x29,12);eq('setup');ret()
     L('setup')
     for i,v in enumerate(regs):ld(v);A(0x8d,'saved',i)
@@ -104,6 +111,10 @@ def build():
         put(0x2c0+k,c);put(0xd000+k,57+16*k);put(0xd008+k,1)
     put(0xd01d,2);put(0x22f,58);call('frame')
     call('pico_midi_peaks');require();ld(BUF+7);case(2,'busy');ld(BUF+4);case(3,'busy');case(1,'busy')
+    if vga:
+        I(0xa9,86);I(0xa2,250);call('vga');I(0xc9,1);ne('upgrade')
+        ld(0x7104);I(0xc9,250);ne('upgrade')
+        put('vga_open',1)
     call('pico_profile_current');call('device')
     put('op',1);I(0xa9,0);call('catalog');I(0xc9,1);ne('upgrade')
     ld(BUF+4);ne('fault');ld(BUF+7);I(0x29,4);ne('folders');go('tracks')
@@ -137,18 +148,26 @@ def build():
         call('point');I(0xa9,0);A(0xec,'selected');E(0xd0,2);I(0xa9,128);st('inverse')
         I(0xa0,17);L(tag);L(tag+'read');A(0xb9,CACHE);A(0x0d,'inverse');A(0x99,addr);E(0x88);a.r(0x10,tag);go(tag+'end')
         L(tag+'empty');txt(4+row,21,' '*18);L(tag+'end');inc('idx')
+    if vga:
+        ld('selected');I(0xa2,252);call('vga');require()
     go('main')
     L('point')
     for b,label in enumerate(['low','high']):
         A(0xbd,label)
         for t in ['writer','reader']+['row'+str(k)+'read' for k in range(6)]:A(0x8d,t,b+1)
     ret()
-    L('main');call('frame');put(0x4d,0);ld(CH);E(0xaa);put(CH,255);E(0x8a)
+    L('main')
+    if vga:
+        call('options')
+        ld('state_v');A(0xcd,'previous_v');a.r(0xf0,'clean_v')
+        st('previous_v');I(0xa2,254);call('vga');require()
+        L('clean_v')
+    call('frame');put(0x4d,0);ld(CH);E(0xaa);put(CH,255);E(0x8a)
     for k,t in [(28,'exit'),(33,'stop'),*ui.vertical_keys('prev','next'),(10,'play'),(12,'play'),(0,'loopkey'),(40,'randkey'),(62,'skipkey'),(56,'browse'),(11,'up'),(58,'drums')]:case(k,t)
     for k,n in zip([31,30,26,24,29],[1,2,3,4,8]):case(k,'dev'+str(n))
     L('poll');ld('phase');eq('main');case(4,'wait')
     call('pico_midi_peaks');require();ld('phase');case(1,'choose');case(2,'launch')
-    ld(BUF+4);case(6,'bad');case(4,'done');call('meter');ld(RTC);E(0x38);A(0xed,'last');I(0xc9,12);br(0x90,'main')
+    ld(BUF+4);case(6,'bad');case(4,'done');call('analyse' if vga else 'meter');ld(RTC);E(0x38);A(0xed,'last');I(0xc9,12);br(0x90,'main')
     ld(RTC);st('last');call('time');go('main')
     L('browse');ld('phase');ne('poll');ld('child');ne('parent');ld('view');ne('tracks');go('folders')
     L('up');ld('phase');ne('poll');ld('child');eq('main')
@@ -167,7 +186,9 @@ def build():
     L('send');ld('mute');ne('muted');call('pico_midi_play');go('sent')
     L('muted');call('pico_midi_play_no_drums')
     L('sent');require();ld(BUF+4);case(3,'live');case(4,'live');go('bad')
-    L('live');put('errors',0);put('phase',3);status('PLAYING');call('time');go('main')
+    L('live');put('errors',0);put('phase',3);status('PLAYING')
+    if vga:call('visual')
+    call('time');go('main')
     L('done');ld(BUF+7);I(0xc9,3);ne('main');call('clear');put('fill',20);call('bar');status('FINISHED')
     L('advance');inc('pos');ld('pos');A(0xcd,'count');br(0x90,'request');ld('loop');ne('wrap')
     A(0xce,'pos');put('phase',0);go('main')
@@ -209,7 +230,9 @@ def build():
     L('unknown');txt(2,9,'SELECT 1-5      ');ret()
     for name in ['GAIA','SC55','FB01','EMT10','GM']:
         L('desc'+name);I(0xa2,57);L('cmp'+name);A(0xbd,BUF+10);A(0xdd,'def'+name);ne('mismatch');E(0xca);a.r(0x10,'cmp'+name)
-        txt(2,9,models[name]['label'][:16].ljust(16));ret()
+        txt(2,9,models[name]['label'][:16].ljust(16))
+        if vga:I(0xa9,d['id']);I(0xa2,255);call('vga')
+        ret()
         L('def'+name);E(*record(models[name]))
     L('mismatch');txt(2,9,'PROFILE MISMATCH');ret()
     L('resetbar');txt(12,19,'  ');txt(12,24,'--:-- / --:--');put('fill',0);go('bar')
@@ -239,7 +262,13 @@ def build():
         for i in range(3):A(0x99,base+i)
         E(0xe8);I(0xe0,13);a.r(0xd0,'slice'+str(sprite))
     ret()
-    L('clear');I(0xa2,0);I(0xa9,0);L('wipe')
+    L('clear')
+    if vga:
+        for reg,value in [*panel.PALETTE,(0x230,0),(0x231,DL>>8)]:put(reg,value)
+        I(0xa2,0);I(0xa9,0);L('blank_v')
+        for off in (0,256,512,544):A(0x9d,vg.BARS+off)
+        E(0xe8);a.r(0xd0,'blank_v')
+    I(0xa2,0);I(0xa9,0);L('wipe')
     for i in range(4):A(0x9d,PM+1024+i*256)
     E(0xe8);a.r(0xd0,'wipe');I(0xa2,15);L('zero');A(0x9d,'level');E(0xca);a.r(0x10,'zero');ret()
     L('glyph');I(0xc9,97);a.r(0x90,'print');I(0xc9,123);a.r(0xb0,'print');I(0x29,223)
@@ -249,11 +278,17 @@ def build():
     L('number');I(0xa2,16);L('tens');I(0xc9,10);a.r(0x90,'ones');I(0xe9,10);E(0xe8);go('tens')
     L('ones');E(0x18);I(0x69,16);ret()
     L('busy');status('PLAYER BUSY');go('hold')
-    L('upgrade');status('NEED FW 0.7.18');go('hold')
+    L('upgrade');status('NEED VGA 0.7.24' if vga else 'NEED FW 0.7.18');go('hold')
     L('fault');status('SIO / SD ERROR');call('pico_midi_stop')
-    L('hold');txt(16,2,'ESC RETURN TO DOS'.ljust(37));L('holdkey');ld(CH);I(0xc9,28);ne('holdkey');go('restore')
+    L('hold')
+    if vga:call('clear')
+    txt(16,2,'ESC RETURN TO DOS'.ljust(37));L('holdkey');ld(CH);I(0xc9,28);ne('holdkey');go('restore')
     L('exit');ld('phase');eq('restore');call('pico_midi_stop');require()
-    L('restore');put(0x22f,0);call('frame');put(0xd01d,0)
+    L('restore')
+    if vga:
+        ld('vga_open');eq('closed_v');I(0xa9,0);I(0xa2,251);call('vga')
+        L('closed_v')
+    put(0x22f,0);call('frame');put(0xd01d,0)
     for i in range(4):put(0xd000+i,0);put(0xd008+i,0);put(0xd00d+i,0)
     for i,v in reversed(list(enumerate(regs))):A(0xad,'saved',i);st(v)
     put(CH,255);call('frame');ret()
@@ -272,8 +307,12 @@ def build():
     L('saved');E(*bytes(len(regs)));L('level');E(*bytes(16));L('order');E(*range(64))
     for v in 'view child count pos idx selected inverse errors phase mute fill last lo hi op loop random skip limit'.split():
         L(v);E(int(v=='skip'))
+    if vga:
+        L('state_v');E(0)
+        L('previous_v');E(255)
+        vg.emit(a)
     code=p.finish()
     assert a.base+len(code)<BUF
-    return b'\xff\xff'+seg(a.base,code)+seg(PM,bytes(2048))+seg(SCREEN,screen)+bordered_display(p)+seg(0x2e0,b'\x00\x40'),a.labels
+    return b'\xff\xff'+seg(a.base,code)+seg(PM,bytes(2048))+seg(SCREEN,screen)+bordered_display(p)+(vg.display(SCREEN)+vg.glyphs() if vga else b"")+seg(0x2e0,b'\x00\x40'),a.labels
 if __name__=='__main__':
-    data,_=build();Path(sys.argv[1]).parent.mkdir(parents=True,exist_ok=True);Path(sys.argv[1]).write_bytes(data);print('JUKEBOX 2.3',len(data))
+    data,_=build(vga='--vga' in sys.argv);Path(sys.argv[1]).parent.mkdir(parents=True,exist_ok=True);Path(sys.argv[1]).write_bytes(data);print('VGAPLAY 1.0' if '--vga' in sys.argv else 'JUKEBOX 2.3',len(data))

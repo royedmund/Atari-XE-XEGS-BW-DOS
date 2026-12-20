@@ -1,0 +1,88 @@
+--- a/PICO/firmware/sio_update_main.c
++++ b/PICO/firmware/sio_update_main.c
+@@ -20,6 +20,7 @@
+ #endif
+ #ifdef ATARI_SD_PLAYER
+ #include "sd_player.h"
++#include "vga.h"
+ #endif
+ #endif
+ #ifdef ATARI_USB_SCALE
+@@ -463,6 +464,7 @@
+             checksum(frame, 4) != frame[4])
+             continue;
+ #ifdef ATARI_WIFI
++        if(frame[0]!=MIDI_DEVICE || !midi_command(frame[1]))vg_close();
+         /* Explicit PC upload maintenance session: do not start SIO operations
+          * (including MIDI/flash) while the staging file is open. */
+         /* PCSYNC's single private command remains available while ordinary
+@@ -676,8 +678,18 @@
+ #ifdef ATARI_TRACKER
+         if(frame[1]==0x4d){ /* M: counter and selected GM instrument */
+             uint8_t reply[40];
++            if(frame[3]>=250){
++                command_ack(early_ack);
++                sleep_us(1000);
++                if(!vg_control(frame[3],frame[2])){send_byte(0x45);continue;}
++                memset(reply,0,sizeof reply);memcpy(reply,"META",4);
++                reply[4]=frame[3];reply[5]=frame[2];
++                send_byte(0x43);sleep_us(1000);
++                send_bytes(reply,sizeof reply);send_byte(checksum(reply,sizeof reply));continue;
++            }
+             if(frame[3]||frame[2]<1||frame[2]>16){command_reject(early_ack);continue;}
+             mp_metadata_reply(frame[2],reply);
++            vg_time(reply);
+             command_ack(early_ack);sleep_us(1000);send_byte(0x43);sleep_us(1000);
+             send_bytes(reply,sizeof reply);send_byte(checksum(reply,sizeof reply));continue;
+         }
+@@ -698,7 +710,7 @@
+                 command_reject(early_ack); continue;
+             }
+             command_ack(early_ack);
+-            if(op)mp_browser_reply(op,index,reply);
++            if(op){mp_browser_reply(op,index,reply);vg_directory(op,index,reply);}
+             else{
+                 if(!index)mp_directory_refresh();
+                 mp_directory_reply(index,reply);
+diff --git a/PICO/firmware/wifi/vga.c b/PICO/firmware/wifi/vga.c
+index 9d7f6b6..d93024c 100644
+--- a/PICO/firmware/wifi/vga.c
++++ b/PICO/firmware/wifi/vga.c
+@@ -71,7 +71,7 @@ void vga_render(const uint8_t *cells,const uint8_t *attrs,unsigned cursor,bool l
+                    mode>=25?"640 x 480":mode>=23?"80 x 30":"80 x 25");
+             line(1,6,mode>=25?"  VIDEO DIAGNOSTICS":(mode==22||mode==24)?"  SERIAL     9600 8N1":"  TELNET     Wi-Fi",false);
+             line(28,live?2:3,live?"  ONLINE":mode>=25?"  LOCAL COLOUR TEST":"  READY     /     Connect from the Sony CRT",false);
+-            banner(29,"SELECT  Exit to BW-DOS","PICO 2 W 0.7.23");
++            banner(29,"SELECT  Exit to BW-DOS","PICO 2 W 0.7.24");
+         }
+         if(!live)pattern();
+     }
+@@ -82,6 +82,7 @@ void vga_render(const uint8_t *cells,const uint8_t *attrs,unsigned cursor,bool l
+         if(previous[i]!=v){cell((full?0:2)+i/80,i%80,c,attr);previous[i]=v;}
+     }
+ }
++#include "player.inc"
+ static void init_frame(unsigned cmd){
+     mode=cmd;last_live=-1;
+     for(unsigned y=0;y<525;y++){
+@@ -90,7 +91,7 @@ static void init_frame(unsigned cmd){
+         unsigned low=vs;
+         syncs[y]=idle|(low<<2)|(idle<<4);
+     }
+-    vga_render(NULL,NULL,2400,false);
++    if(cmd!=27)vga_render(NULL,NULL,2400,false);else memset(pixels,0,sizeof pixels);
+ }
+ #ifndef HOST_VIDEO
+ #include "pico/stdlib.h"
+diff --git a/PICO/firmware/wifi/vga.h b/PICO/firmware/wifi/vga.h
+index 9179d0f..ffe8a79 100644
+--- a/PICO/firmware/wifi/vga.h
++++ b/PICO/firmware/wifi/vga.h
+@@ -4,3 +4,7 @@
+ bool vga_start(unsigned mode);
+ void vga_stop(void);
+ void vga_render(const uint8_t *cells,const uint8_t *attrs,unsigned cursor,bool live);
++bool vg_control(unsigned op,unsigned value);
++void vg_close(void);
++void vg_directory(unsigned op,unsigned n,const uint8_t *r);
++void vg_time(const uint8_t *r);
