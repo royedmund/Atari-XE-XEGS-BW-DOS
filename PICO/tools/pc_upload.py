@@ -24,6 +24,21 @@ def exchange(port, command, expected=b"OK"):
             break
         time.sleep(0.05)
     if expected is not None and reply != expected:
+        if command.startswith(("PUT UPDATE ", "PUTR UPDATE ")) and (reply==b"ERR STAGE" or reply.startswith(b"ERR STAGE FATFS ")):
+            reason = "Could not create UPDATE/SERPART.TMP. A previous partial upload may still exist."
+            if reply.startswith(b"ERR STAGE FATFS "):
+                reason = {
+                    b"1": "SD card I/O error. Back up and check the card before retrying.",
+                    b"5": "Check that UPDATE exists on the physical SD card.",
+                    b"7": "Access denied. Check the UPDATE folder and free space.",
+                    b"8": "All staging names are occupied. Back up the temporary files.",
+                    b"10": "The SD card is write protected.",
+                    b"16": "SD file locked. Close other sessions.",
+                    b"18": "Too many files open on the Pico.",
+                }.get(reply.split()[3] if len(reply.split())>3 else b"", "The Pico reported an SD filesystem error.")
+            raise RuntimeError(f"{command.split()[0]}: {reply.decode('ascii','replace')}\n{reason}\n"
+                               "Exit sharing and power down before inspecting the physical SD card. "
+                               "Keep ATARISIO.UPD and SERPART.BAK intact.")
         raise RuntimeError(f"{command.split()[0]}: {reply.decode('ascii', 'replace') or 'timeout'}")
     return reply
 

@@ -5,6 +5,7 @@
 #include "pico/stdlib.h"
 #include "pc_sync_state.h"
 #include "ff.h"
+#include "update_stage.h"
 #include "pc_files.h"
 #include "xfer_name.h"
 #include "transfer_dir.h"
@@ -298,7 +299,13 @@ static void command(char *request,bool allowed){
         if(st!=FR_OK&&st!=FR_NO_FILE){say("ERR SD\n");return;}
         replace=st==FR_OK;
         if(f_stat(backup,&info)!=FR_NO_FILE){say("ERR RECOVERY\n");return;}
-        if(f_open(&file,temp,FA_WRITE|FA_CREATE_NEW)!=FR_OK){say("ERR STAGE\n");return;}
+        if(updating){
+            FRESULT result=open_update_stage(&file,temp);
+            if(result!=FR_OK){
+                snprintf(network_reply,544,"ERR STAGE FATFS %u %s\n",(unsigned)result,temp);
+                return;
+            }
+        }else if(f_open(&file,temp,FA_WRITE|FA_CREATE_NEW)!=FR_OK){say("ERR STAGE\n");return;}
         if(updating)fw_invalidate_package();
         if(patch_handoff){hd_patch_unit=hd_unit;hd_unit=0;} /* active below retains exclusive ownership */
         size=len;offset=0;want_crc=hash;crc=UINT32_MAX;active=true;touch();

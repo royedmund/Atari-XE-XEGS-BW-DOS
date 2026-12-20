@@ -22,3 +22,11 @@ Older firmware lacks the Pico-side check. The updated manager checks PCSYNC even
 The Pico accepts only READY with an Atari heartbeat less than ten seconds old. PC queries cannot renew it. The manager checks before upload, during longer transfers and before END. The Pico checks before opening the stage, during transfer and after flushing it, before replacing the previous file. An expired lease cancels the temporary upload. Wi-Fi also has a separate three-second application lease.
 
 After a failure check the package version before installing anything. An old package may still be present. If the final response was lost, verify the outcome before retrying. For an SD or recovery error, inspect the card and backups before further writes. There is no automatic retry or remote flash command.
+
+## PUT or PUTR reports ERR STAGE
+
+The Pico failed to create a temporary file before accepting package data. PUTR permits replacement of ATARISIO.UPD only after transfer checks pass. It does not grant permission to overwrite an existing temporary file.
+
+Exit sharing with SELECT when idle. With power off, remove the physical SD card and back it up. Inspect UPDATE, including hidden files. If SERPART.TMP is a leftover regular file, move it to the PC for safekeeping. Leave SERPART.BAK and ATARISIO.UPD intact. If a backup file is present, resolve recovery before attempting another update. Check free space and write protection. Do not start PICOUPD on the assumption that a failed upload succeeded.
+
+The VGAPLAY 0.7.25 build tries UPD00001.TMP through UPD00003.TMP only when FatFs reports that a staging name already exists. It never truncates those files. Other failures return the FatFs result and path. To install this fix on a board that cannot stage via Wi-Fi, use a backed-up card and copy the newer verified package directly to UPDATE/ATARISIO.UPD with power off. Keep a PC copy of the preceding package. Reinsert the card and check the proposed version in PICOUPD before confirming.

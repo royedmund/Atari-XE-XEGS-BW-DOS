@@ -124,7 +124,7 @@ def require_sync_ready(port):
 
 def main(local_home=None):
     agent="WIFISYNC"
-    root=tk.Tk();root.title("PICO / Wi-Fi File Manager 1.6");root.geometry("1000x610")
+    root=tk.Tk();root.title("PICO / Wi-Fi File Manager 1.7");root.geometry("1000x610")
     port=tk.StringVar(value=last_address())
     import os
     home=pathlib.Path(r"D:\downloads") if os.name=="nt" else pathlib.Path.cwd()/"TRANSFER"
@@ -132,7 +132,7 @@ def main(local_home=None):
     try:home.mkdir(parents=True,exist_ok=True)
     except OSError:pass  # Report the unavailable folder in the local pane.
     folder=tk.StringVar(value=str(home))
-    pico_header(root,'WI-FI','PICO 2 W   /   BW-DOS 1.5   /   CLIENT 1.6')
+    pico_header(root,'WI-FI','PICO 2 W   /   BW-DOS 1.5   /   CLIENT 1.7')
     status=tk.StringVar(value="Start PCSYNC or WIFISYNC, check the Pico IP and click Connect.");progress=tk.DoubleVar()
     events=queue.Queue();busy=False;drag=None;session_ready=False
     top=ttk.Frame(root,padding=8);top.pack(fill="x")

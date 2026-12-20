@@ -95,7 +95,7 @@ bool vg_control(unsigned op,unsigned value){
         text_v(21,55,1,7,"/");
         line(26,6,"   P / RETURN  Play or open     SPACE  Stop     - / =  Previous / next",false);
         line(27,7,"   F  Tracks / folders          U  Parent       ESC    Exit to BW-DOS",false);
-        line(29,6,"   ATARI  /  16-channel MIDI activity                         PICO 2 W  0.7.24",true);
+        line(29,6,"   ATARI  /  16-channel MIDI activity                         PICO 2 W  0.7.25",true);
         return true;
     }
     if(!jukebox)return false;

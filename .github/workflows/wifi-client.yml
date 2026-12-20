@@ -32,6 +32,8 @@ jobs:
       - run: |
           $app = Start-Process -FilePath .\dist\PicoSIO-WiFi.exe -ArgumentList "--smoke-test" -Wait -PassThru
           if ($app.ExitCode -ne 0) { throw "GUI failed" }
+          python PICO/tests/test_pc_upload.py
+          if ($LASTEXITCODE -ne 0) { throw "Upload tests failed" }
           python PICO/tests/test_pc_sync.py
           if ($LASTEXITCODE -ne 0) { throw "PCSYNC test failed" }
           python PICO/tests/test_wifi.py

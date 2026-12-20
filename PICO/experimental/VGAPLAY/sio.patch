@@ -53,7 +53,7 @@ index 9d7f6b6..d93024c 100644
              line(1,6,mode>=25?"  VIDEO DIAGNOSTICS":(mode==22||mode==24)?"  SERIAL     9600 8N1":"  TELNET     Wi-Fi",false);
              line(28,live?2:3,live?"  ONLINE":mode>=25?"  LOCAL COLOUR TEST":"  READY     /     Connect from the Sony CRT",false);
 -            banner(29,"SELECT  Exit to BW-DOS","PICO 2 W 0.7.23");
-+            banner(29,"SELECT  Exit to BW-DOS","PICO 2 W 0.7.24");
++            banner(29,"SELECT  Exit to BW-DOS","PICO 2 W 0.7.25");
          }
          if(!live)pattern();
      }

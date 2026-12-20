@@ -2,7 +2,7 @@
 
 **Atari XL/XE/XEGS with Raspberry Pi Pico 2 W** · BW-DOS 1.5, SIO storage, USB-MIDI and Wi-Fi networking.
 
-**Pico 2 W release candidate 0.7.19** · Windows Wi-Fi File Manager 1.6 · PCSYNC 1.3 · PICOBUS 1.1. The previous 0.7.6 build demonstrated wireless D2 installation on hardware. Test this release on a backed-up system.
+**Pico 2 W release candidate 0.7.19** · Windows Wi-Fi File Manager 1.7 · PCSYNC 1.3 · PICOBUS 1.1. The previous 0.7.6 build demonstrated wireless D2 installation on hardware. Test this release on a backed-up system.
 
 [Multi Jukebox 1.0 and firmware 0.7.19](PICO/docs/multi-jukebox.md) · [Previous release 0.7.18](PICO/docs/release-0718.md)
 
@@ -43,7 +43,7 @@ Use a spare Pico 2 W and a backed-up SD copy for commissioning. The Windows clie
 
 Use the [Windows and Atari clients](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi-client.yml)
 with [Pico 2 W firmware 0.7.19](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml).
-Windows versions 1.1 to 1.6 use the same WF2 protocol. Upgrading from 0.7.6 only requires the new firmware. Replace PICOBUS.COM in D2:>TOOLS for the updated dashboard.
+Windows versions 1.1 to 1.7 use the same WF2 protocol. Upgrading from 0.7.6 only requires the new firmware. Replace PICOBUS.COM in D2:>TOOLS for the updated dashboard.
 
 1. Back up the card. For a first client installation, power off and copy the newer ATARISIO.UPD into the
    physical SD UPDATE folder. In the offline PICOHD File Manager, replace
@@ -77,7 +77,7 @@ writes. Use the backed-up image if recovery is required.
 
 ### VGAPLAY dual-screen MIDI jukebox (experimental)
 
-[VGAPLAY.COM and Pico 2 W test instructions](PICO/experimental/VGAPLAY/README.md) · [Build and download the matched 0.7.24 kit](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vgaplay.yml)
+[VGAPLAY.COM and Pico 2 W test instructions](PICO/experimental/VGAPLAY/README.md) · [Build and download the matched 0.7.25 kit](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vgaplay.yml)
 
 The Pico draws the track browser, playback options and clock on VGA. During playback the Atari draws 16 colour bars on composite from the strongest MIDI Note On velocity per channel since the last SIO poll. Keep VGAPLAY running. The original JUKEBOX and standard firmware build remain available separately.
 
@@ -251,7 +251,7 @@ The Pico 2 W uses UART0 for Atari SIO. The Windows client connects over the loca
 
 ### Windows development and file management
 
-- Windows Wi-Fi File Manager 1.6 connects to the IPv4 address shown by PCSYNC or WIFISYNC.
+- Windows Wi-Fi File Manager 1.7 connects to the IPv4 address shown by PCSYNC or WIFISYNC.
 - Browse, drag and drop, verify installed files or back up a partition.
 - Native BW-DOS browsing and downloads for D1–D4 and optional D8 using validated file maps and CRC-checked sector reads.
 - Experimental direct native D2–D4 file creation and overwrite in existing directories, including directory expansion; identical-file uploads skip filesystem modification.

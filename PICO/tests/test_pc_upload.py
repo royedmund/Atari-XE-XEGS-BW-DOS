@@ -92,6 +92,19 @@ class TestUpload(unittest.TestCase):
                 self.assertEqual(port.commands[-2:],["SYNCSTATUS","ABORT"])
                 self.assertNotIn("END",port.commands)
                 self.assertEqual(any(c.startswith("DATA ") for c in port.commands),clock==0)
+    def test_stage_errors(self):
+        for prefix in ("PUT","PUTR"):
+            for reply,hint in [(b"ERR STAGE","SERPART.TMP"),(b"ERR STAGE FATFS 7 0:/UPDATE/SERPART.TMP","free space"),
+                               (b"ERR STAGE FATFS 8 0:/UPDATE/UPD00003.TMP","occupied")]:
+                port=Port()
+                with patch.object(port,"readline",return_value=reply):
+                    with self.assertRaisesRegex(RuntimeError,hint):
+                        pc.exchange(port,prefix+" UPDATE ATARISIO.UPD 4144 00000000")
+                self.assertEqual(len(port.commands),1)
+        for area in ("HDPATCH","MIDI","TRANSFER"):
+            with patch.object(Port,"readline",return_value=b"ERR STAGE"):
+                with self.assertRaisesRegex(RuntimeError,"^PUT: ERR STAGE$"):
+                    pc.exchange(Port(),"PUT "+area+" TEST.COM 1 00000000")
     def test_bad_name(self):
         with self.assertRaises(ValueError):pc.upload(Port(),"missing","../BAD")
 if __name__=="__main__":unittest.main()
