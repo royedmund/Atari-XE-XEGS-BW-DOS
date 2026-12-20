@@ -4,6 +4,22 @@ Treat documentation and compatibility as part of each feature. Read the
 [PICO Bus guide](PICO/docs/protocol.md) and [UI conventions](PICO/docs/pico-ui.md)
 before extending the platform.
 
+## Atari–Pico communication and process documentation
+
+Document every new or changed exchange in the same change as its implementation.
+This includes startup and shutdown, disk SIO, background work, protected
+maintenance commands and workflows built from existing calls, even when
+no public SDK ID changes. Link the relevant service document from the
+[PICO Bus guide](PICO/docs/protocol.md) so each detail has one authoritative home.
+
+For multi-step processes, show who initiates each step, what runs on each
+device, the request and reply order, state transitions and how completion
+is verified. Where applicable, describe polling, timeouts, safe retries,
+cancellation, recovery after a lost reply or reset, and any persistent effects.
+Identify which actions require local confirmation and which are available
+to native or BASIC clients. Keep protected operations out of the public
+dispatcher. If an existing description still applies, reference it.
+
 ## Definition of done for new functions
 
 - Check the [operation catalogue](PICO/docs/protocol-calls.md) and shared libraries first.
