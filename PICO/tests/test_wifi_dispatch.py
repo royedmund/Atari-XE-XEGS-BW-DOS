@@ -17,14 +17,23 @@ static uint64_t mock_time;
 typedef unsigned FIL,FRESULT,UINT;
 typedef struct {unsigned fattrib;} FILINFO;
 enum {FR_OK,FR_NO_FILE,AM_DIR,AM_HID,AM_RDO,AM_SYS};
-#define f_open(...) 1
+#include <string.h>
+enum { FR_EXIST=8, FA_WRITE=2, FA_CREATE_NEW=4, FA_READ=1 };
+static bool updates;
+static unsigned opens,renames,unlinks,collision_count,open_error;
+static FRESULT mock_open(const char *path,unsigned flags){
+    assert(flags==(FA_WRITE|FA_CREATE_NEW));
+    assert(!strcmp(path,opens?"0:/UPDATE/UPD00001.TMP":"0:/UPDATE/SERPART.TMP"));
+    return ++opens<=collision_count?FR_EXIST:open_error;
+}
+#define f_open(f,p,m) mock_open(p,m)
 #define f_close(...) 0
 #define f_read(...) 1
 #define f_write(...) 1
 #define f_sync(...) 0
 #define f_size(...) 0
-#define f_unlink(...) 0
-#define f_rename(...) 0
+#define f_unlink(p) (assert(!strcmp(p,"0:/UPDATE/UPD00001.TMP")),unlinks++,0)
+#define f_rename(p,d) (assert(!strcmp(p,"0:/UPDATE/UPD00001.TMP")&&!strcmp(d,"0:/UPDATE/ATARISIO.UPD")),renames++,0)
 #define f_stat(...) FR_NO_FILE
 #define fw_invalidate_package()
 #define PC_MIDI_DIR "0:/MIDI/"
@@ -32,7 +41,7 @@ enum {FR_OK,FR_NO_FILE,AM_DIR,AM_HID,AM_RDO,AM_SYS};
 #define transfer_area_entry(...) 1
 #define pc_midi_name(...) false
 #define transfer_safe_name(...) false
-#define xfer_name(...) false
+#define xfer_name(raw,safe) (memcpy(safe,raw,13),true)
 #define sio_disk_geometry(u,n,s) (*(n)=65535,*(s)=256,true)
 #define sio_disk_patch_fault() false
 #define sio_disk_patch_available() true
@@ -48,7 +57,7 @@ enum {FR_OK,FR_NO_FILE,AM_DIR,AM_HID,AM_RDO,AM_SYS};
 static void check(const char *request,const char *expected){
     char cmd[300],reply[544];
     strcpy(cmd,request);
-    pc_network(cmd,reply,true,false);
+    pc_network(cmd,reply,true,updates);
     if(strcmp(reply,expected)){
         fprintf(stderr,"%s expected %s got %s\n",request,expected,reply);
         assert(false);
@@ -72,6 +81,28 @@ int main(void){
     check("PING","ERR SYNC STALE\n");
     assert(pc_sync_reply(0,true,buf));
     check("PING","PICO-PC 2\n");
+    const char *put="PUTR UPDATE ATARISIO.UPD 4144 00000000";
+    check(put,"ERR DISABLED\n");
+    assert(!opens);
+    updates=true;collision_count=1;
+    check(put,"OK\n");
+    assert(opens==2&&active);
+    check("ABORT","OK\n");
+    assert(!active&&unlinks==1&&!renames);
+    opens=0;
+    check(put,"OK\n");
+    mock_time+=11000000;
+    pc_files_poll();
+    assert(!active&&unlinks==2&&!renames);
+    assert(pc_sync_reply(0,true,buf));
+    opens=0;collision_count=0;open_error=7;
+    check(put,"ERR STAGE FATFS 7 0:/UPDATE/SERPART.TMP\n");
+    assert(!active&&opens==1&&unlinks==2&&!renames);
+    opens=0;collision_count=1;open_error=0;
+    check(put,"OK\n");
+    offset=size;crc=~want_crc; /* simulate completed DATA blocks */
+    check("END","OK\n");
+    assert(renames==1&&!active);
     hd_hold=true;
     check("HDINSTALL","OK\n");
     assert(pc_sync_reply(0,true,buf));pc_sync_service();

@@ -23,6 +23,7 @@ jobs:
           python3 PICO/tests/test_midi_demand.py
           python3 PICO/tests/test_wifi_session.py
           python3 PICO/tests/test_wifi_dispatch.py
+          cc -std=c11 -Wall -Wextra -Werror PICO/tests/test_update_stage.c -o /tmp/stage && /tmp/stage
           python3 PICO/tests/probe718/host.py
           python3 PICO/tests/probe718/firmware.py PICO/firmware
       - name: Install established Pico 2 W toolchain

@@ -21,6 +21,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - run: python -m pip install py65==1.2.0
       - run: python PICO/tests/test_hd_patch.py
       - run: python PICO/tests/test_hd_stage.py
       - run: python PICO/tests/test_hd_validator.py
