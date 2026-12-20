@@ -1,0 +1,104 @@
+name: Publish XEGS VGA 0.7.35 kit
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/xegs-release.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: xegs-vga-0735
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pyinstaller py65==1.2.0
+      - run: python PICO/tests/test_wifi.py
+      - run: python PICO/tests/test_pc_sync.py
+      - run: python PICO/tests/test_pc_upload.py
+      - run: python PICO/tests/test_pc_download.py
+      - run: python -m PyInstaller --noconfirm --onefile --windowed --runtime-tmpdir D:\downloads --name PicoSIO-WiFi PICO/tools/wifi_fileman.py
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force D:\downloads
+          $app = Start-Process -FilePath .\dist\PicoSIO-WiFi.exe -ArgumentList "--smoke-test" -Wait -PassThru
+          if ($app.ExitCode -ne 0) { throw "Wi-Fi manager smoke test failed" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-wifi
+          path: dist/PicoSIO-WiFi.exe
+          if-no-files-found: error
+  image:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          python -m pip install py65==1.2.0
+          python PICO/tests/test_protocol.py
+          python PICO/tests/test_realtime.py
+          python package_xegs.py kit
+          echo 'f06cb01c1d4357b1b6c658cfea5c42ebf0f5a8e3cad9af9fbd13181eb8f0fd08  kit/PICOHD.IMG' | sha256sum -c -
+      - name: Retrieve verified VGA firmware from the successful SDK build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17357611864/zip" > vga.zip
+          echo 'fe3399fe12de547290084deaa02503d6eba5b10f38c29e256035db72b847a954  vga.zip' | sha256sum -c -
+          unzip -q vga.zip -d firmware
+          (cd firmware && sha256sum -c SHA256SUMS)
+          for file in PICO/experimental/VGA/clients/*.COM; do cmp "$file" "firmware/$(basename "$file")"; done
+          cp firmware/ATARISIO.UPD kit/
+          PYTHONPATH=PICO/tools python -c "from pc_upload import check_package; assert check_package(open('kit/ATARISIO.UPD','rb').read(),(0,7,34))==(0,7,35)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-and-update
+          path: kit/
+          if-no-files-found: error
+  publish:
+    needs: [image, windows]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: kit
+          merge-multiple: true
+      - name: Publish verified assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: xegs-vga-0.7.35
+        run: |
+          cd kit
+          sha256sum PICOHD.IMG ATARISIO.UPD PicoSIO-WiFi.exe SD-Extras.zip MANIFEST.json > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          cat > ../notes.md <<'NOTES'
+          BW-DOS 1.5 for Atari XL/XE/XEGS and Pico 2 W with VGA. Built from clean BW-DOS masters. The VGA 0.7.35 update is a development build pending physical commissioning.
+
+          * **PICOHD.IMG** — fresh four-partition disk, 67,107,216 bytes. D2 has 50 commands in MUSIC, COMMS and TOOLS plus TOOLS/PICOBUS.LST for BASIC. D3 and D4 are empty. Back up your existing image before replacing it. Use a spare SD card to preserve your files.
+          * **ATARISIO.UPD** — VGA firmware 0.7.35 for an existing compatible A/B installation. Only upgrade from an older version. Copy to /UPDATE on the physical SD card and run D2:>TOOLS>PICOUPD. Skip this if already running 0.7.35. Some display footers still show 0.7.34. Check the firmware ID using PICOBUS.
+          * **PicoSIO-WiFi.exe** — Windows x64 Wi-Fi File Manager 1.7. Ensure D:\downloads exists. Use D2:>COMMS>PCSYNC and enable sharing on a trusted private LAN.
+          * **SD-Extras.zip** — optional test MIDI, tutor files and sample Wi-Fi configuration. Merge only the files you need. Keep your existing WIFI.CFG.
+          * **MANIFEST.json** and **SHA256SUMS.txt** — disk inventory and verification hashes.
+
+          [Installation and recovery](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/blob/xegs-vga-0.7.35/PICO/docs/pcsync-update.md)
+          NOTES
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "Atari XEGS • BW-DOS 1.5 • Pico 2 W VGA 0.7.35 • Wi-Fi Manager 1.7" --notes-file ../notes.md --draft PICOHD.IMG ATARISIO.UPD PicoSIO-WiFi.exe SD-Extras.zip MANIFEST.json SHA256SUMS.txt
+          gh release download "$TAG" -D ../verify
+          (cd ../verify && sha256sum -c ../kit/SHA256SUMS.txt)
+          gh release edit "$TAG" --draft=false --latest
