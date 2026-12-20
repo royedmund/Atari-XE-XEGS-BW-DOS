@@ -724,10 +724,10 @@ index 504aba5..b03989d 100644
 +
 +void mp_random_reply(unsigned op,uint8_t r[40]);
 diff --git a/PICO/firmware/sio_update_main.c b/PICO/firmware/sio_update_main.c
-index 330a298..ed19d32 100644
+index 330a298..e9c05f8 100644
 --- a/PICO/firmware/sio_update_main.c
 +++ b/PICO/firmware/sio_update_main.c
-@@ -21,6 +21,11 @@
+@@ -21,6 +21,16 @@
  #endif
  #ifdef ATARI_SD_PLAYER
  #include "sd_player.h"
@@ -736,10 +736,15 @@ index 330a298..ed19d32 100644
 +static uint64_t clock_due;
 +#include "vga.h"
 +#include "hardware/structs/uart.h"
++#ifdef ATARI_WIFI
++#include "music_clip.h"
++static music_clip mus_clip;
++static bool mus_owner;
++#endif
  #endif
  #endif
  #ifdef ATARI_USB_SCALE
-@@ -75,6 +80,14 @@ static void command_reject(bool sent){send_byte(sent?0x45:0x4e);}
+@@ -75,6 +85,14 @@ static void command_reject(bool sent){send_byte(sent?0x45:0x4e);}
   * to Atari SIO during enumeration and the entire scale. */
  enum { USB_WAIT=0, USB_READY=1, USB_PLAYING=2, USB_DONE=3, USB_ERROR=4 };
  static atomic_uint usb_state = ATOMIC_VAR_INIT(USB_WAIT);
@@ -754,7 +759,7 @@ index 330a298..ed19d32 100644
  #ifdef ATARI_MIDIMON
  static midi_rx_queue rxq;
  static atomic_bool rx_requested,rx_available,rx_fault;
-@@ -230,6 +243,9 @@ static void usb_set(unsigned s) {
+@@ -230,6 +248,9 @@ static void usb_set(unsigned s) {
      atomic_store_explicit(&usb_state, s, memory_order_release);
  }
  static unsigned request_scale(void) {
@@ -764,17 +769,20 @@ index 330a298..ed19d32 100644
      unsigned s = usb_status();
      if (s == USB_READY || s == USB_DONE) {
          if (atomic_compare_exchange_strong_explicit(&usb_state, &s,
-@@ -260,6 +276,9 @@ static void midi_idle_check(void) {
+@@ -260,6 +281,12 @@ static void midi_idle_check(void) {
      if(gaia_foreground)return;
      if(!midi_running() || time_us_64()<midi_deadline)return;
      if(usb_status()==USB_PLAYING
++#ifdef ATARI_SD_PLAYER
++       || mus_owner
++#endif
 +#ifdef ATARI_SD_PLAYER
 +       || sc55_busy(atomic_load(&sc55_state))
 +#endif
  #ifdef ATARI_MIDIMON
         || piano_busy() || rx_lease()
  #endif
-@@ -295,6 +314,9 @@ static void usb_worker(void) {
+@@ -295,6 +322,9 @@ static void usb_worker(void) {
          }
  #endif
          usb_set(USB_WAIT);
@@ -784,10 +792,32 @@ index 330a298..ed19d32 100644
  #ifdef ATARI_MIDIMON
          atomic_store(&rx_available,false);atomic_store(&rx_fault,false);
  #endif
-@@ -316,6 +338,14 @@ static void usb_worker(void) {
+@@ -302,7 +332,13 @@ static void usb_worker(void) {
+         mp_abort();
+ #endif
+         hcd_init();
+-        while (midi_running() && hcd_port_speed()!=HCD_SPEED_FULL) { fw_core1_checkpoint(); sleep_ms(20); }
++        while (midi_running() && hcd_port_speed()!=HCD_SPEED_FULL) {
++            fw_core1_checkpoint();
++#if defined(ATARI_WIFI) && defined(ATARI_SD_PLAYER)
++            mc_disconnect(&mus_clip);
++#endif
++            sleep_ms(20);
++        }
+         if(!midi_running())continue;
+         sleep_ms(150);
+         if (!midi_running() || hcd_port_speed()!=HCD_SPEED_FULL) continue;
+@@ -316,6 +352,21 @@ static void usb_worker(void) {
              usb_set(USB_READY);
              while (midi_running() && hcd_port_speed()==HCD_SPEED_FULL) {
                  fw_core1_checkpoint();
++#if defined(ATARI_WIFI) && defined(ATARI_SD_PLAYER)
++                if(mc_busy(&mus_clip)){
++                    mc_tick(&mus_clip,(uint32_t)(time_us_64()/1000u),otg_send);
++                    if(atomic_load(&mus_clip.state)==MC_ERROR){usb_set(USB_ERROR);break;}
++                    sleep_ms(1);continue;
++                }
++#endif
 +#ifdef ATARI_SD_PLAYER
 +                if (atomic_load(&sc55_state)==SC55_PENDING && usb_status()!=USB_PLAYING) {
 +                    if(!sc55_service(&sc55_state,sc55_packet,sc55_delay,NULL)){
@@ -799,34 +829,47 @@ index 330a298..ed19d32 100644
                  if (usb_status()==USB_PLAYING) {
  #ifdef ATARI_MIDIMON
                      atomic_store(&live_requested,LIVE_NONE);live_cleanup();
-@@ -366,6 +396,10 @@ static void usb_worker(void) {
+@@ -358,6 +409,10 @@ static void usb_worker(void) {
+ #endif
+         atomic_store(&live_requested,LIVE_NONE);atomic_store(&live_active,LIVE_NONE);
+         atomic_store(&rx_requested,false);seq_reset();
++#endif
++#if defined(ATARI_WIFI) && defined(ATARI_SD_PLAYER)
++        if(usb_status()!=USB_ERROR)usb_set(USB_WAIT);
++        mc_disconnect(&mus_clip);
+ #endif
+         /* No blind replay after an ambiguous transfer failure. Replug USB
+          * to recover. Use SC-55 panic/reset if a note was left sounding. */
+@@ -366,6 +421,11 @@ static void usb_worker(void) {
  }
  #endif
  
 +#if defined(ATARI_WIFI) && defined(ATARI_SD_PLAYER)
 +#include "wifi/gfx_service.h"
++#include "wifi/music_service.h"
 +#endif
 +
  int main(void)
  {
      uint8_t frame[5];
-@@ -420,6 +454,10 @@ int main(void)
+@@ -420,6 +480,11 @@ int main(void)
  #ifdef ATARI_SD_PLAYER
              mp_service();
              if(!gpio_get(CMD_PIN))break;
 +            vg_sc55_setup(atomic_load(&sc55_state));
 +#ifdef ATARI_WIFI
 +            if(gfx_active && time_us_64()>=gfx_deadline)gfx_close();
++            if(mus_owner && time_us_64()>=mus_deadline)mus_release();
 +#endif
  #endif
              if (uart_is_readable(PORT)) (void)uart_getc(PORT);
  #ifdef ATARI_WIFI
-@@ -471,7 +509,13 @@ int main(void)
+@@ -471,7 +536,13 @@ int main(void)
              static uint8_t seq;
              uint8_t reply[RT_BYTES],caps=RT_CAP_WIFI;
              bool busy=fw_busy()||sio_xfer_active()||pc_files_busy();
 +#ifdef ATARI_SD_PLAYER
-+            caps|=RT_CAP_GFX; // RT1 GFX1 capability
++            caps|=RT_CAP_GFX|RT_CAP_MUSIC; // GFX1/MUS1
 +#endif
              uint8_t flags=(midi_running()?RT_MIDI_ACTIVE:0)|
 +#ifdef ATARI_SD_PLAYER
@@ -835,11 +878,35 @@ index 330a298..ed19d32 100644
                            (wifi_active?RT_WIFI_ACTIVE:0)|(busy?RT_MAINTENANCE:0);
  #if defined(ATARI_SD_PLAYER) && defined(ATARI_TRACKER)
              caps|=RT_CAP_PLAYER;
-@@ -502,6 +546,27 @@ int main(void)
+@@ -484,7 +555,11 @@ int main(void)
+ #endif
+             sleep_us(1000);
+             if(!gpio_get(CMD_PIN))continue;
+-            if(!rt_allowed(frame[2],frame[3],caps,flags)){
++            if(!rt_allowed(frame[2],frame[3],caps,flags)
++#if defined(ATARI_SD_PLAYER)
++                ||(mus_owner&&frame[2]==RT_PLAYER)
++#endif
++            ){
+                 send_byte(0x4e);continue;
+             }
+             rt_header(reply,frame[2],++seq,caps,flags,(uint8_t)usb_status());
+@@ -502,6 +577,43 @@ int main(void)
          }
  #endif
  #ifdef ATARI_WIFI
 +#ifdef ATARI_SD_PLAYER
++        if(frame[0]==MIDI_DEVICE&&(frame[1]==0x76||frame[1]==0x77)){
++            bool allowed=!fw_busy()&&!sio_xfer_active()&&!pc_files_busy()&&
++                !wifi_active&&usb_status()!=USB_PLAYING&&!sc55_busy(atomic_load(&sc55_state))&&
++                mp_state()!=MP_PLAYING&&mp_state()!=MP_LOADING;
++#ifdef ATARI_MIDIMON
++            allowed=allowed&&!piano_busy()&&!rx_lease();
++#endif
++            sleep_us(1000);
++            if(gpio_get(CMD_PIN))mus_command(frame[1],frame[2],frame[3],allowed);
++            continue;
++        }
 +        // GFX discovery is passive, even while a different display owns VGA.
 +        if(frame[0]==MIDI_DEVICE&&(frame[1]==0x74||frame[1]==0x75)){
 +            bool allowed=!fw_busy()&&!sio_xfer_active()&&!pc_files_busy()&&
@@ -852,6 +919,11 @@ index 330a298..ed19d32 100644
 +            if(gpio_get(CMD_PIN))gfx_command(frame[1],frame[2],frame[3],allowed);
 +            continue;
 +        }
++        // A different foreground command requests a clean MIDI stop. NAK
++        // until the USB worker has acknowledged it; never share the output.
++        if(mus_owner&&!mus_release()){
++            sleep_us(1000);if(gpio_get(CMD_PIN))send_byte(0x4e);continue;
++        }
 +        if(gfx_active)gfx_close();
 +#endif
 +        if(frame[0]!=MIDI_DEVICE || !midi_command(frame[1])){
@@ -863,7 +935,7 @@ index 330a298..ed19d32 100644
          /* Explicit PC upload maintenance session: do not start SIO operations
           * (including MIDI/flash) while the staging file is open. */
          /* PCSYNC's single private command remains available while ordinary
-@@ -606,7 +671,11 @@ int main(void)
+@@ -606,7 +718,11 @@ int main(void)
                  if(frame[3]||fw_busy()){command_reject(early_ack);continue;}
                  gaia_session_reply(&gs,reply);
              }else{
@@ -876,7 +948,7 @@ index 330a298..ed19d32 100644
                      (atomic_load(&rx_fault)?GG_FAULT:0)|(usb_status()==USB_PLAYING?GG_PLAY:0)|
                      (rx_lease()?GG_LEASE:0)|
                      ((atomic_load(&live_requested)||atomic_load(&live_active))?GG_LIVE:0);
-@@ -647,7 +716,11 @@ int main(void)
+@@ -647,7 +763,11 @@ int main(void)
          if (frame[1]==0x46 || frame[1]==0x47 || frame[1]==0x48 || frame[1]==0x4a) {
              uint8_t fw[16];
              uint16_t aux=(uint16_t)(frame[2]|((uint16_t)frame[3]<<8));
@@ -889,7 +961,7 @@ index 330a298..ed19d32 100644
              command_ack(early_ack); sleep_us(1000); send_byte(0x43); sleep_us(1000);
              send_bytes(fw,sizeof fw); send_byte(checksum(fw,sizeof fw));
              fw_tick(); continue;
-@@ -692,6 +765,10 @@ int main(void)
+@@ -692,6 +812,10 @@ int main(void)
              uint8_t reply[RX_REPLY];
              unsigned op=frame[2];
              if(frame[3]||op>4||fw_busy()||(op>=3 && (usb_status()==USB_PLAYING ||
@@ -900,7 +972,7 @@ index 330a298..ed19d32 100644
                  !atomic_load(&rx_available)||atomic_load(&rx_fault)))){command_reject(early_ack);continue;}
              if(op==1||op==3||op==4){
                  atomic_store_explicit(&rx_last_poll,rx_ms(),memory_order_release);
-@@ -715,11 +792,88 @@ int main(void)
+@@ -715,11 +839,88 @@ int main(void)
  #ifdef ATARI_TRACKER
          if(frame[1]==0x4d){ /* M: counter and selected GM instrument */
              uint8_t reply[40];
@@ -989,7 +1061,7 @@ index 330a298..ed19d32 100644
          if(frame[1]==0x54 || frame[1]==0x56) { /* T: legacy snapshot; V: interval peaks */
              uint8_t reply[56];
              if(frame[2]||frame[3]) {command_reject(early_ack);continue;}
-@@ -733,11 +887,17 @@ int main(void)
+@@ -733,11 +934,17 @@ int main(void)
          if(frame[1]==0x44) { /* D: refresh or read directory snapshot */
              unsigned index=frame[2],op=frame[3];
              uint8_t reply[40];
@@ -1008,7 +1080,7 @@ index 330a298..ed19d32 100644
              else{
                  if(!index)mp_directory_refresh();
                  mp_directory_reply(index,reply);
-@@ -751,7 +911,7 @@ int main(void)
+@@ -751,7 +958,7 @@ int main(void)
              uint8_t reply[8];
              if ((frame[1]==0x4c && (aux<1||aux>9)) ||
                  (frame[1]==0x4e && (frame[2]<1||frame[2]>64||frame[3]>1)) ||
@@ -1017,7 +1089,7 @@ index 330a298..ed19d32 100644
                  (fw_busy() && frame[1]!=0x51)) { command_reject(early_ack); continue; }
              if(frame[1]==0x4c) {
                  if(usb_status()!=USB_PLAYING) mp_select(aux);
-@@ -759,7 +919,10 @@ int main(void)
+@@ -759,7 +966,10 @@ int main(void)
                  if(usb_status()==USB_PLAYING||!(frame[3]?mp_browser_select(frame[2]):mp_select_entry(frame[2]))) {command_reject(early_ack);continue;}
              } else if(frame[1]==0x50) {
                  unsigned expected=usb_status();
@@ -1699,7 +1771,7 @@ index ccf3417..e1d85fb 100644
 +void console_key(uint8_t key);
 diff --git a/PICO/firmware/wifi/display_session.h b/PICO/firmware/wifi/display_session.h
 new file mode 100644
-index 0000000..dfdd861
+index 0000000..1846e98
 --- /dev/null
 +++ b/PICO/firmware/wifi/display_session.h
 @@ -0,0 +1,28 @@
@@ -1712,7 +1784,7 @@ index 0000000..dfdd861
 +    if(!vga_start(cmd))return false;
 +    display_cmd=cmd;diagnostic80=cmd==25||cmd==26||cmd==30;tall80=cmd==23;
 +    video=true;redraw_at=0;
-+    console_size80(tall80);console_ansi(cmd==28);
++    console_size80(tall80);console_ansi(cmd==28||cmd==32);
 +    return true;
 +}
 +static void end80(void){
@@ -1733,10 +1805,10 @@ index 0000000..dfdd861
 +}
 diff --git a/PICO/firmware/wifi/gfx.inc b/PICO/firmware/wifi/gfx.inc
 new file mode 100644
-index 0000000..d49a917
+index 0000000..ad4b6b5
 --- /dev/null
 +++ b/PICO/firmware/wifi/gfx.inc
-@@ -0,0 +1,92 @@
+@@ -0,0 +1,105 @@
 +// GFX1: draw into the existing DMA framebuffer; never allocate another frame.
 +// Eight adjacent pixels share two RGB332 colours. A third colour replaces
 +// the less-used colour outside the incoming mask (ties replace ink).
@@ -1795,7 +1867,20 @@ index 0000000..d49a917
 +static unsigned gfx_u16(const uint8_t *p){return p[0]|(unsigned)p[1]<<8;}
 +// All validation precedes any visible change. Calls contain absolute colour
 +// and coordinates, making retries of identical operations safe.
++static void cell(unsigned r,unsigned col,uint8_t code,unsigned attr);
 +bool vga_gfx_draw(unsigned op,const uint8_t p[84]){
++    if(op==8){
++        unsigned row=p[0],col=p[1],n=0;
++        if(row>=30||col>=80)return false;
++        while(n<80&&p[4+n]){
++            if(p[4+n]<32||p[4+n]>126||col+n>=80)return false;
++            n++;
++        }
++        for(unsigned i=n;i<80;i++)if(p[4+i])return false;
++        if(!n)return false;
++        for(unsigned i=0;i<n;i++)cell(row,col+i,p[4+i]-32,DIRECT|p[2]|((unsigned)p[3]<<8));
++        return true;
++    }
 +    if(op==7){
 +        unsigned y=gfx_u16(p),h=p[2];
 +        if(p[3]||!h||y>=480||h>480-y)return false;
@@ -1831,7 +1916,7 @@ index 0000000..d49a917
 +}
 diff --git a/PICO/firmware/wifi/gfx_service.h b/PICO/firmware/wifi/gfx_service.h
 new file mode 100644
-index 0000000..efa992b
+index 0000000..df98254
 --- /dev/null
 +++ b/PICO/firmware/wifi/gfx_service.h
 @@ -0,0 +1,46 @@
@@ -1872,7 +1957,7 @@ index 0000000..efa992b
 +        send_byte(0x43);sleep_us(1000);send_bytes(r,sizeof r);send_byte(checksum(r,sizeof r));
 +        return;
 +    }
-+    if(op>7||!gfx_active||!allowed){send_byte(0x4e);return;}
++    if(op>8||!gfx_active||!allowed){send_byte(0x4e);return;}
 +    uint8_t p[84];
 +    send_byte(0x41);
 +    if(!gfx_receive(p)){sleep_us(1000);if(gpio_get(CMD_PIN))send_byte(0x4e);return;}
@@ -1992,9 +2077,200 @@ index 0000000..754ac35
 +    }
 +    multi_dirty=false;
 +}
+diff --git a/PICO/firmware/wifi/music_service.h b/PICO/firmware/wifi/music_service.h
+new file mode 100644
+index 0000000..eafedb5
+--- /dev/null
++++ b/PICO/firmware/wifi/music_service.h
+@@ -0,0 +1,69 @@
++// MUS1 SIO service. Core 0 owns upload/admission and the UI lease.
++static uint64_t mus_deadline;
++static bool mus_release(void){
++    if(!mus_owner)return true;
++    if(mc_busy(&mus_clip)){atomic_store(&mus_clip.cancel,true);return false;}
++    mc_reset(&mus_clip);mus_owner=false;return true;
++}
++static void mus_renew(void){
++    mus_deadline=time_us_64()+3000000;
++    midi_deadline=time_us_64()+30000000;
++}
++static bool mus_receive(uint8_t p[MC_BLOCK]){
++    uint64_t end=time_us_64()+250000;
++    for(unsigned i=0;i<=MC_BLOCK;i++){
++        while(!uart_is_readable(PORT)){
++            if(!gpio_get(CMD_PIN)||time_us_64()>=end)return false;
++            tight_loop_contents();
++        }
++        if(!gpio_get(CMD_PIN)||time_us_64()>=end)return false;
++        uint32_t b=uart_get_hw(PORT)->dr;
++        if(b&0xf00u){uart_get_hw(PORT)->rsr=0;return false;}
++        if(i==MC_BLOCK)return (uint8_t)b==checksum(p,MC_BLOCK);
++        p[i]=(uint8_t)b;
++    }
++    return false;
++}
++static void mus_reply(void){
++    unsigned elapsed=atomic_load(&mus_clip.elapsed);
++    uint8_t r[16]={'M','U','S','1',1,mus_owner,(uint8_t)atomic_load(&mus_clip.state),
++        (uint8_t)usb_status(),mus_clip.count,mus_clip.mask,(uint8_t)atomic_load(&mus_clip.position),
++        mus_clip.gen,(uint8_t)elapsed,(uint8_t)(elapsed>>8),
++        (uint8_t)mus_clip.duration,(uint8_t)(mus_clip.duration>>8)};
++    send_byte(0x43);sleep_us(1000);send_bytes(r,sizeof r);send_byte(checksum(r,sizeof r));
++}
++static void mus_command(unsigned cmd,unsigned op,unsigned arg,bool allowed){
++    if(cmd==0x76){
++        if(op>4||(op!=2&&arg)||(op==1&&!allowed)||
++           ((op==2||op==3)&&!mus_owner)){send_byte(0x4e);return;}
++        send_byte(0x41);sleep_us(1000);
++        if(op==1&&!mus_owner){
++            if(!midi_start()){send_byte(0x45);return;}
++            mc_reset(&mus_clip);mus_owner=true;
++        }else if(op==2){
++            unsigned usb=usb_status();
++            if(!allowed||(usb!=USB_READY&&usb!=USB_DONE)||!mc_arm(&mus_clip,arg)){
++                send_byte(0x45);return;
++            }
++        }else if(op==3){
++            if(mc_busy(&mus_clip))atomic_store(&mus_clip.cancel,true);
++        }else if(op==4){
++            if(!mus_release()){
++                // ACK already sent; give the USB worker time for note-offs.
++                uint64_t end=time_us_64()+500000;
++                while(mc_busy(&mus_clip)&&time_us_64()<end)sleep_ms(1);
++                if(!mus_release()){send_byte(0x45);return;}
++            }
++        }
++        if(mus_owner)mus_renew();
++        mus_reply();return;
++    }
++    if(arg||!mus_owner||!allowed||op>=6||mc_busy(&mus_clip)){send_byte(0x4e);return;}
++    uint8_t p[MC_BLOCK];
++    send_byte(0x41);
++    if(!mus_receive(p)){sleep_us(1000);if(gpio_get(CMD_PIN))send_byte(0x4e);return;}
++    sleep_us(1000);send_byte(0x41);
++    bool ok=mc_load(&mus_clip,op,p);
++    if(ok)mus_renew();
++    sleep_us(1000);send_byte(ok?0x43:0x45);
++}
+diff --git a/PICO/firmware/wifi/net_command.h b/PICO/firmware/wifi/net_command.h
+new file mode 100644
+index 0000000..26a6566
+--- /dev/null
++++ b/PICO/firmware/wifi/net_command.h
+@@ -0,0 +1,31 @@
++#pragma once
++#include <stdint.h>
++#include <string.h>
++// Local command parsing only. Remote bytes never enter this parser.
++enum { NC_EMPTY,NC_HELP,NC_INFO,NC_JOIN,NC_TELNET,NC_PING,NC_CLEAR,NC_INVALID };
++static unsigned net_command(char *line,char **arg){
++    while(*line==' ')line++;
++    char *end=line+strlen(line);
++    while(end>line&&end[-1]==' ')*--end=0;
++    char *cmd=line;
++    while(*line&&*line!=' '){
++        if(*line>='A'&&*line<='Z')*line+=32;
++        line++;
++    }
++    if(*line)*line++=0;
++    while(*line==' ')line++;
++    *arg=line;
++    if(!*cmd)return NC_EMPTY;
++    if(!*line){
++        if(!strcmp(cmd,"help"))return NC_HELP;
++        if(!strcmp(cmd,"info"))return NC_INFO;
++        if(!strcmp(cmd,"join"))return NC_JOIN;
++        if(!strcmp(cmd,"clear"))return NC_CLEAR;
++        if(!strcmp(cmd,"ping"))return NC_PING;
++        return NC_INVALID;
++    }
++    if(strlen(line)>39||strchr(line,' '))return NC_INVALID;
++    if(!strcmp(cmd,"telnet"))return NC_TELNET;
++    if(!strcmp(cmd,"ping"))return NC_PING;
++    return NC_INVALID;
++}
+diff --git a/PICO/firmware/wifi/net_shell.h b/PICO/firmware/wifi/net_shell.h
+new file mode 100644
+index 0000000..5429b6a
+--- /dev/null
++++ b/PICO/firmware/wifi/net_shell.h
+@@ -0,0 +1,73 @@
++// Pico-local command console for NETTERM. Reuses WF1, console, TCP and echo.
++#include "net_command.h"
++static char shell_line[64];
++static unsigned shell_len,shell_job;
++enum { NS_IDLE,NS_DIAL,NS_PING };
++static void shell_out(const char *s){while(*s)console_raw((uint8_t)*s++);}
++static void shell_prompt(void){
++    shell_len=0;shell_line[0]=0;
++    shell_out("\r\n\033[96mPICO> \033[37m");
++}
++static void shell_begin(void){
++    console_size80(false);console_ansi(true);
++    shell_job=NS_IDLE;
++    shell_out("\033[97;44m PICO / NETWORK CONSOLE \033[0m\r\n");
++    shell_out("HELP for commands. Credentials: WIFI.CFG. SELECT on Atari exits.");
++    shell_prompt();
++}
++static void shell_key(uint8_t c){
++    if(shell_job!=NS_IDLE){
++        if(c==27||c==3){
++            if(shell_job==NS_PING)echo_cancel();
++            else drop("CANCELLED");
++            shell_job=NS_IDLE;shell_out("\r\nCANCELLED");shell_prompt();
++        }
++        return;
++    }
++    if(c==126){
++        if(shell_len){shell_line[--shell_len]=0;shell_out("\b \b");}
++        return;
++    }
++    if(c==27||c==3){shell_prompt();return;}
++    if(c!=155){
++        if(c>=32&&c<=125&&shell_len<sizeof shell_line-1){
++            shell_line[shell_len++]=(char)c;shell_line[shell_len]=0;console_raw(c);
++        }
++        return;
++    }
++    char *arg;unsigned cmd=net_command(shell_line,&arg);
++    shell_out("\r\n");
++    if(cmd==NC_HELP)shell_out("INFO  JOIN  PING [HOST]  TELNET HOST[:PORT]  CLEAR  HELP");
++    else if(cmd==NC_INFO){
++        char msg[96];
++        snprintf(msg,sizeof msg,"WIFI: %s  IP: %s",state,
++                 online&&netif_default?ip4addr_ntoa(netif_ip4_addr(netif_default)):"-");
++        shell_out(msg);
++    }else if(cmd==NC_JOIN){
++        if(!ready)wifi_start();
++        want=true;shell_out("JOIN REQUESTED; USE INFO");
++    }else if(cmd==NC_CLEAR)shell_out("\033[2J\033[H");
++    else if(cmd==NC_PING){
++        echo_begin(arg);
++        if(echo_limit){shell_job=NS_PING;shell_out("PING WAIT - ESC CANCEL");return;}
++        shell_out(echo_result);
++    }else if(cmd==NC_TELNET){
++        if(!online)shell_out("OFFLINE - JOIN FIRST");
++        else{
++            strcpy(endpoint,arg);dial();
++            if(timeout||connected){shell_job=NS_DIAL;shell_out("CONNECTING - ESC CANCEL");return;}
++            shell_out(session);
++        }
++    }else if(cmd==NC_INVALID)shell_out("UNKNOWN OR INVALID COMMAND; HELP");
++    shell_prompt();
++}
++static void shell_poll(void){
++    if(shell_job==NS_PING&&!echo_limit){
++        shell_job=NS_IDLE;shell_out("\r\n");shell_out(echo_result);shell_prompt();
++    }else if(shell_job==NS_DIAL&&!connected&&!timeout){
++        // Remote ANSI state, including alternate page and partial CSI, is
++        // discarded before returning to the trusted local command prompt.
++        console_size80(false);console_ansi(true);
++        shell_job=NS_IDLE;shell_out(session);shell_prompt();
++    }
++}
 diff --git a/PICO/firmware/wifi/player.inc b/PICO/firmware/wifi/player.inc
 new file mode 100644
-index 0000000..6de1dbf
+index 0000000..a525eec
 --- /dev/null
 +++ b/PICO/firmware/wifi/player.inc
 @@ -0,0 +1,170 @@
@@ -2121,7 +2397,7 @@ index 0000000..6de1dbf
 +        text_v(21,55,1,7,"/");
 +        line(26,MUSIC_BLUE,"   P / RETURN  Play or open     SPACE  Stop     - / =  Previous / next",false);
 +        line(27,7,"   F  Tracks / folders          U  Parent       ESC    Exit to BW-DOS",false);
-+        line(29,MUSIC_STATUS,"   ATARI  /  16-channel MIDI activity                         PICO 2 W  0.7.38",false);
++        line(29,MUSIC_STATUS,"   ATARI  /  16-channel MIDI activity                         PICO 2 W  0.7.39",false);
 +        if(multi_view)multi_layout();
 +        if(tree_view)text_v(27,2,75,7," F Tracks / folders   U Parent   R Random all MIDI folders   ESC Exit");
 +        return true;
@@ -2230,7 +2506,7 @@ index 0000000..4d9d905
 +.wrap
 diff --git a/PICO/firmware/wifi/vga.c b/PICO/firmware/wifi/vga.c
 new file mode 100644
-index 0000000..0c91d65
+index 0000000..c83a640
 --- /dev/null
 +++ b/PICO/firmware/wifi/vga.c
 @@ -0,0 +1,212 @@
@@ -2337,11 +2613,11 @@ index 0000000..0c91d65
 +        blank_frame();
 +        if(!full){
 +            bool test=mode==25||mode==26||mode==30;
-+            banner(0,test?"PICO / VGA TEST":mode>=28?"PICO / ANSI80":"PICO / TERM80",
++            banner(0,test?"PICO / VGA TEST":mode==32?"PICO / NETTERM":mode>=28?"PICO / ANSI80":"PICO / TERM80",
 +                   test?"640 x 480":(mode==23)?"80 x 30":"80 x 25");
 +            line(1,6,test?"  VIDEO DIAGNOSTICS":"  TELNET     Wi-Fi",false);
-+            line(28,live?2:3,live?"  ONLINE":test?"  LOCAL COLOUR TEST":"  READY     /     Connect from the Sony CRT",false);
-+            banner(29,"SELECT  Exit to BW-DOS","PICO 2 W 0.7.38");
++            line(28,live?2:3,live?(mode==32?"  NETWORK CONSOLE":"  ONLINE"):test?"  LOCAL COLOUR TEST":"  READY     /     Connect from the Sony CRT",false);
++            banner(29,"SELECT  Exit to BW-DOS","PICO 2 W 0.7.39");
 +        }
 +        if(!live)pattern();
 +    }
@@ -2475,7 +2751,7 @@ index 0000000..d972c7f
 +// GFX1, caller owns the display and validates the packet length.
 +bool vga_gfx_draw(unsigned op,const uint8_t p[84]);
 diff --git a/PICO/firmware/wifi/wifi.c b/PICO/firmware/wifi/wifi.c
-index a8a79a3..c1fa373 100644
+index a8a79a3..ea34938 100644
 --- a/PICO/firmware/wifi/wifi.c
 +++ b/PICO/firmware/wifi/wifi.c
 @@ -1,6 +1,7 @@
@@ -2498,7 +2774,7 @@ index a8a79a3..c1fa373 100644
  static err_t joined(void *a,struct tcp_pcb *p,err_t e){
      burst_bytes=0;hide_until=0;packed80=false;
 -    timeout=0;connected=true;session="ONLINE";console_start(wide);tcp_nagle_disable(p);
-+    timeout=0;connected=true;session="ONLINE";if(video){console_size80(tall80);console_ansi(display_cmd==28);}else console_start(wide);tcp_nagle_disable(p);
++    timeout=0;connected=true;session="ONLINE";if(video){console_size80(tall80);console_ansi(display_cmd==28||display_cmd==32);}else console_start(wide);tcp_nagle_disable(p);
      return ERR_OK;
  }
  static unsigned port;
@@ -2510,15 +2786,30 @@ index a8a79a3..c1fa373 100644
      echo_cancel();
      ftp_stop();
      wifi_files(false,false,false);
-@@ -198,6 +202,7 @@ void wifi_poll(bool allowed){
+@@ -192,12 +196,14 @@ static void wifi_start(void){
+     sample716(STA);
+     ready=true;want=true;state="OFFLINE";
+ }
++#include "net_shell.h"
+ void wifi_poll(bool allowed){
+     if(!wifi_active)return;
+     if(!allowed||time_us_64()>lease){
          wifi_stop();
          return;
      }
-+    if(video)poll80(connected);
++    if(video)poll80(connected||display_cmd==32);
      if(!ready)return;
      cyw43_arch_poll();
      uint64_t now=time_us_64();
-@@ -222,9 +227,13 @@ void wifi_poll(bool allowed){
+@@ -216,17 +222,23 @@ void wifi_poll(bool allowed){
+         if(timeout&&now>=timeout)drop("TIMEOUT");
+         if(tx_error){drop("SEND FAILED");tx_error=false;}
+     }
+-    if(mode==4)echo_poll(now);
++    if(mode==4||display_cmd==32)echo_poll(now);
++    if(display_cmd==32)shell_poll();
+     if(mode==3){if(online)ftp_poll();else ftp_stop();}
+     wifi_files(allowed,online&&serve&&cfg.files,cfg.updates);
  }
  static void key(uint8_t c){
      if(connected){
@@ -2532,13 +2823,16 @@ index a8a79a3..c1fa373 100644
 +        if(video && client && !tx_error)(void)tcp_output(client);
          return;
      }
++    if(display_cmd==32){shell_key(c);return;}
      if(c==27){drop("RETURN CONNECT");editing=false;length=0;endpoint[0]=0;return;}
-@@ -249,12 +258,18 @@ bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
+     if(timeout)return;
+     if(c==155){dial();return;}
+@@ -249,12 +261,18 @@ bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
          for(unsigned i=0;line[i];i++)out[8+i]=(uint8_t)(line[i]-32);
          return true;
      }
 +    if(!(tag&2)&&(arg==22||arg==24||arg==29))return false;
-+    bool launch=!(tag&2)&&(arg==21||arg==23||arg==25||arg==26||arg==28||arg==30);
++    bool launch=!(tag&2)&&(arg==21||arg==23||arg==25||arg==26||arg==28||arg==30||arg==32);
 +    if(wifi_active && video && !(tag&2) && arg && arg!=display_cmd)return false;
 +    if(launch&&wifi_active&&(!video||display_cmd!=arg))return false;
      if(!wifi_active){
@@ -2554,7 +2848,7 @@ index a8a79a3..c1fa373 100644
      }
      if(!(tag&2)&&((arg>=4&&arg<=6)||arg==11)){
          serve=false;
-@@ -265,7 +280,7 @@ bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
+@@ -265,7 +283,7 @@ bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
      last_tag=tag;last_arg=arg;
      memset(out,0,48);memcpy(out,"WF1",3);
      if(tag&2){
@@ -2563,16 +2857,19 @@ index a8a79a3..c1fa373 100644
          else if(mode==4){
              if(arg==155)echo_begin(endpoint);
              else if(arg==27){echo_cancel();length=0;endpoint[0]=echo_result[0]=0;}
-@@ -291,7 +306,7 @@ bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
+@@ -291,7 +309,10 @@ bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
      else if(arg==9&&mode==3&&online)ftp_begin(&cfg);
      else if(arg==6){mode=2;waiting_for_time=false;ntp_due=0;}
      else if(arg==3&&mode==2){want=true;cfg.sync=true;waiting_for_time=true;ntp_due=0;}
 -    else if(arg==4||arg==11){wide=arg==11;drop("RETURN CONNECT");mode=1;editing=false;length=0;endpoint[0]=0;}
-+    else if(launch||arg==4||arg==11){wide=launch||arg==11;drop("RETURN CONNECT");connected=diagnostic80;mode=1;editing=false;length=0;endpoint[0]=0;}
++    else if(launch||arg==4||arg==11){
++        wide=launch||arg==11;drop("RETURN CONNECT");connected=diagnostic80;mode=1;editing=false;length=0;endpoint[0]=0;
++        if(display_cmd==32)shell_begin();
++    }
      else if(arg==5){mode=0;}
      if(!(tag&2)&&online&&!serve&&!mode&&diag_on==255&&(arg==0||arg==5))diag_on=sample716(ONLINE);
      out[3]=online;out[4]=connected;
-@@ -300,7 +315,15 @@ bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
+@@ -300,7 +321,15 @@ bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
          if(connected && !(tag&2) && arg==12)packed80=true;
          if(connected && !packed80)out[6]=console_scrolls();
      }

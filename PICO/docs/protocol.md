@@ -64,11 +64,13 @@ that playback, connection, patch capture or file creation has finished.
 | 78 | Set and verify the BW-DOS clock | [TIMESYNC.COM](#timesynccom) owns WF1 until close |
 | 80–85 | VGA player screens, selection, VU and routing | VGA music build only |
 | 86, 88 | ANSI Telnet and RGB332 palette | [VGA terminal](#ansi80-and-vga256) |
-| 100–110 | VGA graphics GFX1 | [640 × 480 plotting](vga-gfx.md), VGA 0.7.38+ only |
+| 100–111 | VGA graphics GFX1 | [640 × 480 plotting](vga-gfx.md), VGA 0.7.38+; ID 111 needs 0.7.39 |
+| 120–125 | MUS1 clip scheduler | [Media SDK](media-sdk.md), VGA 0.7.39+ |
+| 130 | NETTERM local network console | [Media SDK](media-sdk.md), VGA 0.7.39+ |
 | 90–91 | Firmware preflight and status | [PICOUPD.COM](#picoupdcom) requires exclusive maintenance access |
 
-Start from idle. Use ID 2 for discovery. Byte 36 bits 0–4 advertise combined
-player, RX, Wi-Fi, GAIA and GFX1 (VGA 0.7.38+) respectively. Byte 37 bits 0–2 indicate MIDI active,
+Start from idle. Use ID 2 for discovery. Byte 36 bits 0–5 advertise combined
+player, RX, Wi-Fi, GAIA, GFX1 (VGA 0.7.38+) and MUS1 (VGA 0.7.39+) respectively. Byte 37 bits 0–2 indicate MIDI active,
 Wi-Fi/session active and maintenance busy. The session bit also covers a VGA
 display session. An unset bit means the operation cannot be assumed available.
 The mask does **not** identify every optional device or earlier VGA builds.
@@ -248,7 +250,13 @@ with AUX1=$5A and AUX2=$A5. Neither has a BASIC operation ID.
 
 Use the [graphics programming reference](vga-gfx.md) for 640 × 480 plotting,
 primitive and tile-row packets, ownership, errors and examples in Atari
-BASIC and native 6502. This is a VGA 0.7.38 extension.
+BASIC and native 6502. This is a VGA 0.7.38 extension, with text added in 0.7.39.
+
+### Media SDK
+
+The [media service reference](media-sdk.md) documents the new MUS1 real-time clip engine,
+GFX1 canvas helpers and WF1 NETTERM network console, including BASIC and native bindings,
+ownership, timing, safe retries and cleanup. No existing operation has been renumbered.
 
 ### Native SD example
 

@@ -90,3 +90,31 @@ no Terminominal source was copied.
 ## Commissioning
 
 Connect to a known Telnet server with `TERM=vt102`. Try DEC line drawing, scrolling, reverse video and application arrow keys using vttest. The Atari composite display stays in the control menu. See the [wiring guide](wiring.md).
+
+
+## NETTERM local network console (0.7.39)
+
+Run NETTERM.COM from D2:>COMMS. It opens a 80×25 ANSI local command
+console; the Atari forwards keyboard input through the shared WF1
+service. Use the existing WIFI.CFG on SD, not shell commands for
+credentials. Commands are case-insensitive; host arguments retain case.
+
+| Command | Action |
+|---|---|
+| HELP | Show available commands |
+| INFO | Wi-Fi state and IPv4 address |
+| JOIN | Request connection using WIFI.CFG |
+| PING [HOST] | One echo request, defaults to gateway |
+| TELNET HOST[:PORT] | Connect using existing TCP/Telnet and ANSI parser, default port 23 |
+| CLEAR | Clear local screen |
+
+The local line is limited to 63 characters; host/port must fit the
+existing 39-character endpoint buffer. Backspace edits the line;
+ESC or Ctrl-C cancels a pending ping/connect or discards the local line.
+Once connected, normal remote terminal key handling applies. When the
+host disconnects, terminal parser state is reset and the local prompt
+returns. Remote output cannot invoke a local command. SELECT on the
+Atari closes the entire session and restores composite/DOS state.
+Existing WF1 session timeout and keyboard sequence-tag retry rules
+apply. No extra networking stack, credential editor or serial port.
+Telnet is unencrypted. See [Media SDK](../../docs/media-sdk.md).

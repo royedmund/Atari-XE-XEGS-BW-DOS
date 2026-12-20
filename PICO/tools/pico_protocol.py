@@ -54,6 +54,11 @@ for i,name in enumerate(('vga_gfx_probe','vga_gfx_open','vga_gfx_close'),100):
 for i,name in enumerate(('vga_clear','vga_point','vga_line','vga_box','vga_fillbox',
                          'vga_circle','vga_fillcircle','vga_tile_row'),103):
     add(i,name,'gfx_draw',i-103)
+add(111,'vga_text','gfx_draw',8)
+for i,name in enumerate(('music_probe','music_open','music_play','music_stop','music_close'),120):
+    add(i,name,'mus_control',i-120,'X' if name=='music_play' else 0)
+add(125,'music_load','mus_load','A')
+add(130,'network_terminal','wifi',32,'tag')
 OPS=dict(sorted(OPS.items()))
 
 # Only the interactive RAM-resident updater emits these guarded commands.
@@ -222,7 +227,7 @@ def generate(check=False,out=None):
         files['sdk/TIMESYNC.COM']=build_timesync.build()
         files['sdk/PICOUPD.COM']=build_picoupd.build()[0]
         base='https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/blob/main/PICO/'
-        for doc in ('protocol.md','pico-bus.md','realtime-bus.md','vga-gfx.md'):
+        for doc in ('protocol.md','pico-bus.md','realtime-bus.md','vga-gfx.md','media-sdk.md'):
             text=(ROOT/'docs'/doc).read_text(encoding='utf-8')
             text=text.replace('](../sdk/','](').replace('](../',']('+base)
             for name in ('wifi.md','pcsync-update.md'):

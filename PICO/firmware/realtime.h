@@ -6,7 +6,7 @@
 
 /* RT1 is an additive, polled SIO service. No asynchronous bus ownership. */
 enum { RT_COMMAND=0x73, RT_BYTES=40, RT_DISCOVER=0, RT_PLAYER=1 };
-enum { RT_CAP_PLAYER=1, RT_CAP_RX=2, RT_CAP_WIFI=4, RT_CAP_GAIA=8, RT_CAP_GFX=16 };
+enum { RT_CAP_PLAYER=1, RT_CAP_RX=2, RT_CAP_WIFI=4, RT_CAP_GAIA=8, RT_CAP_GFX=16, RT_CAP_MUSIC=32 };
 enum { RT_MIDI_ACTIVE=1, RT_WIFI_ACTIVE=2, RT_MAINTENANCE=4 };
 static inline bool rt_valid(unsigned op,unsigned high){
     return high==0 && op<=RT_PLAYER;

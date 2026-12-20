@@ -10,7 +10,7 @@ import rebuild_2w as builder
 from rebuild_2w import hd, put
 from build_path_image import generate
 
-def build(dest, gfx=False):
+def build(dest, gfx=False, media=False):
     dest.mkdir(parents=True, exist_ok=False)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
@@ -31,8 +31,13 @@ def build(dest, gfx=False):
         }:
             raise ValueError('Check VGA client inventory')
         examples = [hd.ROOT/'PICO/atari/demos/mandelbrot'/n for n in ('MANDEL.COM','MANDEL.LST')] if gfx else []
+        if media:
+            suite = sorted((hd.ROOT/'PICO/atari/media').glob('*.COM'))
+            if {src.stem for src in suite} != {'MIDISYN','MIDIDRUM','MIDISONG','MIDISFX','NETTERM'}:
+                raise ValueError('Check media client inventory')
+            files += suite
         for src in files+[hd.ROOT/'PICO/sdk/PICOBUS.LST']+examples:
-            folder = 'TOOLS' if src in examples or src.suffix=='.LST' else 'MUSIC' if src.stem in ('VGAMULTI','VGAMUSIC','VGAPLAY') else 'COMMS'
+            folder = 'TOOLS' if src in examples or src.suffix=='.LST' else 'MUSIC' if src.stem in ('VGAMULTI','VGAMUSIC','VGAPLAY','MIDISYN','MIDIDRUM','MIDISONG','MIDISFX') else 'COMMS'
             data = src.read_bytes()
             if src.suffix=='.COM':
                 hd.xex(data)
@@ -70,4 +75,4 @@ if __name__=='__main__':
     # Normal File Manager edits retain their actual creation time.
     with patch('bwdos_write.datetime') as clock:
         clock.now.return_value = datetime(2026,12,20)
-        build(Path(sys.argv[1]).resolve(),gfx="--gfx" in sys.argv[2:])
+        build(Path(sys.argv[1]).resolve(),gfx="--gfx" in sys.argv[2:],media="--media" in sys.argv[2:])

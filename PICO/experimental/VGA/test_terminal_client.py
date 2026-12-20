@@ -41,8 +41,8 @@ def exercise(name):
         m[BUF:BUF+48]=list(b'WF1')+[1,connected,block,scroll,86]+list(content)
         return run()
     run()
-    assert m[0x30a]==(21,23,25,26,28,30)[('TERM80','TERM30','VGATEST','VGAALT','ANSI80','VGA256').index(name)]
-    if name.startswith('TERM') or name=='ANSI80':
+    assert m[0x30a]==(21,23,25,26,28,30,32)[('TERM80','TERM30','VGATEST','VGAALT','ANSI80','VGA256','NETTERM').index(name)]
+    if name.startswith('TERM') or name in ('ANSI80','NETTERM'):
         m[CH]=1
         packet(6,connected=0)
         assert m[0x30a]==155 and m[0x30b]&2
@@ -76,4 +76,4 @@ def exercise(name):
     run(0x1003)
     assert m[0x230:0x232]==[64,156] and m[SHFLOK]==64
     print(name,'launch, dashboard, close, restore PASS')
-for name in ('TERM80','TERM30','VGATEST','VGAALT','ANSI80','VGA256'):exercise(name)
+for name in ('TERM80','TERM30','VGATEST','VGAALT','ANSI80','VGA256','NETTERM'):exercise(name)

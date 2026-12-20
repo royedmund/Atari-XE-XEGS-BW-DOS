@@ -41,6 +41,11 @@ int main(void){
     coords(640,0,0,0,255);assert(!vga_gfx_draw(1,p));
     coords(0,0,1,1,255);p[83]=1;assert(!vga_gfx_draw(4,p));
     assert(!vga_gfx_draw(8,p));
+    memset(p,0,sizeof p);p[0]=3;p[1]=4;p[2]=7;p[3]=192;p[4]='A';
+    assert(vga_gfx_draw(8,p));
+    for(unsigned yy=0;yy<16;yy++)for(unsigned xx=0;xx<8;xx++)
+        assert(raw_pixel(4*8+xx,3*16+yy)==((font_vt100['A'-32][yy]>>xx&1)?7:192));
+    p[1]=79;p[5]='B';assert(!vga_gfx_draw(8,p));
     // Every DMA word retains the correct terminal token (including last column).
     for(unsigned y=0;y<480;y++)for(unsigned col=0;col<80;col++)
         assert((pixels[y][col]>>30)==(col==79?3:2));

@@ -822,5 +822,93 @@
     "length": 84,
     "timeout": 2,
     "magic": ""
+  },
+  {
+    "id": 111,
+    "name": "vga_text",
+    "command": 117,
+    "aux1": 8,
+    "aux2": 0,
+    "direction": 128,
+    "length": 84,
+    "timeout": 2,
+    "magic": ""
+  },
+  {
+    "id": 120,
+    "name": "music_probe",
+    "command": 118,
+    "aux1": 0,
+    "aux2": 0,
+    "direction": 64,
+    "length": 16,
+    "timeout": 2,
+    "magic": "4d55533101"
+  },
+  {
+    "id": 121,
+    "name": "music_open",
+    "command": 118,
+    "aux1": 1,
+    "aux2": 0,
+    "direction": 64,
+    "length": 16,
+    "timeout": 2,
+    "magic": "4d55533101"
+  },
+  {
+    "id": 122,
+    "name": "music_play",
+    "command": 118,
+    "aux1": 2,
+    "aux2": "X",
+    "direction": 64,
+    "length": 16,
+    "timeout": 2,
+    "magic": "4d55533101"
+  },
+  {
+    "id": 123,
+    "name": "music_stop",
+    "command": 118,
+    "aux1": 3,
+    "aux2": 0,
+    "direction": 64,
+    "length": 16,
+    "timeout": 2,
+    "magic": "4d55533101"
+  },
+  {
+    "id": 124,
+    "name": "music_close",
+    "command": 118,
+    "aux1": 4,
+    "aux2": 0,
+    "direction": 64,
+    "length": 16,
+    "timeout": 2,
+    "magic": "4d55533101"
+  },
+  {
+    "id": 125,
+    "name": "music_load",
+    "command": 119,
+    "aux1": "A",
+    "aux2": 0,
+    "direction": 128,
+    "length": 128,
+    "timeout": 2,
+    "magic": ""
+  },
+  {
+    "id": 130,
+    "name": "network_terminal",
+    "command": 113,
+    "aux1": 32,
+    "aux2": "tag",
+    "direction": 64,
+    "length": 48,
+    "timeout": 6,
+    "magic": "574631"
   }
 ]

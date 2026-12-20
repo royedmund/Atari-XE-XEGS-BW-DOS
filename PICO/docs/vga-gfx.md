@@ -42,6 +42,7 @@ acquires the display or starts Wi-Fi or USB.
 | 108 | vga_circle | 5 | $75 write 84 |
 | 109 | vga_fillcircle | 6 | $75 write 84 |
 | 110 | vga_tile_row | 7 | $75 write 84 |
+| 111 | vga_text | 8 | $75 write 84 (0.7.39+) |
 
 All operations use device $6D, unit 1, AUX2=0, OS timeout 2.
 Native routines return A=1 for accepted transport (otherwise 0);
@@ -73,7 +74,7 @@ the first five bytes. Check byte 5 separately after open or probe.
 4. Close (102) on normal exit, SELECT, and failures after an attempted
    open. Close is idempotent and releases VGA; it does not stop another
    service. If Atari BASIC BREAK bypasses cleanup, another non-GFX SIO
-   transaction, reset or lease expiry releases the session. Disk SIO
+   transaction (except passive RT1 and the 0.7.39 MUS1 service), reset or lease expiry releases the session. Disk SIO
    deliberately ends GFX before proceeding. Load required files first.
    A lost reply can be retried with the same packet. Do not replay a
    draw after opening a new session without reconstructing the scene.
@@ -114,6 +115,18 @@ Y=16, height=8, first colour 7 draws a solid red square at (0,16)–(7,23).
 No extra framebuffer is allocated. An 84-byte packet replaces eighty
 individual filled-box SIO calls and is appropriate for BASIC and native
 data visualisation.
+
+## Text packet (0.7.39+)
+
+ID 111 draws the existing terminal font at row 0–29 and column 0–79
+using 8×16 pixel cells. Offset 0=row, 1=column, 2=RGB332 foreground,
+3=RGB332 background, 4–83=one or more printable ASCII bytes (32–126)
+followed by zeros. The string must fit the remaining columns, and all
+bytes after the first zero must be zero. No wrapping or markup.
+The packet is validated before drawing. This is additive: the GFX1
+signature and operations 100–110 are unchanged. Check version 0.7.39
+or newer and the VGA build before trying ID 111. GFX1 and MUS1 may
+coexist in the same foreground app; see [Media SDK](media-sdk.md).
 
 ## BASIC plotting
 

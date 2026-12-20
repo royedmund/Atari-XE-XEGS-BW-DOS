@@ -23,6 +23,8 @@ WIRES = {
     'fw_write': Wire(0x47,16,b'FWUP\x01',5),
     'fw_status': Wire(0x48,16,b'FWUP\x01',5),
     'fw_restart': Wire(0x4a,16,b'FWUP\x01',5),
+    'mus_control': Wire(0x76,16,b'MUS1\x01',2),
+    'mus_load': Wire(0x77,128,b'',2,0x80),
     'gfx_control': Wire(0x74,12,b'GFX1\x01',2),
     'gfx_draw': Wire(0x75,84,b'',2,0x80),
     'realtime': Wire(0x73,40,b'RT1!',1),

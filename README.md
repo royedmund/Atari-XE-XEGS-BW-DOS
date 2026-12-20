@@ -33,7 +33,7 @@ DARK
 
 | Build | Includes |
 | --- | --- |
-| **[Pico 2 W VGA trial 0.7.38](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vga-sc55.yml)** | VGAMULTI, VGAMUSIC, compatible VGAPLAY, ANSI80, TERM80/30, VGA256, GFX1 graphics, MANDEL.COM and MANDEL.LST, diagnostics, FIRST.MID, DRUMS.MID and ATARISIO.UPD |
+| **[Pico 2 W VGA trial 0.7.39](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vga-sc55.yml)** | VGAMULTI, VGAMUSIC, compatible VGAPLAY, ANSI80, NETTERM, TERM80/30, VGA256, GFX1 graphics, MIDISYN/MIDIDRUM/MIDISONG/MIDISFX, MANDEL.COM and MANDEL.LST, diagnostics, FIRST.MID, DRUMS.MID and ATARISIO.UPD |
 | [Standard Pico 2 W firmware 0.7.20](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml) | BW-DOS storage, original MIDI player, USB-MIDI and Wi-Fi |
 | [Wi-Fi clients](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi-client.yml) | Windows File Manager 1.7, PCSYNC 1.3, Atari network commands |
 | [Native Atari UI suite](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/pico-ui.yml) | MIDI tools, tutors, GAIA workstation and PICO utilities |
@@ -117,6 +117,22 @@ See [GFX1 graphics protocol](PICO/docs/vga-gfx.md) and
 [the Mandelbrot examples](PICO/atari/demos/mandelbrot/README.md).
 The current VGA kit installs both MANDEL.LST and MANDEL.COM under
 D2:>TOOLS. Host tests pass; hardware commissioning remains pending.
+
+## Native Media SDK
+
+VGA 0.7.39 introduces an original FabGL-inspired media architecture,
+using the established PICO Bus, not the ESP32 drivers. GFX1 adds text
+drawing; MUS1 schedules timestamped MIDI clips on Pico core 1; WF1
+gains a local network shell (NETTERM). The Atari remains the
+application and user-interface host.
+
+[Media SDK and wire protocol](PICO/docs/media-sdk.md) ·
+[Native music and network applications](PICO/atari/media/README.md).
+The kit includes MIDISYN (patch auditions), MIDIDRUM (editable step
+sequencer), MIDISONG (text-score songs), MIDISFX (MIDI effects) and
+NETTERM (local commands and ANSI Telnet). Uses existing VGA wiring
+and external MIDI instruments. The development kit requires hardware
+commissioning.
 
 ## VGA terminal and Wi-Fi
 
