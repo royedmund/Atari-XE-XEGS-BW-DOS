@@ -98,6 +98,9 @@ Simulated playback of AFTRGLOW.MID using example peak values. The VGA preview us
 
 These photos show the **0.7.22 development build** connected to a Raspberry Pi 3 Model B running Debian 13. The [0.7.23 test kit](PICO/experimental/VGA723/README.txt) includes keyboard responsiveness changes awaiting hardware testing. On VGA firmware 0.7.22 you can try [TERM80.COM](PICO/experimental/VGA723/TERM80.COM) on its own. The optional 0.7.23 firmware also requests immediate Telnet transmission and refreshes the terminal more often.
 
+
+**0.7.26 VT102 terminal trial:** [features, limits and hardware test instructions](PICO/experimental/VGA726/README.md) · [Download the combined VGA terminal / VGAPLAY test kit](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vga-terminal.yml). Adds DEC line graphics, scrolling margins, terminal replies, application arrow keys and video attributes on the Pico; existing TERM80/TERM30/SER80/SER30 clients remain compatible.
+
 With the matching VGA test firmware and client installed, run `D2:>COMMS>TERM80`. Enter a host or `host:port` on the CRT and press **RETURN**, or press **RETURN** alone to use the host in `WIFI.CFG`. Press **SELECT** to disconnect and return to BW-DOS. For a single Atari display, use `TELNET80` below.
 
 ### TELNET80 hardware trial
