@@ -75,6 +75,12 @@ If acknowledgement is lost, check the Atari before repeating an operation.
 Do not reset during installation. A pending or recovery status blocks new
 writes. Use the backed-up image if recovery is required.
 
+### VGAPLAY dual-screen MIDI jukebox (experimental)
+
+[VGAPLAY.COM and Pico 2 W test instructions](PICO/experimental/VGAPLAY/README.md) · [Build and download the matched 0.7.24 kit](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vgaplay.yml)
+
+The Pico draws the track browser, playback options and clock on VGA. During playback the Atari draws 16 colour bars on composite from the strongest MIDI Note On velocity per channel since the last SIO poll. Keep VGAPLAY running. The original JUKEBOX and standard firmware build remain available separately.
+
 ### TERM80 and dual-screen mode (under development)
 
 `TERM80.COM` lets you use the Atari keyboard for a Wi-Fi Telnet session while keeping the session controls on the Atari display. The Pico 2 W draws the terminal directly on a second monitor. Only keystrokes, commands and status updates travel over SIO.

@@ -89,7 +89,7 @@ bool vg_control(unsigned op,unsigned value){
         text_v(10,49,25,6,"PLAYBACK OPTIONS");
         text_v(12,49,12,7,"R  RANDOM");
         text_v(13,49,12,7,"L  LOOP");
-        text_v(14,49,12,7,"S  ERROR SKIP");
+        text_v(14,49,14,7,"S  ERROR SKIP");
         text_v(15,49,12,7,"D  DRUMS");
         line(19,6,"   SELECTION                                     PLAY TIME  /  TOTAL",false);
         text_v(21,55,1,7,"/");

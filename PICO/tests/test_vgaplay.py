@@ -41,3 +41,17 @@ for pal in (True,False):
 p=Player();p.unsupported=True;p.run('hold')
 assert 'NEED VGA' in j.row(p,12)
 print('PASS VGAPLAY dual display, PAL/NTSC, peak decay and exit')
+p=Player(0)
+p.tree={('TEST',):['ALPHA.MID','BETA.MID']}
+p.run('main')
+assert p.get('view')==1
+p.key(12);assert p.get('view')==0
+j.play(p);p.complete();p.tick();p.tick();p.tick()
+assert p.slot==2 and p.get('phase')==3 and (252,1) in p.ops
+p.key(15);p.tick();p.tick()
+assert p.slot==1 and p.get('phase')==3
+p.key(33);p.key(58);p.tick()
+assert (253,12) in p.ops
+for key,model in zip((31,30,26,24,29),(1,2,3,4,8)):
+    p.key(key);assert p.ops[-1]==(255,model)
+print('PASS folder, automatic advance, wrap, drums and SC-55')

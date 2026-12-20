@@ -231,7 +231,7 @@ def build(vga=False):
     for name in ['GAIA','SC55','FB01','EMT10','GM']:
         L('desc'+name);I(0xa2,57);L('cmp'+name);A(0xbd,BUF+10);A(0xdd,'def'+name);ne('mismatch');E(0xca);a.r(0x10,'cmp'+name)
         txt(2,9,models[name]['label'][:16].ljust(16))
-        if vga:I(0xa9,d['id']);I(0xa2,255);call('vga')
+        if vga:I(0xa9,models[name]['id']);I(0xa2,255);call('vga')
         ret()
         L('def'+name);E(*record(models[name]))
     L('mismatch');txt(2,9,'PROFILE MISMATCH');ret()

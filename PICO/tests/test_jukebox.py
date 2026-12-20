@@ -170,8 +170,6 @@ class Machine:
 
 def row(j,y):
     return ''.join(chr((v&127)+32) for v in j.m[SCREEN+40*y:SCREEN+40*y+40])
-def show(j):
-    for y in range(19):print(row(j,y))
 def play(j):
     j.key(10);j.tick();j.tick()
     assert j.state==3
@@ -190,9 +188,9 @@ def test():
             assert [bool(v) for v in x.m[addr:addr+8]]==[0,1,1,1,1,1,1,0]
 
     j=Machine(0);j.tree={('A',):['midifile.mid'],('The Cars',):['a song.mid','second.midi'],('Empty',):[]}
-    j.run('main');show(j)
+    j.run('main')
     assert j.get('view')==1 and j.get('count')==3
-    j.key(15);j.key(12);show(j)
+    j.key(15);j.key(12)
     assert j.cwd==('The Cars',)
     play(j);assert j.selected_paths==[('The Cars','a song.mid')]
     j.peaks={0:127,15:100};j.timing=b'01:1002:20'+bytes([10]);j.advance(30);j.tick()

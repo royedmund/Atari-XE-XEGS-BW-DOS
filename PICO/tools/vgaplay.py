@@ -60,6 +60,6 @@ def emit(a):
     bus.emit(a,'vga','metadata',0x7100,high=None)
 
 def glyphs():
-    # 00 is background. 01/10/11 select PF0/PF1/PF2.
+    # 00 is background. 01/10/11 select PF0/PF1/PF2 (PF3 for inverse characters).
     return seg(FONT+800,b''.join(bytes([0]+[bits]*6+[0])
         for bits in (0x55,0xaa,0xff,0x54,0xa8,0xfc)))

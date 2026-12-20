@@ -49,6 +49,7 @@ jobs:
           python3 PICO/tools/package_wifi.py build-w/atari_sio_updater.bin release/ATARISIO.UPD
           python3 -c "from pathlib import Path; assert Path('release/ATARISIO.UPD').read_bytes()[:12]==b'ATUP2350\x00\x07\x18\x01'"
           cp PICO/experimental/VGAPLAY/README.md release/
+          cp PICO/experimental/VGAPLAY/preview.png release/
           cd release && sha256sum VGAPLAY.COM ATARISIO.UPD > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
