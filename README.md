@@ -42,13 +42,16 @@ Back up your SD card and PICOHD.IMG. Choose the build matching your hardware and
 
 ## Atari ↔ Pico development interface
 
-[Programming guide and protocol diagram](PICO/docs/protocol.md) · [60 operation IDs](PICO/docs/protocol-calls.md) · [Atari BASIC demo](PICO/sdk/PICOBUS.LST) · [JSON registry](PICO/sdk/bus-v1.json)
+[Programming guide and protocol diagram](PICO/docs/protocol.md) · [63 operation IDs](PICO/docs/protocol-calls.md) · [Atari BASIC demo](PICO/sdk/PICOBUS.LST) · [JSON registry](PICO/sdk/bus-v1.json)
 
 Native 6502 and Atari BASIC clients share the PICO Bus v1 application interface.
 The Atari initiates SIO calls and the Pico performs the requested work. The
 SDK covers native SD transfers, network services, VGA and serial terminals,
 MIDI input and playback, sequence control and GAIA jobs. The native UI
-workflow packages the BASIC listing and catalogue in the SDK directory.
+workflow packages the BASIC listing, catalogue and both commands in the SDK directory.
+[TIMESYNC.COM](PICO/docs/protocol.md#timesynccom) sets and verifies the BW-DOS clock
+with ID 78. [PICOUPD.COM](PICO/docs/protocol.md#picoupdcom) uses IDs 90 and 91
+for firmware preflight and status. Installation requires local confirmation.
 
 ## Common Atari application design and Pico real-time bus
 

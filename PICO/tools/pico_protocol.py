@@ -4,6 +4,7 @@ import argparse
 import json
 from asm6502 import ASM
 import pico_bus as bus
+import pico_timesync
 
 ROOT=Path(__file__).resolve().parents[1]
 # id, public name, wire, AUX1, AUX2. A/X are caller bytes. Tags use X bit 0.
@@ -42,7 +43,34 @@ add(82,'vga_close','metadata',0,251)
 add(83,'vga_select','metadata','A',252)
 add(84,'vga_meters','vu16',27)
 add(85,'vga_route','metadata','A',249)
+add(90,'fw_check','fw_check')
+add(91,'fw_status','fw_status')
 OPS=dict(sorted(OPS.items()))
+
+# Only the interactive RAM-resident updater emits these guarded commands.
+def bind_updater(a,dst,capacity):
+    bind(a,dst,capacity,'fw_check')
+    bus.emit(a,'api_fw_write','fw_write',dst,low=0x5a,high=0xa5)
+    bind(a,dst,capacity,'fw_status')
+    bus.emit(a,'api_fw_restart','fw_restart',dst,low=0x5a,high=0xa5)
+    bind(a,dst,capacity,'identify')
+
+
+TIMESYNC = dict(id=78, name='timesync', kind='composite', steps=[66,63,60,62],
+                length=48, result=['day','month','year_2000','hour','minute','second','error'])
+
+def clock_code(base,dst):
+    if not 0x400<=dst<=0x10000-48:raise ValueError('invalid clock buffer')
+    commands={OPS[i][0]:OPS[i][2] for i in TIMESYNC['steps']}
+    return pico_timesync.routine(base,dst,commands)
+
+def basic_clock(base):
+    # The generated BASIC loader aligns the code and relocates high bytes.
+    # USR with no arguments pops the zero count and returns A via FR0.
+    stub=bytes([0x68,0x20,11,base>>8,0x85,212,0xa9,0,0x85,213,0x60])
+    code=stub+clock_code(base+len(stub),base+1024)
+    assert len(code)<=1024 and not base%256
+    return code
 
 def registry():
     rows=[]
@@ -51,12 +79,22 @@ def registry():
         rows.append(dict(id=i,name=name,command=wire.command,aux1=l,aux2=h,
                          direction=wire.direction,length=wire.length,
                          timeout=wire.timeout,magic=wire.magic.hex()))
-    return rows
+    return sorted(rows+[TIMESYNC],key=lambda row:row["id"])
 
 def bind(a,dst,capacity,*names):
     """Emit selected JSR targets. A=low or data, X=high or WF1 parity."""
     by_name={n:(w,l,h) for n,w,l,h in OPS.values()}
     for name in names:
+        if name=='timesync':
+            if capacity<48:raise ValueError('short timesync buffer')
+            if 'api_timesync' in a.labels:raise ValueError('duplicate timesync')
+            a.label('api_timesync')
+            code=clock_code(a.base+len(a.b),dst)
+            if a.base+len(a.b)+len(code)>65536:raise ValueError("clock code overflow")
+            if a.base<dst+48 and dst<a.base+len(a.b)+len(code):
+                raise ValueError('clock buffer overlaps code')
+            a.e(*code)
+            continue
         w,l,h=by_name[name]
         if capacity<bus.WIRES[w].length:raise ValueError('short buffer: '+name)
         label='api_'+name
@@ -88,6 +126,8 @@ def usr():
 
 def basic():
     code=usr()
+    clock=basic_clock(0x1000)
+    reloc=[i for i,(a,b) in enumerate(zip(clock,basic_clock(0x1100))) if a!=b]
     lines=['10 REM PICO BUS 1 - READ ONLY DEMO',
         '20 GOSUB 8000','30 OP=1:GOSUB 8500','40 IF ST<>1 THEN PRINT "SIO ";ST:END',
         '50 PRINT "FW ";PEEK(B+4);".";PEEK(B+5);".";PEEK(B+7)',
@@ -103,9 +143,13 @@ def basic():
         '8038 P=DP+14*ID:FOR J=0 TO 6:READ V:POKE P+J,V:NEXT J',
         '8040 ML=PEEK(P+6):IF ML=0 THEN GOTO 8036',
         '8042 FOR J=1 TO ML:READ V:POKE P+6+J,V:NEXT J:GOTO 8036',
-        '8048 AL=0:AH=0:TG=0:RETURN',
+        '8048 DIM TS$(1327):TS$(1327)=CHR$(0):TC=256*INT((ADR(TS$)+255)/256)',
+        '8050 RESTORE 20000:FOR J=0 TO '+str(len(clock)-1)+':READ V:POKE TC+J,V:NEXT J',
+        '8052 FOR J=1 TO '+str(len(reloc))+':READ V:POKE TC+V,PEEK(TC+V)+TC/256-16:NEXT J',
+        '8054 AL=0:AH=0:TG=0:RETURN',
         '8500 ST=0:IF AL<0 OR AL>255 OR AH<0 OR AH>255 THEN RETURN',
         '8502 IF INT(AL)<>AL OR INT(AH)<>AH THEN RETURN',
+        '8503 IF OP=78 THEN GOTO 8700',
         '8504 IF OP=36 AND AL=0 THEN RETURN',
         '8506 IF (OP=35 OR OP=36) AND AL>64 THEN RETURN',
         '8510 IF OP<1 OR OP>'+str(max(OPS))+' OR INT(OP)<>OP THEN RETURN',
@@ -124,23 +168,32 @@ def basic():
         '8584 IF CM=82 AND (PEEK(B+6)>6 OR PEEK(B+7)>128) THEN ST=0',
         '8586 IF CM=115 AND PEEK(B+34)>20 THEN ST=0',
         '8588 IF CM=103 AND PEEK(B)>2 THEN ST=0',
-        '8590 RETURN']
+        '8590 RETURN',
+        '8700 ST=USR(TC):TG=0',
+        '8710 FOR J=0 TO 6:POKE B+J,PEEK(TC+1024+J):NEXT J:RETURN']
     def data(no,values):lines.append(str(no)+' DATA '+','.join(map(str,values)))
     for i in range(0,len(code),12):data(9000+i,code[i:i+12])
     for r in registry():
+        if r.get('kind')=='composite':continue
         sig=bytes.fromhex(r['magic'])
         if len(sig)>7 or r['aux1']==255 or r['aux2']==255 or (r['command']==113 and r['aux2'] in (253,254)):
             raise ValueError('BASIC descriptor overflow')
         data(10000+10*r['id'],[r['id'],r['command'],r['direction'],r['length'],r['timeout'],
             255 if r['aux1']=='A' else r['aux1'],{'X':255,'tag':254,'key':253}.get(r['aux2'],r['aux2']),len(sig),*sig])
     data(19990,[0]*8)
+    for i in range(0,len(clock),12):data(20000+i,clock[i:i+12])
+    for i in range(0,len(reloc),12):data(22000+i,reloc[i:i+12])
     assert all(len(line)<110 for line in lines)
     return '\n'.join(lines)+'\n'
 
 def reference():
     lines=['# PICO Bus 1 operation catalogue','','Generated by `PICO/tools/pico_protocol.py`. See the [programming guide](protocol.md) for usage, ownership and payload layouts.','','| ID | Name | CMD | AUX1 | AUX2 | SIO | Bytes | Timeout | Prefix (hex) |','|---:|---|---|---|---|---|---:|---:|---|']
     for r in registry():
+        if r.get('kind')=='composite':
+            lines.append('| 78 | [`timesync`](protocol.md#timesynccom) | WF1 | 66 → 63 → 60 loop → 62 | automatic | composite | 48 | 180 polls | verified BW-DOS time |')
+            continue
         lines.append('| {id} | `{name}` | `${command:02X}` | {aux1} | {aux2} | {rw} | {length} | {timeout} | {sig} |'.format(**r,rw='read' if r['direction']==64 else 'write',sig=r['magic'] or '—'))
+    lines.extend(['','[PICOUPD.COM maintenance workflow and protected commands](protocol.md#picoupdcom)'])
     return '\n'.join(lines)+'\n'
 
 def generate(check=False,out=None):
@@ -150,18 +203,21 @@ def generate(check=False,out=None):
            'sdk/PICOBUS.LST':listing.replace('\n','\x9b').encode('latin1'),
            'sdk/picobus.bas.txt':listing.encode()}
     if out is not None:
+        import build_timesync, build_picoupd
+        files['sdk/TIMESYNC.COM']=build_timesync.build()
+        files['sdk/PICOUPD.COM']=build_picoupd.build()[0]
         base='https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/blob/main/PICO/'
         for doc in ('protocol.md','pico-bus.md','realtime-bus.md'):
             text=(ROOT/'docs'/doc).read_text(encoding='utf-8')
             text=text.replace('](../sdk/','](').replace('](../',']('+base)
-            for name in ('wifi.md',):
+            for name in ('wifi.md','pcsync-update.md'):
                 text=text.replace(']('+name+')',']('+base+'docs/'+name+')')
             files['docs/'+doc]=text.encode()
     for n,data in files.items():
         path=ROOT/n if out is None else out/Path(n).name
         if check:
             actual=path.read_bytes()
-            if not n.endswith('.LST'):actual=actual.replace(b'\r\n',b'\n')
+            if not n.endswith(('.LST','.COM')):actual=actual.replace(b'\r\n',b'\n')
             if actual!=data:raise ValueError('Regenerate '+n)
         else:
             path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(data)

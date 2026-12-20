@@ -594,6 +594,27 @@
     "magic": "574631"
   },
   {
+    "id": 78,
+    "name": "timesync",
+    "kind": "composite",
+    "steps": [
+      66,
+      63,
+      60,
+      62
+    ],
+    "length": 48,
+    "result": [
+      "day",
+      "month",
+      "year_2000",
+      "hour",
+      "minute",
+      "second",
+      "error"
+    ]
+  },
+  {
     "id": 80,
     "name": "vga_music",
     "command": 77,
@@ -658,5 +679,27 @@
     "length": 40,
     "timeout": 2,
     "magic": "4d455441"
+  },
+  {
+    "id": 90,
+    "name": "fw_check",
+    "command": 70,
+    "aux1": 0,
+    "aux2": 0,
+    "direction": 64,
+    "length": 16,
+    "timeout": 5,
+    "magic": "4657555001"
+  },
+  {
+    "id": 91,
+    "name": "fw_status",
+    "command": 72,
+    "aux1": 0,
+    "aux2": 0,
+    "direction": 64,
+    "length": 16,
+    "timeout": 5,
+    "magic": "4657555001"
   }
 ]

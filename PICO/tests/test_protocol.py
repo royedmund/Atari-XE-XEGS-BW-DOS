@@ -11,6 +11,16 @@ api.generate(check=True)
 # Freeze the initial calls. New IDs may be appended without editing this test.
 v1=[row for row in api.registry() if row['id'] in (1, 2, 3, 4, 10, 11, 12, 13, 14, 15, 16, 17, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 80, 81, 82, 83, 84, 85)]
 assert hashlib.sha256(json.dumps(v1,sort_keys=True).encode()).hexdigest()=='d81d02ef90e8ac58461d184cdc517d7fe0497bdee761d1b5a513f13c5d471a2c',"Published v1 call changed"
+rows={r['id']:r for r in api.registry()}
+assert len(rows)==len(api.registry())
+assert rows[78]['steps']==[66,63,60,62] and rows[78]['length']==48
+assert rows[90]['name']=='fw_check' and rows[90]['command']==0x46
+assert rows[91]['name']=='fw_status' and rows[91]['command']==0x48
+assert not any(r.get('command') in (0x47,0x4a) for r in rows.values())
+for dst,size in [(0x6000,47),(0x4001,48),(0xfff0,48)]:
+    try:api.bind(ASM(0x4000),dst,size,'timesync')
+    except ValueError:pass
+    else:raise AssertionError('invalid clock buffer')
 listing=(root/'sdk/PICOBUS.LST').read_bytes().split(b'\x9b')
 assert listing[-1]==b'' and all(len(l)<=110 for l in listing)
 lines={int(l.split()[0]):l for l in listing if l}

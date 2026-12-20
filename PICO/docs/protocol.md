@@ -15,6 +15,7 @@ flowchart TB
     C --> D["Atari OS SIOV $E459 · device $6D · unit 1"]
     D -->|"Command, AUX and optional write block"| P["Pico 2 W dispatcher"]
     P -->|"ACK, completion and optional read block"| D
+    P <--> F["FWUP · check, status and confirmed update"]
     P <--> S["SD · FatFs /TRANSFER"]
     P <--> N["TCP/IP · Telnet, FTP, time, ping"]
     P <--> V["VGA · music and terminal displays"]
@@ -61,7 +62,9 @@ that playback, connection, patch capture or file creation has finished.
 | 47–53 | GAIA jobs, profiles and instrument details | GAIA-capable firmware and suitable hardware |
 | 60–70, 77 | Network session, commands, keys and output | Wi-Fi build. Configure WIFI.CFG first |
 | 71–76 | VGA Telnet, serial terminals and tests | VGA build only |
+| 78 | Set and verify the BW-DOS clock | [TIMESYNC.COM](#timesynccom) owns WF1 until close |
 | 80–85 | VGA player screens, selection, VU and routing | VGA music build only |
+| 90–91 | Firmware preflight and status | [PICOUPD.COM](#picoupdcom) requires exclusive maintenance access |
 
 Start from idle. Use ID 2 for discovery. Byte 36 bits 0–3 advertise combined
 player, RX, Wi-Fi and GAIA respectively. Byte 37 bits 0–2 indicate MIDI active,
@@ -72,6 +75,102 @@ Use the installed build profile, check each response and handle rejection.
 On older firmware probe only at idle. A legacy dispatcher may close a session
 on an unknown command. ID 1 returns version bytes 4, 5 and 7. Use this for
 identification because some VGA screens retain an earlier hard-coded version.
+
+### TIMESYNC.COM
+
+Use **78** (`timesync`) to set and verify the Atari clock. Use **63**
+(`time_sync`) only to request NTP inside an existing WF1 time session.
+ID 78 is a blocking Atari routine, represented by `kind: composite` in the
+JSON registry. Dispatch its steps through the SDK. Never send 78 as a wire
+command. Existing wire descriptors retain their layout.
+
+Start at idle with BW-DOS 1.5, CLOCK.SYS ON, WIFI.CFG and WF1 network time
+support. Keep the OS frame clock running. The routine opens time mode (66),
+requests sync (63), polls (60) up to 180 times at nine-frame intervals and
+closes (62). It manages the WF1 tags itself. It validates the online row 8
+timestamp at offset 16 in screen codes, including leap days and years
+2024–2099. After a successful close it sets the six bytes at $0733 via
+SETTD ($0708) and checks them via GETTD ($0706).
+
+Native callers use `api.bind(a, 0x6000, 48, 'timesync')` and
+`JSR api_timesync`. Reserve writable code and a separate 48-byte buffer.
+The BASIC loader reserves TS$ (1,327 bytes) and TC for the relocated routine.
+After GOSUB 8000, use this example in place of the demo body.
+
+```basic
+10 GOSUB 8000
+20 OP=78:GOSUB 8500
+30 IF ST<>1 THEN PRINT "CLOCK ERROR ";PEEK(B+6):END
+40 PRINT PEEK(B);"/";PEEK(B+1);"/";2000+PEEK(B+2)
+50 PRINT PEEK(B+3);":";PEEK(B+4);":";PEEK(B+5)
+60 END
+```
+
+A or ST returns 1 on verified success. Bytes 0–5 hold binary day, month,
+year minus 2000, hour, minute and second. On failure A or ST returns 0.
+Read only byte 6 for the result code.
+
+| Code | Meaning |
+|---|---|
+| 0 | Verified |
+| 1 | BW-DOS signature or version mismatch |
+| 2 | Clock vectors missing or readback mismatch. Check CLOCK.SYS. The time may already have changed |
+| 3 | SIO, WF1 header or close failure |
+| 4 | No usable time within the poll budget |
+| 5 | Invalid calendar date or time |
+
+### PICOUPD.COM
+
+Run `D2:>TOOLS>PICOUPD` locally for an interactive update. Back up the
+SD card, stage a compatible newer `/UPDATE/ATARISIO.UPD` on the physical
+card and finish sharing before starting. Keep both devices powered.
+The updater requires FWUP version 1 and flash-enabled A/B firmware.
+See the [installation and recovery guide](pcsync-update.md).
+
+| SDK ID | Native name | Wire command | Behaviour |
+|---|---|---|---|
+| 90 | fw_check | F ($46) | Request package preflight once from idle. Expect CHECKING, then poll 91 |
+| 91 | fw_status | H ($48) | Return current state. During WRITING this also schedules the next programming step |
+
+Both use AUX=0. Only the updater should poll during installation. Avoid
+background status polling. RT1 discovery (2) is the passive probe.
+Bind with `api.bind(a, 0x6000, 16, 'fw_check', 'fw_status')` and call
+`JSR api_fw_check` or `JSR api_fw_status`. A=1 or ST=1 confirms a valid
+reply. Check the state and error separately. On unsupported firmware or
+a bad header, stop and ignore the buffer.
+
+```basic
+10 GOSUB 8000
+20 OP=91:GOSUB 8500
+30 IF ST<>1 THEN PRINT "FWUP UNAVAILABLE":END
+40 PRINT "STATE ";PEEK(B+5);" ERROR ";PEEK(B+6)
+50 PRINT "INSTALLED ";PEEK(B+8);".";PEEK(B+9);".";PEEK(B+10)
+60 END
+```
+
+All four FWUP commands return a 16-byte SIO read frame with timeout 5.
+
+| Bytes | Meaning |
+|---|---|
+| 0–4 | ASCII FWUP followed by binary 1 |
+| 5 | 0 idle, 1 checking, 2 valid, 3 rejected, 4 writing, 5 staged, 6 failed |
+| 6 | 0 OK, 1 file, 2 format, 3 version, 4 hash, 5 partition, 6 core, 7 flash, 8 verify, 9 disabled, 10 boot |
+| 7 | Verified progress, 0–100 percent |
+| 8–10 / 11–13 | Installed / candidate version, each a binary major, minor, patch triple |
+| 14 / 15 | Flash enabled (1) or disabled (0) / reserved |
+
+The RAM-resident updater uses `bind_updater` for two protected commands
+with AUX1=$5A and AUX2=$A5. Neither has a BASIC operation ID.
+
+1. Require VALID, zero error and progress, flash enabled and a strictly
+   newer version. Only a fresh Y permits G ($47) to write the inactive slot.
+   Any other key cancels before writing.
+2. Poll H. Stop on errors, changed versions or decreasing progress.
+   Require STAGED and 100% before J ($4A) requests a Pico restart.
+   Never repeat G or J after uncertain acknowledgement.
+3. Verify the new identity (1), idle FWUP status and installed version (91),
+   then read D1 sector 1 before the Atari cold start. R retries verification
+   only. A failed write stops automatic restart.
 
 ### Native SD example
 
@@ -198,7 +297,7 @@ api.bind(a, 0x6000, 130, 'rt_discover')
 code = a.finish()
 ```
 
-On return A=1 indicates an accepted response, otherwise ignore the buffer.
+On return A=1 indicates an accepted response, otherwise ignore the buffer except for the error byte of ID 78.
 Registers and flags are scratch. Check $0303 for OS status. For SD writes
 prepare the buffer before calling. Select only the routines you need.
 

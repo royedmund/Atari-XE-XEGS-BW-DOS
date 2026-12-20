@@ -2,7 +2,7 @@
 from pathlib import Path
 import sys
 from asm6502 import ASM, seg
-import pico_bus as bus
+import pico_protocol as api
 import pico_ui as ui
 import pico_panel as style
 
@@ -58,11 +58,11 @@ def build():
                 *style.PALETTE,(0x26f,0),(0x22f,0x22)]:
         put(p,v)
     put(CH,255)
-    query('check','pre_error')
+    query('api_fw_check','pre_error')
     require(BUF+5,1,'pre_error')
     # F replies CHECKING before the Pico actually performs preflight.
     put('tries',ATTEMPTS)
-    L('preflight'); call('delay'); call('status')
+    L('preflight'); call('delay'); call('api_fw_status')
     I(0xc9,1); R(0xd0,'pre_again')
     A(0xad,BUF+5); I(0xc9,1); R(0xd0,'inspect')
     L('pre_again'); A(0xce,'tries'); R(0xd0,'preflight'); jump('pre_error')
@@ -85,7 +85,7 @@ def build():
     I(0x29,0xbf); I(0xc9,0x2b); far(0xd0,'restore')
     put(CH,255); footer('KEEP BOTH DEVICES POWERED ON')
     message('WRITING AND VERIFYING')
-    query('write','write_error')
+    query('api_fw_write','write_error')
     require(BUF+5,4,'write_error')
     put('budget',3); put('low',0)  # 768 steps, max image has 256 sectors
     L('progress')
@@ -100,21 +100,21 @@ def build():
     A(0xad,BUF+5); I(0xc9,5); R(0xf0,'staged')
     I(0xc9,4); far(0xd0,'write_error')
     A(0xee,'low'); R(0xd0,'next'); A(0xce,'budget'); far(0xf0,'write_error')
-    L('next'); call('frame'); query('status','write_error'); jump('progress')
+    L('next'); call('frame'); query('api_fw_status','write_error'); jump('progress')
     L('staged'); require(BUF+7,100,'write_error')
     message('RESTARTING PICO')
     # J's acknowledgement may be lost during reboot. Never resend J or G.
     # Prove success independently using the new ID, FWUP and a D1 read.
-    call('restart')
+    call('api_fw_restart')
     L('reconnect')
     put('tries',ATTEMPTS)
     message('WAITING FOR NEW FIRMWARE AND D1')
     footer('KEEP BOTH DEVICES POWERED ON')
     L('probe'); call('delay')
-    query('identify','again')
+    query('api_identify','again')
     for i,off in enumerate((4,5,7)):
         A(0xad,BUF+off); A(0xcd,'versions',3+i); far(0xd0,'again')
-    query('status','again')
+    query('api_fw_status','again')
     for off in (5,6,7): require(BUF+off,0,'again')
     for i in range(3):
         A(0xad,BUF+8+i); A(0xcd,'versions',3+i); far(0xd0,'again')
@@ -157,10 +157,7 @@ def build():
     L('delay'); A(0xad,RTC); A(0x8d,'tick')
     L('wait'); A(0xad,RTC); E(0x38); A(0xed,'tick'); I(0xc9,30); R(0x90,'wait'); E(0x60)
     panel.frame(RTC); panel.hexbyte()
-    for name,wire,aux in [('check','fw_check',0),('write','fw_write',0xa55a),
-                          ('status','fw_status',0),('restart','fw_restart',0xa55a),
-                          ('identify','id',0)]:
-        bus.emit(a,name,wire,BUF,low=aux&255,high=aux>>8)
+    api.bind_updater(a,BUF,128)
     for name,size in [('versions',6),('saved',len(regs)),('percent',1),('tick',1),
                       ('low',1),('budget',1),('tries',1)]:
         L(name); E(*bytes(size))
