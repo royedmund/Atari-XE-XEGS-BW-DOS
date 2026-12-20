@@ -87,16 +87,54 @@ def remember_address(ip):
             tmp.unlink(missing_ok=True)
 
 
-def main():
+LOCAL_FILTERS = ("All files", "*.com", "*.xex", "*.mid")
+
+
+def scan_local_files(directory):
+    """Return a fresh, unfiltered snapshot; files may disappear during a scan."""
+    rows = []
+    for entry in directory.iterdir():
+        if entry.name.casefold().startswith(".picosio-"):
+            continue
+        try:
+            if entry.is_file():
+                rows.append((entry.name, entry.stat().st_size))
+        except OSError:
+            # A download or temporary file may be renamed/deleted mid-scan.
+            continue
+    return sorted(rows, key=lambda row: (row[0].casefold(), row[0]))
+
+
+def filter_local_files(rows, pattern):
+    if pattern == "All files":
+        return rows
+    return [row for row in rows if pathlib.Path(row[0]).suffix.casefold() == pattern[1:]]
+
+
+def local_collisions(directory, names):
+    """Check the real destination directory, not the filtered GUI list."""
+    existing = {entry.name.casefold() for entry in directory.iterdir()}
+    return sorted({name.upper() for name in names if name.casefold() in existing})
+
+
+def require_sync_ready(port):
+    if sync_status(port) != b"SYNC READY":
+        raise RuntimeError("Run WIFISYNC or press W in PCSYNC and wait for READY.")
+
+
+def main(local_home=None):
     agent="WIFISYNC"
-    root=tk.Tk();root.title("PICO / Wi-Fi File Manager 1.5");root.geometry("1000x610")
+    root=tk.Tk();root.title("PICO / Wi-Fi File Manager 1.6");root.geometry("1000x610")
     port=tk.StringVar(value=last_address())
     import os
     home=pathlib.Path(r"D:\downloads") if os.name=="nt" else pathlib.Path.cwd()/"TRANSFER"
+    if local_home is not None:home=pathlib.Path(local_home)
+    try:home.mkdir(parents=True,exist_ok=True)
+    except OSError:pass  # Report the unavailable folder in the local pane.
     folder=tk.StringVar(value=str(home))
-    pico_header(root,'WI-FI','PICO 2 W   /   BW-DOS    1.5')
+    pico_header(root,'WI-FI','PICO 2 W   /   BW-DOS 1.5   /   CLIENT 1.6')
     status=tk.StringVar(value="Start PCSYNC or WIFISYNC, check the Pico IP and click Connect.");progress=tk.DoubleVar()
-    events=queue.Queue();busy=False;drag=None
+    events=queue.Queue();busy=False;drag=None;session_ready=False
     top=ttk.Frame(root,padding=8);top.pack(fill="x")
     ttk.Label(top,text="Pico IPv4").pack(side="left")
     address=ttk.Entry(top,textvariable=port,width=18)
@@ -111,6 +149,15 @@ def main():
     left=ttk.Frame(panes);right=ttk.Frame(panes);panes.add(left,weight=1);panes.add(right,weight=1)
     ttk.Label(left,text="Local PC").pack(anchor="w")
     ttk.Entry(left,textvariable=folder,state="readonly").pack(fill="x")
+    local_tools=ttk.Frame(left);local_tools.pack(fill="x")
+    ttk.Label(local_tools,text="Filter").pack(side="left")
+    local_filter=tk.StringVar(value=LOCAL_FILTERS[0])
+    filter_box=ttk.Combobox(local_tools,textvariable=local_filter,values=LOCAL_FILTERS,state="readonly",width=12)
+    filter_box.pack(side="left",padx=6)
+    local_button=ttk.Button(local_tools,text="Refresh local",command=lambda:local_refresh())
+    local_button.pack(side="left")
+    local_status=tk.StringVar()
+    ttk.Label(local_tools,textvariable=local_status).pack(side="right")
     ttk.Label(right,text="Remote Pico 2 W").pack(anchor="w")
     drive=tk.StringVar(value="D2");path=tk.StringVar(value="D2:>")
     drives=ttk.Combobox(right,textvariable=drive,values=["SD TRANSFER","SD MIDI","SD UPDATE","D1","D2","D3","D4","D8"],state="readonly")
@@ -118,7 +165,8 @@ def main():
     parts=[];remote_entries={};write_cap=frozenset()
     def changed(event=None):
         if busy:return
-        nonlocal write_cap
+        nonlocal write_cap,session_ready
+        session_ready=False
         write_cap=frozenset();parts.clear();remote_entries.clear();fill(remote,[])
         area=sd_area(drive.get());path.set(f"0:/{area}/" if area else drive.get()+":>");run()
     drives.bind("<<ComboboxSelected>>",changed)
@@ -135,17 +183,46 @@ def main():
     def fill(tree,rows):
         tree.delete(*tree.get_children())
         for n,s in sorted(rows,key=lambda x:x[0].upper()):tree.insert("","end",text=n,values=(s,))
+    local_snapshot=None
     def local_refresh():
-        d=pathlib.Path(folder.get());d.mkdir(parents=True,exist_ok=True)
-        fill(local,[(p.name,p.stat().st_size) for p in d.iterdir() if p.is_file() and not p.name.startswith(".picosio-")])
+        nonlocal local_snapshot
+        if busy:return
+        try:
+            rows=filter_local_files(scan_local_files(pathlib.Path(folder.get())),local_filter.get())
+        except OSError:
+            local_status.set("Folder unavailable")
+            rows=[]
+        else:
+            local_status.set(f"{len(rows)} files")
+        snapshot=(folder.get(),tuple(rows))
+        if snapshot == local_snapshot:
+            return
+        same_folder=local_snapshot is not None and local_snapshot[0]==folder.get()
+        selected={local.item(i,"text") for i in local.selection()} if same_folder else set()
+        focused=local.item(local.focus(),"text") if same_folder and local.focus() else None
+        scroll_pos=local.yview()[0] if same_folder else 0
+        fill(local,rows)
+        for item in local.get_children():
+            name=local.item(item,"text")
+            if name in selected:local.selection_add(item)
+            if name==focused:local.focus(item)
+        local.yview_moveto(scroll_pos)
+        local_snapshot=snapshot
+    def local_tick():
+        local_refresh()
+        root.after(2000,local_tick)
+    filter_box.bind("<<ComboboxSelected>>",lambda event:local_refresh())
+    root.bind("<F5>",lambda event:local_refresh())
     def browse():
         if busy:return
         p=filedialog.askdirectory(initialdir=folder.get())
         if p:folder.set(p);local_refresh()
-    ttk.Button(top,text="Local folder...",command=browse).pack(side="left")
+    browse_btn=ttk.Button(top,text="Local folder...",command=browse)
+    browse_btn.pack(side="left")
     ttk.Label(top,text="Image changes restart Atari").pack(side="right")
     def invalidate(*args):
-        nonlocal write_cap
+        nonlocal write_cap,session_ready
+        session_ready=False
         write_cap=frozenset();remote_entries.clear();fill(remote,[]);parts.clear()
         path.set("Connect to load the remote directory")
         status.set("Enter the Pico IP address, then click Connect.")
@@ -153,6 +230,10 @@ def main():
     def run(direction=None):
         nonlocal busy
         if busy:return
+        if direction is None:local_refresh()
+        elif not session_ready:
+            status.set("Connect while PCSYNC or WIFISYNC reports READY before transferring files.")
+            return
         selected_drive=drive.get();area=sd_area(selected_drive);hd=area is None
         if area=="UPDATE" and direction in ("down","backup","verify"):return
         if direction=="up" and hd and (int(selected_drive[1:]) not in write_cap):
@@ -185,9 +266,14 @@ def main():
                 "Cancel: do nothing.\n\nNo flash or restart will be triggered.",default="no",parent=root)
             if over is None:return
         elif direction in ("up","down"):
-            other=remote if direction=="up" else local
-            existing={other.item(i,"text").upper() for i in other.get_children()}
-            collisions=existing.intersection(n.upper() for n in names)
+            if direction=="down":
+                try:
+                    collisions=local_collisions(pathlib.Path(folder.get()),names)
+                except OSError as exc:
+                    messagebox.showerror("Local folder",str(exc),parent=root);return
+            else:
+                existing={remote.item(i,"text").upper() for i in remote.get_children()}
+                collisions=existing.intersection(n.upper() for n in names)
             if collisions:
                 over=messagebox.askyesno("Replace existing files?","Replace selected existing destination files?\n"+", ".join(sorted(collisions)),default="no")
                 if not over:return
@@ -205,8 +291,7 @@ def main():
                     hd_status=exchange(s,"HDSTATUS",None).decode("ascii","replace")
                     if hd_status in ("HD PENDING","HD RECOVERY"):
                         raise RuntimeError(hd_status+" — cold restart or recovery required")
-                    if sync_status(s)!=b"SYNC READY":
-                        raise RuntimeError("Run WIFISYNC or press W in PCSYNC and wait for READY.")
+                    require_sync_ready(s)
                     try:
                         remember_address(ip)
                     except OSError as exc:
@@ -244,13 +329,15 @@ def main():
     verify_btn=ttk.Button(buttons,text="Verify installed",command=lambda:run("verify"))
     for b in (refresh,up,down,backup_btn,verify_btn):b.pack(side="left",padx=5)
     def controls(enabled):
-        for widget in (address,connect):widget.configure(state="normal" if enabled else "disabled")
+        for widget in (address,connect,browse_btn,local_button):widget.configure(state="normal" if enabled else "disabled")
+        filter_box.configure(state="readonly" if enabled else "disabled")
         drives.configure(state="readonly" if enabled else "disabled")
         refresh.configure(state="normal" if enabled else "disabled")
-        down.configure(state="normal" if enabled and sd_area(drive.get())!="UPDATE" else "disabled")
-        up.configure(state="normal" if enabled and (sd_area(drive.get()) is not None or (int(drive.get()[1:]) in write_cap)) else "disabled")
-        backup_btn.configure(state="normal" if enabled and sd_area(drive.get()) is None else "disabled")
-        verify_btn.configure(state="normal" if enabled and sd_area(drive.get()) is None else "disabled")
+        ready=enabled and session_ready
+        down.configure(state="normal" if ready and sd_area(drive.get())!="UPDATE" else "disabled")
+        up.configure(state="normal" if ready and (sd_area(drive.get()) is not None or (int(drive.get()[1:]) in write_cap)) else "disabled")
+        backup_btn.configure(state="normal" if ready and sd_area(drive.get()) is None else "disabled")
+        verify_btn.configure(state="normal" if ready and sd_area(drive.get()) is None else "disabled")
     def parent():
         if busy or not parts:return
         parts.pop();remote_entries.clear();fill(remote,[]);run()
@@ -296,7 +383,7 @@ def main():
     ttk.Progressbar(meter,variable=progress,maximum=100).pack(fill="x",expand=True)
     ttk.Label(root,textvariable=status,padding=8,wraplength=850).pack(fill="x")
     def poll():
-        nonlocal busy,write_cap
+        nonlocal busy,write_cap,session_ready
         while not events.empty():
             k,v=events.get_nowait()
             if k=="ini_warning":
@@ -306,6 +393,7 @@ def main():
             if k=="phase":status.set(v);continue
             busy=False;local_refresh()
             if k=="sync_done":
+                session_ready=False
                 write_cap=frozenset();controls(True);fill(remote,[]);remote_entries.clear();progress.set(100)
                 status.set("Installation completed successfully — Atari cold start requested. Verify after boot.")
                 messagebox.showinfo("Installation completed successfully",f"{v} selected file(s) processed. The Pico confirmed the journal install and acknowledged the Atari cold-start request.\n\nAfter boot, run {agent} again, reconnect and use Verify installed.",parent=root)
@@ -322,6 +410,7 @@ def main():
                 messagebox.showinfo("Backup completed successfully","Partition backup saved.\n\nSHA256: "+v,parent=root)
                 progress.set(0);continue
             if k=="done":
+                session_ready=True
                 fw,rows,count,entries,selected,current,write_cap,hd_status,direction=v;controls(True);remote_entries.clear();remote_entries.update(entries)
                 area=sd_area(selected)
                 path.set(f"0:/{area}/" if area else selected+":>"+">".join(current)+(">" if current else "")+(" (staged write)" if int(selected[1:]) in write_cap else " (read-only)"))
@@ -343,6 +432,7 @@ def main():
                 else:
                     status.set(f"Ready — {fw} · {len(rows)} remote entries"+suffix)
             else:
+                session_ready=False
                 write_cap=frozenset();remote_entries.clear();fill(remote,[]);controls(True);status.set("Operation failed — "+v);messagebox.showerror("PicoSIO",v,parent=root);progress.set(0)
         root.after(100,poll)
     def close():
@@ -350,5 +440,7 @@ def main():
     import sys
     port.trace_add("write",invalidate)
     if "--smoke-test" in sys.argv:root.after(300,root.destroy)
-    root.protocol("WM_DELETE_WINDOW",close);local_refresh();controls(True);poll();root.mainloop()
+    root.protocol("WM_DELETE_WINDOW",close);controls(True)
+    local_refresh();root.after(2000,local_tick)
+    poll();root.mainloop()
 

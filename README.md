@@ -2,7 +2,7 @@
 
 **Atari XL/XE/XEGS with Raspberry Pi Pico 2 W** · BW-DOS 1.5, SIO storage, USB-MIDI and Wi-Fi networking.
 
-**Pico 2 W release candidate 0.7.19** · Windows Wi-Fi File Manager 1.5 · PCSYNC 1.3 · PICOBUS 1.1. The previous 0.7.6 build demonstrated wireless D2 installation on hardware. Test this release on a backed-up system.
+**Pico 2 W release candidate 0.7.19** · Windows Wi-Fi File Manager 1.6 · PCSYNC 1.3 · PICOBUS 1.1. The previous 0.7.6 build demonstrated wireless D2 installation on hardware. Test this release on a backed-up system.
 
 [Multi Jukebox 1.0 and firmware 0.7.19](PICO/docs/multi-jukebox.md) · [Previous release 0.7.18](PICO/docs/release-0718.md)
 
@@ -43,7 +43,7 @@ Use a spare Pico 2 W and a backed-up SD copy for commissioning. The Windows clie
 
 Use the [Windows and Atari clients](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi-client.yml)
 with [Pico 2 W firmware 0.7.19](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml).
-Windows versions 1.1 to 1.5 use the same WF2 protocol. Upgrading from 0.7.6 only requires the new firmware. Replace PICOBUS.COM in D2:>TOOLS for the updated dashboard.
+Windows versions 1.1 to 1.6 use the same WF2 protocol. Upgrading from 0.7.6 only requires the new firmware. Replace PICOBUS.COM in D2:>TOOLS for the updated dashboard.
 
 1. Back up the card. For a first client installation, power off and copy the newer ATARISIO.UPD into the
    physical SD UPDATE folder. In the offline PICOHD File Manager, replace
@@ -57,15 +57,16 @@ Windows versions 1.1 to 1.5 use the same WF2 protocol. Upgrading from 0.7.6 only
    `D2:>COMMS>PCSYNC` and press **W** for sharing. Both show the local IP
    on launch or when DHCP assigns it. Wait for READY.
 4. Open PicoSIO-WiFi.exe under D:\downloads, enter the displayed IPv4
-   address and click **Connect**. Use a trusted private LAN only. Any host
+   address and click **Connect**. Transfer, backup and verification controls are enabled only after the Atari reports `SYNC READY`; every operation rechecks that state. If sharing is closed, reconnect after restarting PCSYNC or WIFISYNC. Use a trusted private LAN only. Any host
    on the Pico's private IPv4 subnet can connect on TCP 2350 while sharing
    is open. Transfers are unauthenticated and unencrypted. Never forward
    the port. Press SELECT when finished.
-5. Double-click remote directories. Use Upload or Download for selected
+5. The Local PC pane scans `D:\downloads` at startup and refreshes every two seconds while idle. Use **Refresh local** or **F5** without connecting to the Pico. Filter the local list by **All files**, `*.com`, `*.xex` or `*.mid` (case-insensitive). Filters do not affect overwrite protection.
+6. Double-click remote directories. Use Upload or Download for selected
    files. D1 and D8 are read-only. A changed D2, D3 or D4 upload requests
    installation and an Atari cold start. Keep both devices powered.
    After boot, restart sync and use **Verify installed**.
-6. Reads, identical overwrites and SD MIDI or TRANSFER copies keep the Atari
+7. Reads, identical overwrites and SD MIDI or TRANSFER copies keep the Atari
    running. SELECT exits when idle. SD UPDATE still needs explicit firmware
    permission and a separate PICOUPD installation. WIFISYNC uses the same
    foreground maintenance handshake as PCSYNC, without the W key.
@@ -238,7 +239,7 @@ The Pico 2 W uses UART0 for Atari SIO. The Windows client connects over the loca
 
 ### Windows development and file management
 
-- Windows Wi-Fi File Manager 1.5 connects to the IPv4 address shown by PCSYNC or WIFISYNC.
+- Windows Wi-Fi File Manager 1.6 connects to the IPv4 address shown by PCSYNC or WIFISYNC.
 - Browse, drag and drop, verify installed files or back up a partition.
 - Native BW-DOS browsing and downloads for D1–D4 and optional D8 using validated file maps and CRC-checked sector reads.
 - Experimental direct native D2–D4 file creation and overwrite in existing directories, including directory expansion; identical-file uploads skip filesystem modification.

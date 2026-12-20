@@ -1,5 +1,6 @@
 from pathlib import Path
-import sys,struct,unittest,socket
+import sys,struct,unittest,socket,tempfile,tkinter as tk
+from tkinter import ttk
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from py65.devices.mpu6502 import MPU
@@ -7,6 +8,94 @@ from build_wifi import APPS,build,CH,BUF,SCREEN,SHFLOK
 from wifi_port import WifiPort
 from package_wifi import package
 from pc_upload import check_package
+from file_manager_ui import LOCAL_FILTERS, scan_local_files, filter_local_files, local_collisions, require_sync_ready, main as file_manager_main
+
+class LocalBrowserTests(unittest.TestCase):
+    def test_filters_refresh_and_hidden_collisions(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder=Path(temp)
+            for name in ("ONE.COM","two.xex","Song.MiD","other.txt","extensionless",".picosio-part"):
+                (folder/name).write_bytes(b"abc")
+            (folder/"folder.COM").mkdir()
+            rows=scan_local_files(folder)
+            self.assertEqual(LOCAL_FILTERS,("All files","*.com","*.xex","*.mid"))
+            self.assertEqual({n for n,_ in rows},{"ONE.COM","two.xex","Song.MiD","other.txt","extensionless"})
+            for pattern,expected in zip(LOCAL_FILTERS[1:],["ONE.COM","two.xex","Song.MiD"]):
+                self.assertEqual(filter_local_files(rows,pattern),[(expected,3)])
+            self.assertEqual(filter_local_files(rows,"All files"),rows)
+            self.assertEqual(local_collisions(folder,["song.mid","OTHER.TXT","new.com"]),["OTHER.TXT","SONG.MID"])
+            (folder/"NEW.COM").write_bytes(b"new download")
+            (folder/"ONE.COM").unlink()
+            self.assertEqual(filter_local_files(scan_local_files(folder),"*.com"),[("NEW.COM",12)])
+            (folder/"NEW.COM").write_bytes(b"longer download")
+            self.assertEqual(filter_local_files(scan_local_files(folder),"*.com"),[("NEW.COM",15)])
+
+    def test_unavailable_directory(self):
+        with tempfile.TemporaryDirectory() as temp:
+            missing=Path(temp)/"missing"
+            with self.assertRaises(OSError):scan_local_files(missing)
+            self.assertFalse(missing.exists())
+            with self.assertRaises(OSError):local_collisions(missing,["ONE.COM"])
+
+    def test_require_sync_ready(self):
+        for state in (b"SYNC OFF",b"SYNC BUSY",b"SYNC READY "):
+            with patch("file_manager_ui.sync_status",return_value=state):
+                with self.assertRaises(RuntimeError):require_sync_ready(None)
+        with patch("file_manager_ui.sync_status",return_value=b"SYNC READY") as status:
+            require_sync_ready(None)
+            status.assert_called_once_with(None)
+
+    def test_gui_startup_filter_and_auto_refresh(self):
+        try:
+            root=tk.Tk()
+        except tk.TclError as exc:
+            if sys.platform=="win32":raise
+            self.skipTest(f"Tk display unavailable: {exc}")
+        with tempfile.TemporaryDirectory() as temp:
+            folder=Path(temp)
+            (folder/"START.COM").write_bytes(b"x")
+            (folder/"SONG.MID").write_bytes(b"y")
+            failures=[]
+            def children(widget):
+                for child in widget.winfo_children():
+                    yield child
+                    yield from children(child)
+            def names(tree):
+                return {tree.item(i,"text") for i in tree.get_children()}
+            def fail(exc):
+                failures.append(exc)
+                root.destroy()
+            def check_refresh(local):
+                try:
+                    self.assertEqual(names(local),{"START.COM","NEW.COM"})
+                    self.assertEqual([local.item(i,"text") for i in local.selection()],["START.COM"])
+                except Exception as exc:
+                    fail(exc)
+                else:
+                    root.destroy()
+            def check_startup():
+                try:
+                    widgets=list(children(root))
+                    local=next(w for w in widgets if isinstance(w,ttk.Treeview))
+                    combo=next(w for w in widgets if isinstance(w,ttk.Combobox) and tuple(w["values"])==LOCAL_FILTERS)
+                    self.assertEqual(names(local),{"START.COM","SONG.MID"})
+                    self.assertEqual(combo.get(),"All files")
+                    for button in (w for w in widgets if isinstance(w,ttk.Button) and w["text"] in ("Upload →","← Download","Backup drive","Verify installed")):
+                        self.assertTrue(button.instate(["disabled"]))
+                    combo.set("*.com")
+                    combo.event_generate("<<ComboboxSelected>>")
+                    self.assertEqual(names(local),{"START.COM"})
+                    local.selection_set(local.get_children()[0])
+                    (folder/"NEW.COM").write_bytes(b"new")
+                    root.after(2300,lambda:check_refresh(local))
+                except Exception as exc:
+                    fail(exc)
+            root.after(100,check_startup)
+            with patch("file_manager_ui.tk.Tk",return_value=root),patch("file_manager_ui.WifiPort") as connection:
+                file_manager_main(local_home=folder)
+                connection.assert_not_called()
+            if failures:raise failures[0]
+
 
 class Tests(unittest.TestCase):
     def test_apps(self):

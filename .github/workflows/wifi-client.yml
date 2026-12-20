@@ -9,6 +9,7 @@ on:
       - 'PICO/tools/wifi_port.py'
       - 'PICO/tools/file_manager_ui.py'
       - 'PICO/tools/wifi_fileman.py'
+      - 'PICO/tests/test_wifi.py'
       - 'PICO/tools/wifi_install.py'
       - 'PICO/tools/build_wifisync.py'
       - 'PICO/tests/test_wifisync.py'
