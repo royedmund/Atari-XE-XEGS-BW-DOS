@@ -23,7 +23,9 @@ class PathTest(unittest.TestCase):
                    for key,v in inventory(volume(part,idx)).items() if v}
         cls.tools=contents(volume(parts[1],1),['TOOLS']) if path else {}
         if path:
-            assert contents(system,[])['STARTUP.BAT']==b''.join(x.encode()+b'\x9b' for x in STARTUP)
+            assert contents(system,[])['STARTUP.BAT']==(
+                b'PATH.SYS D1:>DOS;D2:>TOOLS;D2:>MUSIC;D2:>COMMS\x9b'
+                b'CLOCK.SYS ON\x9bTIMESYNC\x9bDARK\x9b')
             assert cls.dos['PATH.SYS']==build()
         else:
             cls.files.update(['D2:>TOOLS>DARK.COM','D2:>TOOLS>TIMESYNC.COM',
@@ -97,7 +99,7 @@ class PathTest(unittest.TestCase):
         self.m[0x730]=0
         return self.run6502(0xd2c)
 
-    def install(self,line=STARTUP[1]):
+    def install(self,line=STARTUP[0]):
         self.command(line)
         self.load(build())
         self.run6502(self.word(0x2e0))

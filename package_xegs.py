@@ -8,13 +8,16 @@ import tempfile
 import sys
 import rebuild_2w as builder
 from rebuild_2w import hd, put
+from build_path_image import generate
 
 def build(dest):
     dest.mkdir(parents=True, exist_ok=False)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         stage = work/'stage'
-        builder.disks(stage, work, None)
+        master = work/'master.img'
+        put(master, hd.fresh())
+        generate(master,stage)
         parts = hd.split((stage/'SD/PICOHD.IMG').read_bytes())
         before = parts.copy()
         dev = hd.volume(parts[1],1)
@@ -42,7 +45,11 @@ def build(dest):
             hd.Writer(hd.volume(part,i)).validate()
         if hd.inventory(hd.volume(check[1],1))!=expected:
             raise ValueError('D2 readback mismatch')
-        manifest = {'image_sha256':hd.sha(image),'partitions':dict(zip(hd.LABELS,map(hd.sha,check))),
+        startup = hd.contents(hd.volume(check[0],0),[])['STARTUP.BAT']
+        if startup != (b'PATH.SYS D1:>DOS;D2:>TOOLS;D2:>MUSIC;D2:>COMMS\x9b'
+                       b'CLOCK.SYS ON\x9bTIMESYNC\x9bDARK\x9b'):
+            raise ValueError('Unexpected STARTUP.BAT')
+        manifest = {'startup':startup[:-1].decode('latin1').split('\x9b'),'image_sha256':hd.sha(image),'partitions':dict(zip(hd.LABELS,map(hd.sha,check))),
                     'D2':{'>'.join(k):v for k,v in sorted(expected.items()) if v}}
         put(dest/'MANIFEST.json',(json.dumps(manifest,indent=2)+'\n').encode())
         for folder in ('MIDI','TUTOR'):

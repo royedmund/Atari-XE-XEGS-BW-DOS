@@ -22,7 +22,7 @@ def generate(base, dest):
     before = hd.split(original)
     startup=b''.join(line.encode('ascii')+bytes([155]) for line in STARTUP)
     system=hd.volume(before[0],0)
-    if hd.contents(system,[])['STARTUP.BAT'] not in (b'MAN HELP\x9b',startup):
+    if hd.contents(system,[])['STARTUP.BAT'] not in (b'MAN HELP\x9b',b'MAN HELP\x9b'+startup,startup):
         raise ValueError('Preserve custom startup separately before migration')
     dest.mkdir(parents=True,exist_ok=False)
     with tempfile.TemporaryDirectory(dir=dest) as work:

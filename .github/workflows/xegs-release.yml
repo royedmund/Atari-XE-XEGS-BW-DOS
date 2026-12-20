@@ -1,4 +1,4 @@
-name: Publish XEGS VGA 0.7.35 kit
+name: Publish XEGS VGA 0.7.35 kit R2
 on:
   push:
     branches: [main]
@@ -49,7 +49,11 @@ jobs:
           python PICO/tests/test_protocol.py
           python PICO/tests/test_realtime.py
           python package_xegs.py kit
-          echo 'f06cb01c1d4357b1b6c658cfea5c42ebf0f5a8e3cad9af9fbd13181eb8f0fd08  kit/PICOHD.IMG' | sha256sum -c -
+          export BW_IMAGE="$PWD/kit/PICOHD.IMG"
+          python PICO/tests/test_bw_path.py
+          python PICO/tests/test_timesync.py
+          python PICO/tests/test_dark.py
+          echo '6422a3511869c3529d92080cf4eaf75ef9a3b5acd2413e4583435eca36d64d4f  kit/PICOHD.IMG' | sha256sum -c -
       - name: Retrieve verified VGA firmware from the successful SDK build
         env:
           GH_TOKEN: ${{ github.token }}
@@ -82,7 +86,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: xegs-vga-0.7.35
+          TAG: xegs-vga-0.7.35-r2
         run: |
           cd kit
           sha256sum PICOHD.IMG ATARISIO.UPD PicoSIO-WiFi.exe SD-Extras.zip MANIFEST.json > SHA256SUMS.txt
@@ -90,15 +94,24 @@ jobs:
           cat > ../notes.md <<'NOTES'
           BW-DOS 1.5 for Atari XL/XE/XEGS and Pico 2 W with VGA. Built from clean BW-DOS masters. The VGA 0.7.35 update is a development build pending physical commissioning.
 
+          **Revision 2** replaces the previous disk image. D1 now contains PATH.SYS in DOS. STARTUP.BAT runs these four lines with Atari line endings. MAN HELP is removed. Keep your configured WIFI.CFG at the physical SD root for time synchronisation.
+
+          ```text
+          PATH.SYS D1:>DOS;D2:>TOOLS;D2:>MUSIC;D2:>COMMS
+          CLOCK.SYS ON
+          TIMESYNC
+          DARK
+          ```
+
           * **PICOHD.IMG** — fresh four-partition disk, 67,107,216 bytes. D2 has 50 commands in MUSIC, COMMS and TOOLS plus TOOLS/PICOBUS.LST for BASIC. D3 and D4 are empty. Back up your existing image before replacing it. Use a spare SD card to preserve your files.
           * **ATARISIO.UPD** — VGA firmware 0.7.35 for an existing compatible A/B installation. Only upgrade from an older version. Copy to /UPDATE on the physical SD card and run D2:>TOOLS>PICOUPD. Skip this if already running 0.7.35. Some display footers still show 0.7.34. Check the firmware ID using PICOBUS.
           * **PicoSIO-WiFi.exe** — Windows x64 Wi-Fi File Manager 1.7. Ensure D:\downloads exists. Use D2:>COMMS>PCSYNC and enable sharing on a trusted private LAN.
           * **SD-Extras.zip** — optional test MIDI, tutor files and sample Wi-Fi configuration. Merge only the files you need. Keep your existing WIFI.CFG.
           * **MANIFEST.json** and **SHA256SUMS.txt** — disk inventory and verification hashes.
 
-          [Installation and recovery](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/blob/xegs-vga-0.7.35/PICO/docs/pcsync-update.md)
+          [Installation and recovery](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/blob/xegs-vga-0.7.35-r2/PICO/docs/pcsync-update.md)
           NOTES
-          gh release create "$TAG" --target "$GITHUB_SHA" --title "Atari XEGS • BW-DOS 1.5 • Pico 2 W VGA 0.7.35 • Wi-Fi Manager 1.7" --notes-file ../notes.md --draft PICOHD.IMG ATARISIO.UPD PicoSIO-WiFi.exe SD-Extras.zip MANIFEST.json SHA256SUMS.txt
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "Atari XEGS R2 • BW-DOS 1.5 • Pico 2 W VGA 0.7.35 • Wi-Fi Manager 1.7" --notes-file ../notes.md --draft PICOHD.IMG ATARISIO.UPD PicoSIO-WiFi.exe SD-Extras.zip MANIFEST.json SHA256SUMS.txt
           gh release download "$TAG" -D ../verify
           (cd ../verify && sha256sum -c ../kit/SHA256SUMS.txt)
           gh release edit "$TAG" --draft=false --latest

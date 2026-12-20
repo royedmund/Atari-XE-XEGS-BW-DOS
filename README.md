@@ -19,6 +19,18 @@ An Atari SIO coprocessor for BW-DOS storage, USB-MIDI, Wi-Fi file transfer and d
 
 ### Current downloads
 
+[**XEGS VGA 0.7.35 · Revision 2**](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/releases/tag/xegs-vga-0.7.35-r2) includes a fresh PICOHD.IMG, the VGA update, Wi-Fi File Manager 1.7 and optional SD extras.
+Back up your current image before replacing it. D3 and D4 start empty.
+Keep WIFI.CFG on the physical SD card for network time.
+D1 loads DOS/PATH.SYS and runs the following STARTUP.BAT without the help screen.
+
+```text
+PATH.SYS D1:>DOS;D2:>TOOLS;D2:>MUSIC;D2:>COMMS
+CLOCK.SYS ON
+TIMESYNC
+DARK
+```
+
 | Build | Includes |
 | --- | --- |
 | **[Pico 2 W VGA trial 0.7.35](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vga-sc55.yml)** | VGAMULTI, VGAMUSIC, compatible VGAPLAY, TERM80/30, SER80/30, diagnostics, FIRST.MID, DRUMS.MID and ATARISIO.UPD |
