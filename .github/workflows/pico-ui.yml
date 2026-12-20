@@ -30,7 +30,7 @@ jobs:
         shell: pwsh
         run: |
           python PICO/tests/test_realtime.py
-          python PICO/tools/build_atari_suite.py build-gaia-xex/all
+          python PICO/tools/build_atari_suite.py build-gaia-xex/all --complete
           Copy-Item -Recurse build-gaia-xex/suite/TUTOR build-gaia-xex/all/TUTOR
       - uses: actions/upload-artifact@v4
         with:

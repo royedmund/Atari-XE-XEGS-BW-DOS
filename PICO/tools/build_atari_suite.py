@@ -7,6 +7,7 @@ import sys
 import json
 import hashlib
 from build_gaia import APP_COMMANDS
+from build_wifi import APPS as WIFI_APPS, build as wifi_build
 
 ROOT=Path(__file__).resolve().parents[2]
 PY=ROOT/"PICO/tools"
@@ -48,7 +49,7 @@ def xex(data):
         p+=hi-lo+1;segments+=1
     if not segments or not vector:raise ValueError("Missing XEX entry vector")
 
-def build(out):
+def build(out, complete=False):
     out=Path(out).resolve();out.mkdir(parents=True,exist_ok=False)
     def run(*args):subprocess.run([str(v) for v in args],cwd=ROOT,check=True)
     run(sys.executable,PY/"midi_profiles.py","--check")
@@ -56,8 +57,19 @@ def build(out):
     for name,src in GENERATORS.items():run(sys.executable,src,out/name)
     run(sys.executable,AT/"bwtools/transfer/build_transfer.py",out)
     run("node",ROOT/"PICO/rmt-midi/build-rmt-midi.mjs",out/"RMTMIDI.XEX")
+    names=REBUILT
+    if complete:
+        # Image rebuilds keep their historical selection; the downloadable
+        # application kit additionally contains every current network client.
+        extra=tuple(name+".XEX" for name in WIFI_APPS)
+        for name in WIFI_APPS:(out/(name+".XEX")).write_bytes(wifi_build(name))
+        names+=extra
+        # The transfer builder also generates compatibility COM aliases.
+        # Publish one executable per name in this kit, with the XEX extension.
+        for name in ("IMPORT2.COM","IMPNEW.COM"):
+            (out/name).unlink(missing_ok=True)
     manifest={}
-    for name in REBUILT:
+    for name in names:
         data=(out/name).read_bytes();xex(data)
         manifest[name]={"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest(),
                         "source":"current source build"}
@@ -66,4 +78,5 @@ def build(out):
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("output",type=Path)
-    a=p.parse_args();build(a.output)
+    p.add_argument("--complete",action="store_true",help="Include all network clients and omit duplicate COM aliases")
+    a=p.parse_args();build(a.output,a.complete)

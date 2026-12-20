@@ -47,7 +47,7 @@ Register new builders and regression scripts in build_pico_suite.py. Check scree
 | RMTMIDI | Independent offline tracker with the shared font, inverse title/table header; does not yet send MIDI |
 | DARK, REBOOT, KALEIDO | Purpose-built palette toggle, reboot and graphics demo; no unnecessary panel |
 
-The complete native build is `python PICO/tools/build_atari_suite.py <new-output-directory>`.
+The complete native build is `python PICO/tools/build_atari_suite.py <new-output-directory> --complete`.
 It validates every XEX structure and writes a SHA-256 manifest. In BW-DOS,
 these executables can use the .COM extension without changing binary contents.
 The VGA build separately produces the preserved VGAMULTI and terminal clients.
