@@ -1,5 +1,9 @@
 # VGAMUSIC.COM · Pico 2 W trial 0.7.27
 
+**0.7.29 update:** the [combined VGAMULTI kit](../VGAMULTI/README.md)
+adds the white-on-blue status bars and blue headings to VGAMUSIC.
+Use its matching firmware; the VGAMUSIC.COM client remains unchanged.
+
 Use the [VGAMUSIC-0727 archive](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vgamusic.yml).
 This trial includes the 0.7.26 terminal changes, the existing VGAPLAY console
 and the SD update staging fix. The regular builds remain separate.

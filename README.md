@@ -81,6 +81,16 @@ writes. Use the backed-up image if recovery is required.
 
 The [shared font source](PICO/fonts/README.md) uses original VT100-style 7 × 9 dot-matrix artwork and a simulated dot stretcher adapted to 8 × 16 VGA cells. New VGA applications share this bitmap. 0.7.28 preserves the 0.7.27 music and VT102 features, screen geometry and existing Atari clients.
 
+### VGAMULTI · multi-module VGA MIDI jukebox (0.7.29 trial)
+
+[VGAMULTI.COM, routing controls and wiring](PICO/experimental/VGAMULTI/README.md) · [Build and download](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vga-multi.yml)
+
+VGAMULTI combines the VGAMUSIC composite 16-channel meters with a VGA source-to-module routing table for the existing EMT-10, RD-6 and SC-55 rig. Automatic Piano/All 12 mapping, SC-55 preference, Yamaha reservation and mute policies run on the Pico. Edit patches while stopped. The shared VGA music console now uses white-on-blue status, selection and footer bars and blue section labels, in both VGAMULTI and VGAMUSIC.
+
+| VGAMULTI | VGAMUSIC |
+| --- | --- |
+| ![Live channel routing and MIDI tracks](PICO/experimental/VGAMULTI/preview.png) | ![Updated blue VGAMUSIC console](PICO/experimental/VGAMULTI/music-preview.png) |
+
 ### VGAMUSIC · full-screen MIDI channel meters
 
 [VGAMUSIC.COM and Pico 2 W firmware 0.7.27](PICO/experimental/VGAMUSIC/README.md) · [Build and download](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vgamusic.yml)

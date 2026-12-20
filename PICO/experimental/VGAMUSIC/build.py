@@ -36,7 +36,7 @@ def display():
         font[8*i:8*i+8]=bytes([0]+[bits]*6+[0])
     return seg(DL,dl)+seg(BARS,bytes(920)+labels)+seg(FONT,font)
 
-def build():
+def build(multi=False):
     a=ASM(0x4000)
     L,E,A,I=a.label,a.e,a.a,a.i
     def ld(v):A(0xad,v)
@@ -63,13 +63,15 @@ def build():
     for i,v in enumerate(regs):ld(v);A(0x8d,'saved',i)
     call('levels');I(0xc9,1);ne('upgrade')
     ld(BUF+7);case(2,'busy');ld(BUF+4);case(3,'busy');case(1,'busy')
-    I(0xa9,86);I(0xa2,250);call('vga');I(0xc9,1);ne('upgrade')
+    I(0xa9,87 if multi else 86);I(0xa2,250);call('vga');I(0xc9,1);ne('upgrade')
     put(0x22f,0);call('frame')
     for v,n in [(0x230,0),(0x231,DL>>8),(0x2f3,2),(0x2f4,FONT>>8),
                 (0x2c4,0xca),(0x2c5,0x1e),(0x2c6,0),(0x2c7,0x38),(0x2c8,0),(CH,255)]:
         put(v,n)
     put(0x22f,34);call('frame')
-    call('pico_profile_current');call('device')
+    if multi:
+        I(0xa9,1);I(0xa2,255);call('vga');require()
+    else:call('pico_profile_current');call('device')
     put('op',1);I(0xa9,0);call('catalog');require()
     ld(BUF+4);ne('fault');ld(BUF+7);I(0x29,4);ne('folders');go('tracks')
 
@@ -94,7 +96,11 @@ def build():
     L('clean_v')
     call('frame');put(0x4d,0);ld(CH);E(0xaa);put(CH,255);E(0x8a)
     for k,t in [(28,'exit'),(33,'stop'),*ui.vertical_keys('prev','next'),(10,'play'),(12,'play'),(0,'loopkey'),(40,'randkey'),(62,'skipkey'),(56,'browse'),(11,'up'),(58,'drums')]:case(k,t)
-    for k,n in zip([31,30,26,24,29],[1,2,3,4,8]):case(k,'dev'+str(n))
+    if multi:
+        for k,t in [(31,'piano'),(30,'all12'),(18,'route_next'),(21,'route_prev'),
+                    (42,'route_cycle'),(45,'route_reset')]:case(k,t)
+    else:
+        for k,n in zip([31,30,26,24,29],[1,2,3,4,8]):case(k,'dev'+str(n))
     L('poll');ld('phase');eq('main');case(4,'wait')
     call('levels');require();ld('phase');case(1,'choose');case(2,'launch')
 
@@ -114,8 +120,11 @@ def build():
     L('choose');ld(BUF+7);case(2,'main');ld(BUF+4);case(1,'main');case(3,'main')
     ld('selected');E(0x18);I(0x69,1);call('select');require();put('phase',2);go('main')
     L('launch');ld(BUF+4);case(6,'bad');I(0xc9,2);ne('main');ld(BUF+7);case(1,'send');case(3,'send');status('WAITING FOR USB');go('main')
-    L('send');ld('mute');ne('muted');call('pico_midi_play');go('sent')
-    L('muted');call('pico_midi_play_no_drums')
+    if multi:
+        L('send');ld('route_mode');A(0x0d,'mute');I(0x09,84);call('routed')
+    else:
+        L('send');ld('mute');ne('muted');call('pico_midi_play');go('sent')
+        L('muted');call('pico_midi_play_no_drums')
     L('sent');require();ld(BUF+4);case(3,'live');case(4,'live');go('bad')
     L('live');put('errors',0);put('phase',3);status('PLAYING')
 
@@ -149,20 +158,32 @@ def build():
     L('skipkey');toggle('skip');eq('nos');go('poll')
     L('nos');ld('phase');case(4,'stop');go('poll')
     L('drums');ld('phase');ne('poll');toggle('mute');go('poll')
-    models=load()
-    for name in ['GAIA','SC55','FB01','EMT10','GM']:
-        ident=models[name]['id'];L('dev'+str(ident));ld('phase');ne('poll')
-        I(0xa2,ident);call('pico_profile_select');call('device');go('main')
-    L('device');I(0xc9,1);ne('unknown');ld(BUF+11)
-    for name in ['GAIA','SC55','FB01','EMT10','GM']:
-        d=models[name];case(d['id'],'desc'+name)
-    L('unknown');ret()
-    for name in ['GAIA','SC55','FB01','EMT10','GM']:
-        L('desc'+name);I(0xa2,57);L('cmp'+name);A(0xbd,BUF+10);A(0xdd,'def'+name);ne('mismatch');E(0xca);a.r(0x10,'cmp'+name)
-        I(0xa9,models[name]['id']);I(0xa2,255);call('vga')
-        ret()
-        L('def'+name);E(*record(models[name]))
-    L('mismatch');ret()
+    if multi:
+        L('piano');ld('phase');ne('poll');put('route_mode',0);I(0xa9,1);go('mode')
+        L('all12');ld('phase');ne('poll');put('route_mode',2);I(0xa9,2)
+        L('mode');I(0xa2,255);call('vga');require();go('main')
+        L('route_next');ld('phase');ne('poll');inc('route_cursor');ld('route_cursor');I(0x29,15);st('route_cursor');go('route_select')
+        L('route_prev');ld('phase');ne('poll');A(0xce,'route_cursor');ld('route_cursor');I(0x29,15);st('route_cursor')
+        L('route_select');ld('route_cursor');I(0xa2,249);call('vga');go('main')
+        L('route_cycle');ld('phase');ne('poll');ld('route_cursor');case(9,'main')
+        ld('route_cursor');I(0x09,16);go('route_send')
+        L('route_reset');ld('phase');ne('poll');I(0xa9,32)
+        L('route_send');I(0xa2,249);call('vga');go('main')
+    else:
+        models=load()
+        for name in ['GAIA','SC55','FB01','EMT10','GM']:
+            ident=models[name]['id'];L('dev'+str(ident));ld('phase');ne('poll')
+            I(0xa2,ident);call('pico_profile_select');call('device');go('main')
+        L('device');I(0xc9,1);ne('unknown');ld(BUF+11)
+        for name in ['GAIA','SC55','FB01','EMT10','GM']:
+            d=models[name];case(d['id'],'desc'+name)
+        L('unknown');ret()
+        for name in ['GAIA','SC55','FB01','EMT10','GM']:
+            L('desc'+name);I(0xa2,57);L('cmp'+name);A(0xbd,BUF+10);A(0xdd,'def'+name);ne('mismatch');E(0xca);a.r(0x10,'cmp'+name)
+            I(0xa9,models[name]['id']);I(0xa2,255);call('vga')
+            ret()
+            L('def'+name);E(*record(models[name]))
+        L('mismatch');ret()
 
     L('clear');I(0xa2,0);I(0xa9,0);L('blank')
     for off in (0,256,512,664):A(0x9d,BARS+off)
@@ -199,10 +220,15 @@ def build():
     bus.emit(a,'levels','vu16',BUF,low=27)
     bus.emit(a,'catalog','directory',BUF,high='op')
     bus.emit(a,'select','select',BUF,high=1)
-    bus.bind(a,BUF,80,'profile_current','profile_select','midi_stop','midi_play','midi_play_no_drums')
+    if multi:
+        bus.bind(a,BUF,80,'midi_stop')
+        bus.emit(a,'routed','play',BUF,low=None)
+    else:bus.bind(a,BUF,80,'profile_current','profile_select','midi_stop','midi_play','midi_play_no_drums')
     L('saved');E(*bytes(len(regs)));L('order');E(*range(64))
     for v in 'view child count pos idx selected errors phase mute lo hi op loop random skip limit state_v index'.split():
         L(v);E(int(v=='skip'))
+    if multi:
+        L('route_mode');E(0);L('route_cursor');E(0)
     L('previous_v');E(255)
     L('options')
     A(0xad,'mute')
@@ -219,6 +245,7 @@ def build():
     return b'\xff\xff'+seg(a.base,code)+display()+seg(0x2e0,b'\x00\x40'),a.labels
 
 if __name__=='__main__':
-    data,_=build()
+    multi='--multi' in sys.argv
+    data,_=build(multi=multi)
     Path(sys.argv[1]).write_bytes(data)
-    print('VGAMUSIC',len(data))
+    print('VGAMULTI' if multi else 'VGAMUSIC',len(data))
