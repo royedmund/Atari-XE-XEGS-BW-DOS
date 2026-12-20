@@ -81,6 +81,14 @@ writes. Use the backed-up image if recovery is required.
 
 The [shared font source](PICO/fonts/README.md) uses original VT100-style 7 × 9 dot-matrix artwork and a simulated dot stretcher adapted to 8 × 16 VGA cells. New VGA applications share this bitmap. 0.7.28 preserves the 0.7.27 music and VT102 features, screen geometry and existing Atari clients.
 
+### VGAMULTI 0.7.34 · split percussion
+
+[Installation and drum test](PICO/experimental/VGA734/README.md) · [Build and download](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vga-sc55.yml)
+
+The RD-6 plays one selected drum on channel 10. Other percussion goes to the SC-55 rhythm part on channel 16. Keep the 0.7.33 Atari client. Use DRUMS.MID to check each output.
+
+![Drum routing](PICO/experimental/VGA734/preview.png)
+
 ### VGAMULTI 0.7.33 · automatic Yamaha selection and random playlists
 
 [Installation and controls](PICO/experimental/VGA733/README.md) · [Firmware and matching Atari client](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vga-sc55.yml)
