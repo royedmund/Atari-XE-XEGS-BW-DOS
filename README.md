@@ -81,6 +81,12 @@ writes. Use the backed-up image if recovery is required.
 
 The Pico draws the track browser, playback options and clock on VGA. During playback the Atari draws 16 colour bars on composite from the strongest MIDI Note On velocity per channel since the last SIO poll. Keep VGAPLAY running. The original JUKEBOX and standard firmware build remain available separately.
 
+| Pico VGA · 640 × 480 | Atari composite · 16 MIDI channels |
+| --- | --- |
+| ![VGA track browser](PICO/experimental/VGAPLAY/preview.png) | ![Atari channel peak visualiser](PICO/docs/images/vgaplay-composite.png) |
+
+Simulated playback of AFTRGLOW.MID using example peak values. The VGA preview uses the firmware renderer. Composite colours are approximate.
+
 ### TERM80 and dual-screen mode (under development)
 
 `TERM80.COM` lets you use the Atari keyboard for a Wi-Fi Telnet session while keeping the session controls on the Atari display. The Pico 2 W draws the terminal directly on a second monitor. Only keystrokes, commands and status updates travel over SIO.
