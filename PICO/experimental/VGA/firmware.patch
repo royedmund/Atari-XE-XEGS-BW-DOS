@@ -1,0 +1,2290 @@
+diff --git a/PICO/firmware/CMakeLists.txt b/PICO/firmware/CMakeLists.txt
+index 26bfa34..5bc6737 100644
+--- a/PICO/firmware/CMakeLists.txt
++++ b/PICO/firmware/CMakeLists.txt
+@@ -142,6 +142,9 @@ if(ATARI_BUILD_UPDATER)
+   target_include_directories(atari_sio_updater PRIVATE wifi)
+   target_compile_definitions(atari_sio_updater PRIVATE ATARI_WIFI=1 PICO_STACK_SIZE=4096)
+   target_link_libraries(atari_sio_updater PRIVATE pico_cyw43_arch_lwip_poll pico_rand hardware_dma)
++  target_sources(atari_sio_updater PRIVATE wifi/vga.c)
++  target_link_libraries(atari_sio_updater PRIVATE hardware_pio hardware_clocks hardware_irq)
++  pico_generate_pio_header(atari_sio_updater ${CMAKE_CURRENT_LIST_DIR}/wifi/termvideo.pio)
+   pico_enable_stdio_uart(atari_sio_updater 0)
+   pico_enable_stdio_usb(atari_sio_updater 0)
+   pico_set_binary_version(atari_sio_updater MAJOR ${ATARI_FW_MAJOR} MINOR ${ATARI_ROM_MINOR})
+diff --git a/PICO/firmware/jukebox_stream.h b/PICO/firmware/jukebox_stream.h
+index 49a2655..cee6452 100644
+--- a/PICO/firmware/jukebox_stream.h
++++ b/PICO/firmware/jukebox_stream.h
+@@ -197,6 +197,9 @@ static bool js_step(JsStream *j){
+             return js_finish(j,t,true);
+         }
+         t->voiced=true;
++#ifdef JS_VALIDATE_CHANNEL
++        if(j->validate)JS_VALIDATE_CHANNEL(s,a,b,NULL);
++#endif
+         if(!j->validate&&!js_push(s>>4,s,a,b,j))return false;
+     }else{
+         uint32_t n;
+diff --git a/PICO/firmware/meters.h b/PICO/firmware/meters.h
+new file mode 100644
+index 0000000..1c51608
+--- /dev/null
++++ b/PICO/firmware/meters.h
+@@ -0,0 +1,24 @@
++#pragma once
++#include <stdint.h>
++#include <string.h>
++/* SIO core only. Time-based release keeps the same response at PAL and NTSC
++ * frame rates and after variable-length SIO transactions. */
++typedef struct {
++    uint64_t stamp[16];
++    uint8_t height[16];
++} MusicMeters;
++static inline void music_levels(MusicMeters *m,uint64_t now,const uint8_t peaks[48],
++                                uint8_t out[16]){
++    for(unsigned i=0;i<16;i++){
++        unsigned velocity=peaks[3*i+1];
++        unsigned attack=(velocity*23u+126u)/127u;
++        uint64_t elapsed=(now-m->stamp[i])/24000u;
++        unsigned h=elapsed>=m->height[i]?0:m->height[i]-(unsigned)elapsed;
++        m->stamp[i]+=elapsed*24000u;
++        if(attack && attack>=h){
++            h=attack;
++            m->stamp[i]=now;
++        }
++        out[i]=m->height[i]=(uint8_t)h;
++    }
++}
+diff --git a/PICO/firmware/multi.h b/PICO/firmware/multi.h
+index 00888a2..8cb6195 100644
+--- a/PICO/firmware/multi.h
++++ b/PICO/firmware/multi.h
+@@ -3,6 +3,8 @@
+ #include <stdint.h>
+ #include <stdbool.h>
+ #include <string.h>
++#include <stdatomic.h>
++#include "route.h"
+ // One shared DIN bus. Channels below are zero based. Core 1 owns all state.
+ typedef struct {
+     uint8_t program, dest, cc[128], bend[2], held[128];
+@@ -11,6 +13,32 @@ typedef struct {
+ static MultiPart parts[16];
+ static unsigned mode_multi;
+ static int owner;
++/* Configured on the SIO core while stopped; copied on the playback core
++ * after the start handoff. Per-source live snapshots are atomic. */
++static uint8_t route_config[16],route_policy[16];
++static atomic_uint route_live[16];
++static bool custom_route;
++static int preferred;
++static void route_clear_live(void){
++    for(unsigned i=0;i<16;i++)atomic_store(&route_live[i],0xffff);
++}
++static void route_reset(void){memset(route_config,0,sizeof route_config);route_clear_live();}
++static inline void route_launch_default(void){route_reset();}
++static bool route_cycle(unsigned c){
++    if(c>=16||c==9)return false; // D controls RD-6 separately.
++    unsigned p=(route_config[c]+1)&3;
++    if(p==ROUTE_EMT)
++        for(unsigned i=0;i<16;i++)if(route_config[i]==ROUTE_EMT)route_config[i]=ROUTE_AUTO;
++    route_config[c]=p;
++    return true;
++}
++static void route_view(RouteView out[16],bool active){
++    for(unsigned i=0;i<16;i++){
++        unsigned v=active?atomic_load(&route_live[i]):0xffff;
++        out[i]=(RouteView){route_config[i],v&255,(v>>8)&255};
++    }
++}
++
+ static int emt_patch(unsigned gm){
+     switch(gm){
+     case 0:return 0;
+@@ -31,6 +59,27 @@ static int emt_patch(unsigned gm){
+     default:return -1;
+     }
+ }
++// Approximate by GM family only after checking every direct match.
++// Lower rank is closer. Within a rank the lowest source number wins.
++static inline unsigned voice_rank(unsigned gm){
++    if(emt_patch(gm)>=0)return 0;
++    if(gm<8||(gm>=24&&gm<64))return 1;
++    if(gm>=112)return 3;
++    return 2;
++}
++static inline int destination_voice(unsigned i,unsigned gm){
++    int exact=emt_patch(gm);
++    if(exact>=0 || !custom_route || mode_multi!=2 || preferred!=(int)i)return exact;
++    static const uint8_t family[16]={
++        1,3,2,5,10,6,6,7,7,8,7,6,3,5,4,2
++    };
++    if(gm==7)return 4;                  // clavinet
++    if(gm==45)return 5;                 // pizzicato
++    if(gm==55)return 7;                 // orchestra hit
++    if(gm==85||gm==91)return 8;         // vocal lead or choir pad
++    if(gm==87)return 10;                // bass + lead
++    return family[(gm&127)>>3];
++}
+ static int rd_note(unsigned n){
+     switch(n){
+     case 35:case 36:return 36;
+@@ -44,8 +93,63 @@ static int rd_note(unsigned n){
+     default:return -1;
+     }
+ }
++/* Core 0 collects the program at each source's first sounding note during
++ * validation. Core 1 reads the completed map after the MP_PLAYING handoff.
++ * Unprogrammed sounding sources default to GM piano. Silent ones never match. */
++static uint8_t scan_program[16];
++static unsigned sounding;
++// Core 0 collects the first best match during validation. Core 1 takes
++// a snapshot so subsequent note-offs always follow the same destination.
++static int drum_candidate=-1,drum_key=-1;
++static bool other_drums,split_kit;
++static inline void scan_drum(unsigned key){
++    if(drum_candidate==(int)key)return;
++    int target=rd_note(key);
++    if(target<0){other_drums=true;return;}
++    if(drum_candidate<0){drum_candidate=(int)key;return;}
++    other_drums=true;
++    if(target==(int)key&&rd_note(drum_candidate)!=drum_candidate)
++        drum_candidate=(int)key;
++}
++static inline void route_scan_reset(void){
++    memset(scan_program,0,sizeof scan_program);
++    sounding=0;drum_candidate=-1;other_drums=false;
++}
++static inline bool route_scan(uint8_t s,uint8_t a,uint8_t b,void *ctx){
++    (void)ctx;
++    unsigned i=s&15;
++    if(s==0x99&&b)scan_drum(a);
++    if(i==9 || (sounding&(1u<<i)))return true;
++    if((s&240)==192)scan_program[i]=a;
++    if((s&240)==144 && b)sounding|=1u<<i;
++    return true;
++}
+ static void multi_begin(unsigned mode){
+-    mode_multi=mode;
++    custom_route=mode>=3;
++    split_kit=custom_route&&other_drums;
++    drum_key=custom_route?drum_candidate:-1;
++    mode_multi=custom_route?mode-2:mode;
++    preferred=-1;
++    memset(route_policy,0,sizeof route_policy);
++    if(custom_route){
++        memcpy(route_policy,route_config,sizeof route_policy);
++        for(unsigned i=0;i<16;i++)if(route_policy[i]==ROUTE_EMT)preferred=i;
++        // Explicit EMT* overrides automatic selection. Keep a stable source
++        // for the song so a late entry never cuts off another part.
++        if(preferred<0){
++            unsigned best=mode_multi==2?4:1;
++            for(unsigned i=0;i<16;i++){
++                if(!(sounding&(1u<<i))||route_policy[i]!=ROUTE_AUTO)continue;
++                unsigned rank=voice_rank(scan_program[i]);
++                if(rank<best){
++                    preferred=(int)i;
++                    best=rank;
++                    if(!best)break;
++                }
++            }
++        }
++    }
++    route_clear_live();
+     owner=-1;
+     memset(parts,0,sizeof parts);
+     for(int i=0;i<16;i++){
+@@ -77,13 +181,14 @@ static bool multi_end(void){
+ static bool pedal(int a){return a==64||a==66||a==67;}
+ static bool assign_part(unsigned i){
+     MultiPart *p=&parts[i];
+-    int patch=emt_patch(p->program);
+-    if(patch>=0 && owner<0){
++    int patch=destination_voice(i,p->program);
++    if(patch>=0 && owner<0 && route_policy[i]!=ROUTE_SC55 &&
++       (preferred<0||preferred==(int)i)){
+         owner=(int)i;
+         p->dest=0;
+         if(!wire_multi(192,patch,0))return false;
+     }else{
+-        unsigned used=1u|(1u<<9);
++        unsigned used=1u|(1u<<9)|(split_kit?1u<<15:0);
+         for(unsigned j=0;j<16;j++)if(parts[j].dest<16)used|=1u<<parts[j].dest;
+         unsigned d=i;
+         if(used&(1u<<d))for(d=1;d<16 && (used&(1u<<d));d++){}
+@@ -102,10 +207,16 @@ static bool assign_part(unsigned i){
+     }
+     return true;
+ }
+-static bool multi_send(uint8_t s,uint8_t a,uint8_t b){
++static bool multi_send_inner(uint8_t s,uint8_t a,uint8_t b){
+     unsigned i=s&15,op=s&240;
+     if(a>=128||b>=128)return false;
+     if(i==9){
++        if(custom_route){
++            if(op==176&&(a==120||a==123))
++                return wire_multi(s,a,b)&&(!split_kit||wire_multi(0xbf,a,b));
++            if(op!=128&&op!=144)return true;
++            if(a!=drum_key)return !split_kit||wire_multi(op|15,a,b);
++        }
+         if(op!=128&&op!=144)return true;
+         int note=rd_note(a);
+         return note<0||wire_multi(s,note,b);
+@@ -136,4 +247,26 @@ static bool multi_send(uint8_t s,uint8_t a,uint8_t b){
+     }
+     return wire_multi(op+p->dest,a,b);
+ }
++static bool route_suppresses(uint8_t s,uint8_t a){
++    unsigned i=s&15;
++    (void)a;return custom_route&&route_policy[i]==ROUTE_MUTE;
++}
++static bool multi_send(uint8_t s,uint8_t a,uint8_t b){
++    unsigned i=s&15;
++    if(route_suppresses(s,a))return true;
++    bool ok=multi_send_inner(s,a,b);
++    if(ok&&custom_route){
++        if(i==9){
++            if(s==0x99&&b){
++                unsigned key=drum_key<0?255u:(unsigned)rd_note(drum_key);
++                atomic_store(&route_live[i],(key<<8)|(drum_key<0?15u:9u));
++            }
++        }else{
++            MultiPart *p=&parts[i];
++            unsigned patch=p->dest==0?(unsigned)destination_voice(i,p->program):p->program;
++            atomic_store(&route_live[i],p->dest==255?0xffff:p->dest|(patch<<8));
++        }
++    }
++    return ok;
++}
+ #endif
+diff --git a/PICO/firmware/random.inc b/PICO/firmware/random.inc
+new file mode 100644
+index 0000000..26d06e1
+--- /dev/null
++++ b/PICO/firmware/random.inc
+@@ -0,0 +1,162 @@
++/* One reservoir over every eligible file, independent of directory size.
++ * Keep the previous path only as a fallback for single-song libraries. */
++#if PICO_ON_DEVICE
++#include "pico/rand.h"
++#endif
++#define RANDOM_DEPTH 12
++#define RANDOM_BATCH 16
++typedef struct {
++    DIR dir;
++    unsigned length;
++} RandomDir;
++static RandomDir walk[RANDOM_DEPTH];
++static unsigned depth;
++static uint32_t candidates;
++static char walk_path[DIR_BYTES],best_dir[DIR_BYTES],best_alias[NAME_BYTES],best_text[33];
++static char fallback_dir[DIR_BYTES],fallback_alias[NAME_BYTES],fallback_text[33];
++static bool walk_active,building_queue;
++static uint32_t random_uint(void){
++#if PICO_ON_DEVICE
++    return get_rand_32();
++#else
++    /* Repeatable host tests. */
++    static uint32_t rng=12345;
++    rng^=rng<<13;rng^=rng>>17;rng^=rng<<5;
++    return rng;
++#endif
++}
++static uint32_t below(uint32_t n){
++    uint32_t v,threshold=(uint32_t)(0u-n)%n;
++    do {v=random_uint();}while(v<threshold);
++    return v%n;
++}
++static void display_name(char out[33],const char *name){
++    size_t len=strlen(name);
++    for(unsigned k=0;k<32;k++){
++        unsigned char c=k>=len?0:len<=32||k<19?name[k]:k<22?'.':name[len-32+k];
++        out[k]=c==0?0:(c>=32&&c<=126?(char)c:'?');
++    }
++    out[32]=0;
++}
++static void random_cancel(void){
++    while(depth){(void)f_closedir(&walk[--depth].dir);}
++    walk_active=false;
++}
++static bool push_dir(unsigned length){
++    RandomDir *w=&walk[depth];
++    if(f_opendir(&w->dir,walk_path)!=FR_OK)return false;
++    w->length=length;depth++;return true;
++}
++static unsigned random_begin(void){
++    random_cancel();
++    strcpy(walk_path,MIDI_ROOT);candidates=0;best_alias[0]=fallback_alias[0]=0;
++    if(!push_dir(strlen(walk_path)))return 2;
++    walk_active=true;
++    return 6;
++}
++// Reservoir sampling without replacement across the entire SD tree.
++static void queue_add(const char *name,const char *alias,unsigned length){
++    unsigned slot=candidates<QUEUE_ROWS?candidates:below(candidates+1);
++    candidates++;
++    if(slot>=QUEUE_ROWS)return;
++    QueueRow *row=&storage.pending[slot];
++    memcpy(row->path,walk_path,length);
++    row->path[length]='/';
++    strcpy(row->path+length+1,alias);
++    display_name(row->title,name);
++}
++static unsigned queue_finish(uint8_t r[40]){
++    if(!candidates)return 7;
++    unsigned count=candidates<QUEUE_ROWS?candidates:QUEUE_ROWS;
++    unsigned order[QUEUE_ROWS];
++    for(unsigned i=0;i<count;i++)order[i]=i;
++    for(unsigned n=count;n>1;n--){
++        unsigned k=below(n),tmp=order[n-1];order[n-1]=order[k];order[k]=tmp;
++    }
++    if(count>1&&!strcmp(storage.pending[order[0]].path,selected_path)){
++        unsigned k=1+below(count-1),tmp=order[0];order[0]=order[k];order[k]=tmp;
++    }
++    memset(&songs,0,sizeof songs);memset(&artists,0,sizeof artists);
++    for(unsigned i=0;i<count;i++){
++        QueueRow *row=&storage.pending[order[i]];
++        strcpy(queue_paths[i],row->path);
++        strcpy(songs.items[i].text,row->title);
++    }
++    songs.count=count;scan_error=0;browser=queued=true;inside=false;
++    strcpy(heading,"RANDOM PLAYLIST");
++    close_music();streaming=recovered=false;size=slot=0;atomic_store(&err,0);set(MP_IDLE);
++    reply_list(&songs,0,0,r);r[6]=1;return 0;
++}
++static unsigned random_finish(uint8_t r[40]){
++    walk_active=false;
++    if(building_queue)return queue_finish(r);
++    if(!best_alias[0]){
++        if(!fallback_alias[0])return 7;
++        strcpy(best_dir,fallback_dir);strcpy(best_alias,fallback_alias);strcpy(best_text,fallback_text);
++    }
++    /* Keep an ordinary browser snapshot of the selected folder. Ensure the
++     * random song is visible even when beyond the 64-entry/1,024-row scan. */
++    browser=true;strcpy(current,best_dir);inside=strcmp(current,MIDI_ROOT)!=0;
++    const char *heading_src=inside?current+sizeof(MIDI_ROOT):"/MIDI";
++    display_name(heading,heading_src);
++    scan();if(scan_error)return scan_error;
++    unsigned i;
++    for(i=0;i<songs.count;i++)if(!strcmp(filename(&songs.items[i]),best_alias))break;
++    if(i==songs.count){
++        if(i==MAX_FILES)i--;
++        else songs.count++;
++        Item *it=&songs.items[i];memset(it,0,sizeof *it);
++        strcpy(random_alias,best_alias);it->offset=UINT16_MAX;
++        strcpy(it->text,best_text);
++    }
++    close_music();streaming=recovered=false;size=slot=0;atomic_store(&err,0);set(MP_IDLE);
++    reply_list(&songs,0,0,r);r[6]=i+1;return 0;
++}
++static unsigned random_step(uint8_t r[40]){
++    if(!walk_active)return 3;
++    for(unsigned budget=0;budget<RANDOM_BATCH;budget++){
++        RandomDir *w=&walk[depth-1];
++        FILINFO info;
++        FRESULT rc=f_readdir(&w->dir,&info);
++        if(rc!=FR_OK){random_cancel();return 2;}
++        if(!info.fname[0]){
++            rc=f_closedir(&w->dir);depth--;
++            if(rc!=FR_OK){random_cancel();return 2;}
++            if(!depth)return random_finish(r);
++            walk_path[walk[depth-1].length]=0;continue;
++        }
++        if(info.fattrib&(AM_HID|AM_SYS))continue;
++        const char *name=info.fname,*alias=name;
++#if FF_USE_LFN
++        if(info.altname[0])alias=info.altname;
++#endif
++        if(!component(name)||!component(alias))continue;
++        if(info.fattrib&AM_DIR){
++            unsigned len=w->length,n=strlen(alias);
++            if(depth>=RANDOM_DEPTH||len+1+n>=sizeof walk_path)continue;
++            walk_path[len]='/';memcpy(walk_path+len+1,alias,n+1);
++            if(!push_dir(len+1+n))walk_path[len]=0;
++        }else if(midi_file(name)){
++            if(building_queue){queue_add(name,alias,w->length);continue;}
++            /* Check the actual path, not merely the basename. */
++            size_t n=w->length;
++            if(!strncmp(selected_path,walk_path,n)&&selected_path[n]=='/'&&!strcmp(selected_path+n+1,alias)){
++                strcpy(fallback_dir,walk_path);strcpy(fallback_alias,alias);display_name(fallback_text,name);
++            }else if(below(++candidates)==0){
++                strcpy(best_dir,walk_path);strcpy(best_alias,alias);display_name(best_text,name);
++            }
++        }
++    }
++    return 6;
++}
++void mp_random_reply(unsigned op,uint8_t r[40]){
++    memset(r,0,40);memcpy(r,"DIR!",4);
++    if(op==2){random_cancel();return;}
++    if(!idle_player()||op>3){random_cancel();r[4]=5;return;}
++    if(op==1){r[4]=random_step(r);return;}
++    building_queue=op==3;
++    if(building_queue){
++        close_music();streaming=false;set(MP_IDLE);
++    }
++    r[4]=random_begin();
++}
+diff --git a/PICO/firmware/route.h b/PICO/firmware/route.h
+new file mode 100644
+index 0000000..f1e3449
+--- /dev/null
++++ b/PICO/firmware/route.h
+@@ -0,0 +1,9 @@
++#pragma once
++#include <stdbool.h>
++#include <stdint.h>
++/* One shared DIN bus; the bench wiring permanently reserves 01 and 10. */
++enum { ROUTE_AUTO, ROUTE_SC55, ROUTE_EMT, ROUTE_MUTE };
++enum {ROUTE_NONE=255};
++typedef struct {
++    uint8_t policy, channel, patch; /* channel is zero based; 255 = unassigned */
++} RouteView;
+diff --git a/PICO/firmware/sc55_setup.h b/PICO/firmware/sc55_setup.h
+new file mode 100644
+index 0000000..ed9c188
+--- /dev/null
++++ b/PICO/firmware/sc55_setup.h
+@@ -0,0 +1,42 @@
++#pragma once
++#include <stdatomic.h>
++#include "smf_sysex.h"
++
++/* Roland GS temporary part parameters, SC-55 factory Device ID 17 (10h).
++ * Part 1 = block 1; Part 10 = block 0. Rx channel is address 40 1n 02,
++ * value 10h means OFF. No GS reset and no song SysEx forwarding. */
++enum { SC55_NONE, SC55_PENDING, SC55_SENDING, SC55_SENT, SC55_FAILED };
++typedef void (*sc55_delay_fn)(unsigned ms,void *ctx);
++static inline bool sc55_send_setup(smf_packet_fn send,sc55_delay_fn delay,void *ctx){
++    static const uint8_t part[]={0x11,0x10};
++    for(unsigned i=0;i<sizeof part;i++){
++        uint8_t dt1[]={0x41,0x10,0x42,0x12,0x40,part[i],0x02,0x10,0,0xf7};
++        unsigned sum=0;
++        for(unsigned k=4;k<8;k++)sum+=dt1[k];
++        dt1[8]=(uint8_t)((0u-sum)&127u);
++        if(!smf_sysex_packets(dt1,sizeof dt1,send,ctx))return false;
++        delay(40,ctx); // allow DIN serial drain and Roland parameter processing
++    }
++    return true;
++}
++static inline bool sc55_busy(unsigned state){return state==SC55_PENDING||state==SC55_SENDING;}
++static inline bool sc55_can_play(unsigned state,bool routed){
++    return !sc55_busy(state)&&(!routed||state==SC55_SENT);
++}
++/* Run only on USB core while idle. CAS prevents losing a newer launch
++ * or resurrecting a cancelled session if the SIO core closes the UI. */
++static inline bool sc55_service(atomic_uint *state,smf_packet_fn send,sc55_delay_fn delay,void *ctx){
++    unsigned expected=SC55_PENDING;
++    if(!atomic_compare_exchange_strong(state,&expected,SC55_SENDING))return true;
++    bool ok=sc55_send_setup(send,delay,ctx);
++    expected=SC55_SENDING;
++    atomic_compare_exchange_strong(state,&expected,ok?SC55_SENT:SC55_FAILED);
++    return ok;
++}
++/* USB controller reinitialisation invalidates an earlier setup. Core 1
++ * requeues only an extant session; NONE never becomes PENDING. */
++static inline void sc55_reconnect(atomic_uint *state){
++    unsigned s=atomic_load(state);
++    while(s==SC55_SENT||s==SC55_FAILED)
++        if(atomic_compare_exchange_weak(state,&s,SC55_PENDING))break;
++}
+diff --git a/PICO/firmware/sd_player.c b/PICO/firmware/sd_player.c
+index 97c098a..5c948d3 100644
+--- a/PICO/firmware/sd_player.c
++++ b/PICO/firmware/sd_player.c
+@@ -20,9 +20,20 @@ static bool duration_wait(uint64_t us,void *v){
+ #include <stdatomic.h>
+ #include <string.h>
+ #define SONG_MAX (64u*1024u)
++#define JS_VALIDATE_CHANNEL route_scan
+ #include "jukebox_stream.h"
+ _Static_assert(sizeof(JsStream)<=SONG_MAX,"stream exceeds original RAM budget");
+-static union { uint8_t song[SONG_MAX]; JsStream js; } storage;
++// Build the next screen only while stopped. A cancelled scan leaves the
++// published list and every playable path intact.
++#define MIDI_ROOT "0:/MIDI"
++#define MAX_FILES 64
++#define NAME_BYTES 256
++#define DIR_BYTES 512
++#define PATH_BYTES (DIR_BYTES+NAME_BYTES+1)
++#define QUEUE_ROWS 14
++typedef struct { char path[PATH_BYTES],title[33]; } QueueRow;
++_Static_assert(sizeof(QueueRow)*QUEUE_ROWS<=SONG_MAX,"queue exceeds song buffer");
++static union { uint8_t song[SONG_MAX]; JsStream js; QueueRow pending[QUEUE_ROWS]; } storage;
+ static FIL music;
+ static bool streaming,opened,io_error,recovered;
+ static atomic_uint stream_error;
+@@ -46,17 +57,17 @@ static unsigned display_ms(uint64_t us){
+ static size_t size;
+ static unsigned slot;
+ // One snapshot for the current directory. Never recurse or keep a DIR open.
+-#define MIDI_ROOT "0:/MIDI"
+-#define MAX_FILES 64
+-#define NAME_BYTES 256
+-#define PATH_BYTES (sizeof(MIDI_ROOT)+2*NAME_BYTES)
+ #define LONG_POOL 4096
+ typedef struct { char text[33],shortname[13]; uint16_t offset; } Item;
+ typedef struct { Item items[MAX_FILES]; unsigned count; bool more; } Listing;
+ static Listing songs,artists;
+-static char selected_path[PATH_BYTES],current[sizeof(MIDI_ROOT)+NAME_BYTES]=MIDI_ROOT;
++static bool queued;
++static char queue_paths[QUEUE_ROWS][PATH_BYTES];
++static char selected_path[PATH_BYTES],current[DIR_BYTES]=MIDI_ROOT;
+ static char heading[33]="/MIDI",longnames[LONG_POOL];
+ static unsigned used_names,scan_error;
++static char random_alias[NAME_BYTES];
++static void random_cancel(void);
+ static bool inside,browser;
+ static atomic_uint state=ATOMIC_VAR_INIT(MP_IDLE),err=ATOMIC_VAR_INIT(0);
+ static atomic_bool stop=ATOMIC_VAR_INIT(false);
+@@ -76,7 +87,7 @@ static bool midi_file(const char *s){
+     return true;
+ }
+ static const char *filename(const Item *it){
+-    return it->shortname[0]?it->shortname:longnames+it->offset;
++    return it->shortname[0]?it->shortname:it->offset==UINT16_MAX?random_alias:longnames+it->offset;
+ }
+ static void add_item(Listing *list,const FILINFO *info){
+     const char *name=info->fname,*alias=name;
+@@ -102,6 +113,7 @@ static void add_item(Listing *list,const FILINFO *info){
+ }
+ static void scan(void){
+     DIR d;FILINFO info;
++    queued=false;
+     used_names=songs.count=artists.count=scan_error=0;
+     songs.more=artists.more=false;
+     FRESULT rc=f_opendir(&d,current);
+@@ -124,20 +136,25 @@ static void root_scan(bool enhanced){
+ }
+ static void pick(unsigned n,const char *dir,const char *file){
+     close_music();streaming=recovered=false;
+-    strcpy(selected_path,dir);strcat(selected_path,"/");strcat(selected_path,file);
++    if(dir){strcpy(selected_path,dir);strcat(selected_path,"/");strcat(selected_path,file);}
++    else strcpy(selected_path,file);
+     size=0;slot=n;atomic_store(&err,0);set(MP_LOADING);
+ }
+ void mp_select(unsigned n){
++    random_cancel();
+     if(!idle_player()||n<1||n>9)return;
+     char title[]="SONG1.MID";title[4]=(char)('0'+n);pick(n,MIDI_ROOT,title);
+ }
+ static bool choose_item(unsigned n,bool enhanced){
++    random_cancel();
+     if(browser!=enhanced||!idle_player()||scan_error||!n||n>songs.count)return false;
+-    pick(n,current,filename(&songs.items[n-1]));return true;
++    if(queued)pick(n,NULL,queue_paths[n-1]);
++    else pick(n,current,filename(&songs.items[n-1]));
++    return true;
+ }
+ bool mp_browser_select(unsigned n){return choose_item(n,true);}
+ bool mp_select_entry(unsigned n){return choose_item(n,false);}
+-void mp_directory_refresh(void){root_scan(false);}
++void mp_directory_refresh(void){random_cancel();root_scan(false);}
+ bool mp_directory_path(unsigned n,char path[24]){
+     if(browser||scan_error||!n||n>songs.count)return false;
+     strcpy(path,MIDI_ROOT "/");strcat(path,songs.items[n-1].shortname);return true;
+@@ -159,6 +176,7 @@ void mp_directory_reply(unsigned n,uint8_t r[40]){
+     if(browser)memset(r+5,0,35);
+ }
+ void mp_browser_reply(unsigned op,unsigned n,uint8_t r[40]){
++    random_cancel();
+     unsigned error=0;
+     if(!idle_player())error=5;
+     else if(op<1||op>5||n>MAX_FILES||(op!=1&&!browser)||((op==1||op==5)&&n))error=3;
+@@ -178,6 +196,7 @@ void mp_browser_reply(unsigned op,unsigned n,uint8_t r[40]){
+     }
+     reply_list(op==3?&artists:&songs,op==2||op==3?n:0,error,r);
+ }
++#include "random.inc"
+ void mp_load(void){
+     if(mp_state()!=MP_LOADING)return;
+     if(f_open(&music,selected_path,FA_READ)!=FR_OK){fail(MP_E_FILE);return;}
+@@ -185,20 +204,22 @@ void mp_load(void){
+     FSIZE_t n=f_size(&music);
+     if(!n||(FSIZE_t)(uint32_t)n!=n){close_music();fail(MP_E_SIZE);return;}
+     size=(size_t)n;
++    route_scan_reset();
+     if(size<=SONG_MAX){
+         if(!js_read(0,storage.song,size)){close_music();fail(MP_E_FILE);return;}
+ #ifdef ATARI_TRACKER
+         uint64_t duration=0;
+-        int rc=smf_run_ex(storage.song,size,duration_wait,NULL,NULL,&duration);
++        int rc=smf_run_ex(storage.song,size,duration_wait,route_scan,NULL,&duration);
+         if(!rc)meta_reset(&metadata,display_ms(duration));
+ #else
+-        int rc=smf_run_ex(storage.song,size,NULL,NULL,NULL,NULL);
++        int rc=smf_run_ex(storage.song,size,NULL,route_scan,NULL,NULL);
+ #endif
+         if(!rc){
+             if(!close_music()){fail(MP_E_FILE);return;}
+             set(MP_LOADED);return;
+         }
+     }
++    route_scan_reset(); // discard any partial scan before streaming validation
+     streaming=true;
+     atomic_store(&stream_error,0);
+     if(!js_open(&storage.js,size,true)){
+@@ -243,19 +264,30 @@ void mp_service(void){
+ static atomic_bool suppress_drums;
+ bool mp_start(void){return mp_start_filtered(false);}
+ static atomic_uint routing;
++bool mp_route_edit(unsigned op,unsigned channel){
++    if(!idle_player())return false;
++    if(op==0){route_launch_default();return true;}
++    if(op==1)return route_cycle(channel);
++    return false;
++}
++void mp_route_view(RouteView out[16]){
++    route_view(out,mp_state()==MP_PLAYING&&atomic_load(&routing)>=3);
++}
+ bool mp_start_filtered(bool mute_ch10){return mp_start_multi(mute_ch10,0);}
+ bool mp_start_multi(bool mute_ch10,unsigned mode){
+-    if(mode>2)return false;
++    if(mode>4)return false;
+     if(mp_state()!=MP_LOADED)return false;
+ #ifdef ATARI_TRACKER
+     tracker_reset(&telemetry);
+     meta_reset(&metadata,atomic_load(&metadata.duration));
+ #endif
++    route_clear_live();
+     atomic_store(&routing,mode);
+     atomic_store(&suppress_drums,mute_ch10);
+     atomic_store(&stop,false);set(MP_PLAYING);return true;
+ }
+ void mp_stop(void){
++    random_cancel();
+     if(mp_state()==MP_PLAYING)atomic_store(&stop,true);
+     else if(streaming&&(mp_state()==MP_LOADING||mp_state()==MP_LOADED)){
+         close_music();set(MP_STOPPED);
+@@ -288,6 +320,7 @@ static bool wait_us(uint64_t us,void *v){
+ }
+ static bool send(uint8_t s,uint8_t a,uint8_t b,void *ctx){
+     if(!drum_event_allowed(s,((Clock *)ctx)->mute_ch10))return true;
++    if(mode_multi&&route_suppresses(s,a))return true;
+     bool ok=mode_multi?multi_send(s,a,b):otg_send(s>>4,s,a,b,false);
+ #ifdef ATARI_TRACKER
+     if(ok){tracker_note(&telemetry,s,a,b);meta_event(&metadata,s,a,b);}
+@@ -338,8 +371,29 @@ static int play_stream(Clock *clock){
+         }else if(!send(e.s,e.a,e.b,clock))return 3;
+     }
+ }
++// Bypass song SysEx suppression only for the two temporary GS Rx writes.
++static bool kit_packet(uint8_t cin,uint8_t a,uint8_t b,uint8_t c,void *ctx){
++    (void)ctx;
++    return otg_send(cin,a,b,c,false);
++}
++static bool kit_rx(uint8_t part,uint8_t rx){
++    uint8_t msg[]={0x41,0x10,0x42,0x12,0x40,part,2,rx,0,0xf7};
++    msg[8]=(uint8_t)((0u-0x40u-part-2u-rx)&127u);
++    if(!smf_sysex_packets(msg,sizeof msg,kit_packet,NULL))return false;
++    sleep_us(40000);
++    return true;
++}
++static bool restore_kit(void){
++    // Disable the rhythm receiver before re-enabling melodic part 16.
++    bool off=kit_rx(0x10,0x10);
++    return kit_rx(0x1f,15)&&off;
++}
+ bool mp_play(void){
+     multi_begin(atomic_load(&routing));
++    if(atomic_load(&suppress_drums))split_kit=false;
++    if(split_kit&&(!kit_rx(0x1f,0x10)||!kit_rx(0x10,15))){
++        (void)restore_kit();fail(MP_E_USB);return false;
++    }
+     uint64_t start=time_us_64();Clock clock={start,start,atomic_load(&suppress_drums)};
+     int rc=streaming?play_stream(&clock):smf_run_ex(storage.song,size,wait_us,send,send_sysex,&clock);
+ #ifdef ATARI_TRACKER
+@@ -349,6 +403,7 @@ bool mp_play(void){
+     bool stopped=atomic_load(&stop);
+     bool released=multi_end();
+     bool ok=panic_all()&&released;
++    if(split_kit&&!restore_kit())ok=false;
+     if(!ok||rc==3||(rc==2&&!stopped)){fail(MP_E_USB);return false;}
+     if(rc==4){fail(atomic_load(&stream_error)==MP_E_SMF?MP_E_SMF:MP_E_FILE);return true;}
+     if(rc==1){fail(MP_E_SMF);return false;}
+diff --git a/PICO/firmware/sd_player.h b/PICO/firmware/sd_player.h
+index 504aba5..b03989d 100644
+--- a/PICO/firmware/sd_player.h
++++ b/PICO/firmware/sd_player.h
+@@ -16,6 +16,9 @@ void mp_load(void);
+ void mp_service(void);
+ bool mp_start(void);
+ bool mp_start_multi(bool muted,unsigned mode);
++#include "route.h"
++bool mp_route_edit(unsigned op,unsigned channel);
++void mp_route_view(RouteView out[16]);
+ bool mp_start_filtered(bool mute_ch10);
+ void mp_stop(void);
+ bool mp_play(void);
+@@ -27,3 +30,5 @@ void mp_peak_reply(uint8_t r[56]);
+ void mp_metadata_reply(unsigned channel,uint8_t r[40]);
+ #endif
+ #endif
++
++void mp_random_reply(unsigned op,uint8_t r[40]);
+diff --git a/PICO/firmware/sio_update_main.c b/PICO/firmware/sio_update_main.c
+index c281b3a..71ab104 100644
+--- a/PICO/firmware/sio_update_main.c
++++ b/PICO/firmware/sio_update_main.c
+@@ -20,6 +20,10 @@
+ #endif
+ #ifdef ATARI_SD_PLAYER
+ #include "sd_player.h"
++#include "meters.h"
++static MusicMeters music;
++static uint64_t clock_due;
++#include "vga.h"
+ #endif
+ #endif
+ #ifdef ATARI_USB_SCALE
+@@ -74,6 +78,14 @@ static void command_reject(bool sent){send_byte(sent?0x45:0x4e);}
+  * to Atari SIO during enumeration and the entire scale. */
+ enum { USB_WAIT=0, USB_READY=1, USB_PLAYING=2, USB_DONE=3, USB_ERROR=4 };
+ static atomic_uint usb_state = ATOMIC_VAR_INIT(USB_WAIT);
++#ifdef ATARI_SD_PLAYER
++#include "sc55_setup.h"
++static atomic_uint sc55_state;
++static bool sc55_packet(uint8_t cin,uint8_t a,uint8_t b,uint8_t c,void *ctx){
++    (void)ctx;return otg_send(cin,a,b,c,false);
++}
++static void sc55_delay(unsigned ms,void *ctx){(void)ctx;sleep_ms(ms);}
++#endif
+ #ifdef ATARI_MIDIMON
+ static midi_rx_queue rxq;
+ static atomic_bool rx_requested,rx_available,rx_fault;
+@@ -229,6 +241,9 @@ static void usb_set(unsigned s) {
+     atomic_store_explicit(&usb_state, s, memory_order_release);
+ }
+ static unsigned request_scale(void) {
++#ifdef ATARI_SD_PLAYER
++    if(sc55_busy(atomic_load(&sc55_state)))return USB_WAIT;
++#endif
+     unsigned s = usb_status();
+     if (s == USB_READY || s == USB_DONE) {
+         if (atomic_compare_exchange_strong_explicit(&usb_state, &s,
+@@ -259,6 +274,9 @@ static void midi_idle_check(void) {
+     if(gaia_foreground)return;
+     if(!midi_running() || time_us_64()<midi_deadline)return;
+     if(usb_status()==USB_PLAYING
++#ifdef ATARI_SD_PLAYER
++       || sc55_busy(atomic_load(&sc55_state))
++#endif
+ #ifdef ATARI_MIDIMON
+        || piano_busy() || rx_lease()
+ #endif
+@@ -294,6 +312,9 @@ static void usb_worker(void) {
+         }
+ #endif
+         usb_set(USB_WAIT);
++#ifdef ATARI_SD_PLAYER
++        sc55_reconnect(&sc55_state);
++#endif
+ #ifdef ATARI_MIDIMON
+         atomic_store(&rx_available,false);atomic_store(&rx_fault,false);
+ #endif
+@@ -315,6 +336,14 @@ static void usb_worker(void) {
+             usb_set(USB_READY);
+             while (midi_running() && hcd_port_speed()==HCD_SPEED_FULL) {
+                 fw_core1_checkpoint();
++#ifdef ATARI_SD_PLAYER
++                if (atomic_load(&sc55_state)==SC55_PENDING && usb_status()!=USB_PLAYING) {
++                    if(!sc55_service(&sc55_state,sc55_packet,sc55_delay,NULL)){
++                        usb_set(USB_ERROR);break;
++                    }
++                    continue;
++                }
++#endif
+                 if (usb_status()==USB_PLAYING) {
+ #ifdef ATARI_MIDIMON
+                     atomic_store(&live_requested,LIVE_NONE);live_cleanup();
+@@ -419,6 +448,7 @@ int main(void)
+ #ifdef ATARI_SD_PLAYER
+             mp_service();
+             if(!gpio_get(CMD_PIN))break;
++            vg_sc55_setup(atomic_load(&sc55_state));
+ #endif
+             if (uart_is_readable(PORT)) (void)uart_getc(PORT);
+ #ifdef ATARI_WIFI
+@@ -463,6 +493,12 @@ int main(void)
+             checksum(frame, 4) != frame[4])
+             continue;
+ #ifdef ATARI_WIFI
++        if(frame[0]!=MIDI_DEVICE || !midi_command(frame[1])){
++#ifdef ATARI_SD_PLAYER
++            atomic_store(&sc55_state,SC55_NONE);
++#endif
++            vg_close();
++        }
+         /* Explicit PC upload maintenance session: do not start SIO operations
+          * (including MIDI/flash) while the staging file is open. */
+         /* PCSYNC's single private command remains available while ordinary
+@@ -567,7 +603,11 @@ int main(void)
+                 if(frame[3]||fw_busy()){command_reject(early_ack);continue;}
+                 gaia_session_reply(&gs,reply);
+             }else{
+-                unsigned gates=(fw_busy()?GG_FW:0)|(!atomic_load(&rx_available)?GG_RX:0)|
++                unsigned gates=(fw_busy()?GG_FW:0)|
++#ifdef ATARI_SD_PLAYER
++                    (sc55_busy(atomic_load(&sc55_state))?GG_PLAY:0)|
++#endif
++                    (!atomic_load(&rx_available)?GG_RX:0)|
+                     (atomic_load(&rx_fault)?GG_FAULT:0)|(usb_status()==USB_PLAYING?GG_PLAY:0)|
+                     (rx_lease()?GG_LEASE:0)|
+                     ((atomic_load(&live_requested)||atomic_load(&live_active))?GG_LIVE:0);
+@@ -608,7 +648,11 @@ int main(void)
+         if (frame[1]==0x46 || frame[1]==0x47 || frame[1]==0x48 || frame[1]==0x4a) {
+             uint8_t fw[16];
+             uint16_t aux=(uint16_t)(frame[2]|((uint16_t)frame[3]<<8));
+-            if ((frame[1]==0x47 && usb_status()==USB_PLAYING) || !fw_command(frame[1],aux,fw)) { command_reject(early_ack); continue; }
++            if ((frame[1]==0x47 && (usb_status()==USB_PLAYING
++#ifdef ATARI_SD_PLAYER
++                || atomic_load(&sc55_state)==SC55_SENDING
++#endif
++                )) || !fw_command(frame[1],aux,fw)) { command_reject(early_ack); continue; }
+             command_ack(early_ack); sleep_us(1000); send_byte(0x43); sleep_us(1000);
+             send_bytes(fw,sizeof fw); send_byte(checksum(fw,sizeof fw));
+             fw_tick(); continue;
+@@ -653,6 +697,10 @@ int main(void)
+             uint8_t reply[RX_REPLY];
+             unsigned op=frame[2];
+             if(frame[3]||op>4||fw_busy()||(op>=3 && (usb_status()==USB_PLAYING ||
++#ifdef ATARI_SD_PLAYER
++                sc55_busy(atomic_load(&sc55_state))||
++#endif
++                
+                 !atomic_load(&rx_available)||atomic_load(&rx_fault)))){command_reject(early_ack);continue;}
+             if(op==1||op==3||op==4){
+                 atomic_store_explicit(&rx_last_poll,rx_ms(),memory_order_release);
+@@ -676,11 +724,88 @@ int main(void)
+ #ifdef ATARI_TRACKER
+         if(frame[1]==0x4d){ /* M: counter and selected GM instrument */
+             uint8_t reply[40];
++            if(frame[3]==249){
++                // Route screen operations only while stopped; channel 10 has D.
++                unsigned value=frame[2];
++                if(!vg_multi_active()||usb_status()==USB_PLAYING||
++                   mp_state()==MP_PLAYING||mp_state()==MP_LOADING||fw_busy()||
++                   (value>=16&&value<32&&!mp_route_edit(1,value&15))||
++                   (value==32&&!mp_route_edit(0,0))||!vg_control(249,value)){
++                    command_reject(early_ack);continue;
++                }
++                memset(reply,0,sizeof reply);memcpy(reply,"META",4);
++                reply[4]=249;reply[5]=value;
++                RouteView routes[16];mp_route_view(routes);
++                command_ack(early_ack);sleep_us(1000);send_byte(0x43);sleep_us(1000);
++                send_bytes(reply,sizeof reply);send_byte(checksum(reply,sizeof reply));
++                vg_multi_routes(routes);
++                continue;
++            }
++            if(frame[3]>=250){
++                command_ack(early_ack);
++                sleep_us(1000);
++                if(frame[3]==250&&(frame[2]==87||frame[2]==89||frame[2]==91)&&
++                   (usb_status()==USB_PLAYING||fw_busy()||!mp_route_edit(0,0))){
++                    send_byte(0x45);continue;
++                }
++                if((frame[3]==251||frame[3]==250)&&vg_tree_active()){uint8_t cancel[40];mp_random_reply(2,cancel);}
++#ifdef ATARI_MIDIMON
++                if(frame[3]==250&&(frame[2]==87||frame[2]==89||frame[2]==91)&&piano_busy()){
++                    send_byte(0x45);continue;
++                }
++#endif
++                if(!vg_control(frame[3],frame[2])){send_byte(0x45);continue;}
++                if(frame[3]==250)
++                    atomic_store(&sc55_state,vg_multi_active()?SC55_PENDING:SC55_NONE);
++                else if(frame[3]==251)atomic_store(&sc55_state,SC55_NONE);
++                vg_sc55_setup(atomic_load(&sc55_state));
++                memset(reply,0,sizeof reply);memcpy(reply,"META",4);
++                reply[4]=frame[3];reply[5]=frame[2];
++                send_byte(0x43);sleep_us(1000);
++                send_bytes(reply,sizeof reply);send_byte(checksum(reply,sizeof reply));
++                if(vg_multi_active()){
++                    RouteView routes[16];mp_route_view(routes);vg_multi_routes(routes);
++                }
++                continue;
++            }
+             if(frame[3]||frame[2]<1||frame[2]>16){command_reject(early_ack);continue;}
+             mp_metadata_reply(frame[2],reply);
++            vg_time(reply);
+             command_ack(early_ack);sleep_us(1000);send_byte(0x43);sleep_us(1000);
+             send_bytes(reply,sizeof reply);send_byte(checksum(reply,sizeof reply));continue;
+         }
++        /* V/27 is the compact VGAMUSIC poll. Legacy V and T stay unchanged. */
++        if(frame[1]==0x56 && frame[2]==27 && !frame[3]){
++            uint8_t r[24]={0};
++            command_ack(early_ack);
++            uint64_t now=time_us_64();
++            mp_reply(r);
++            memcpy(r,"VU16",4);
++            r[7]=(uint8_t)usb_status();
++            if(vg_multi_active()){
++                unsigned setup=atomic_load(&sc55_state);
++                if(sc55_busy(setup)&&(r[7]==USB_READY||r[7]==USB_DONE))r[7]=USB_WAIT;
++                if(setup==SC55_FAILED)r[7]=USB_ERROR;
++            }
++            bool active=r[4]==MP_PLAYING;
++            if(active){
++                uint8_t raw[56];
++                mp_peak_reply(raw);
++                music_levels(&music,now,raw+8,r+8);
++            }else memset(&music,0,sizeof music);
++            sleep_us(1000);send_byte(0x43);sleep_us(1000);
++            send_bytes(r,sizeof r);send_byte(checksum(r,sizeof r));
++            if(vg_multi_active()){
++                RouteView routes[16];mp_route_view(routes);vg_multi_routes(routes);
++            }
++            if((active && now>=clock_due)||r[4]==MP_DONE){
++                uint8_t meta[40];
++                mp_metadata_reply(1,meta);
++                vg_time(meta);
++                clock_due=now+200000u;
++            }
++            continue;
++        }
+         if(frame[1]==0x54 || frame[1]==0x56) { /* T: legacy snapshot; V: interval peaks */
+             uint8_t reply[56];
+             if(frame[2]||frame[3]) {command_reject(early_ack);continue;}
+@@ -694,11 +819,17 @@ int main(void)
+         if(frame[1]==0x44) { /* D: refresh or read directory snapshot */
+             unsigned index=frame[2],op=frame[3];
+             uint8_t reply[40];
++            if(op==6){
++                if(index>3||(index==3&&!vg_multi_active())||!vg_tree_active()||fw_busy()||usb_status()==USB_PLAYING){command_reject(early_ack);continue;}
++                command_ack(early_ack);mp_random_reply(index,reply);
++                sleep_us(1000);send_byte(0x43);sleep_us(1000);
++                send_bytes(reply,sizeof reply);send_byte(checksum(reply,sizeof reply));continue;
++            }
+             if(index>64||op>5||fw_busy()||(op&&usb_status()==USB_PLAYING)) {
+                 command_reject(early_ack); continue;
+             }
+             command_ack(early_ack);
+-            if(op)mp_browser_reply(op,index,reply);
++            if(op){mp_browser_reply(op,index,reply);vg_directory(op,index,reply);}
+             else{
+                 if(!index)mp_directory_refresh();
+                 mp_directory_reply(index,reply);
+@@ -712,7 +843,7 @@ int main(void)
+             uint8_t reply[8];
+             if ((frame[1]==0x4c && (aux<1||aux>9)) ||
+                 (frame[1]==0x4e && (frame[2]<1||frame[2]>64||frame[3]>1)) ||
+-                (frame[1]!=0x4c && frame[1]!=0x4e && aux && !(frame[1]==0x50 && (aux==10||(aux>=80&&aux<=83)))) ||
++                (frame[1]!=0x4c && frame[1]!=0x4e && aux && !(frame[1]==0x50 && (aux==10||(aux>=80&&aux<=83)||(aux>=84&&aux<=87&&vg_multi_active())))) ||
+                 (fw_busy() && frame[1]!=0x51)) { command_reject(early_ack); continue; }
+             if(frame[1]==0x4c) {
+                 if(usb_status()!=USB_PLAYING) mp_select(aux);
+@@ -720,7 +851,10 @@ int main(void)
+                 if(usb_status()==USB_PLAYING||!(frame[3]?mp_browser_select(frame[2]):mp_select_entry(frame[2]))) {command_reject(early_ack);continue;}
+             } else if(frame[1]==0x50) {
+                 unsigned expected=usb_status();
+-                if((expected==USB_READY||expected==USB_DONE)&&mp_start_multi(aux==10||(aux&1),aux<80?0:1+(aux-80)/2)) {
++                unsigned setup=atomic_load(&sc55_state);
++                if((expected==USB_READY||expected==USB_DONE)&&
++                   sc55_can_play(setup,aux>=84&&aux<=87)&&mp_start_multi(aux==10||(aux&1),aux<80?0:1+(aux-80)/2)) {
++                    memset(&music,0,sizeof music);clock_due=0;
+                     if(!atomic_compare_exchange_strong_explicit(&usb_state,&expected,USB_PLAYING,
+                           memory_order_acq_rel,memory_order_acquire)) mp_abort();
+                 }
+diff --git a/PICO/firmware/wifi/console.c b/PICO/firmware/wifi/console.c
+index 9584400..f9c87aa 100644
+--- a/PICO/firmware/wifi/console.c
++++ b/PICO/firmware/wifi/console.c
+@@ -2,6 +2,7 @@
+ #include <stdlib.h>
+ #include <string.h>
+ #include <ctype.h>
++#include <stdio.h>
+ 
+ bool parse_settings(Settings *cfg,char *data){
+     memset(cfg,0,sizeof *cfg);cfg->port=23;cfg->sync=cfg->sydney=true;
+@@ -46,73 +47,240 @@ bool parse_settings(Settings *cfg,char *data){
+     return *cfg->ssid && strlen(cfg->password)>=8;
+ }
+ 
+-static uint8_t screen[2000],sent[2000],x,y,sx,sy,inv,esc,tn,verb,sub,option;
+-static unsigned param[8],idx,next;
+-static unsigned cols,rows,blocks,scrolls;
++/* VT100/VT102-compatible state machine. 7-bit input, fixed physical geometry.
++ * The same buffers serve the legacy WF1 console and the VGA terminal.
++ * VGA owns the full 95 ASCII + 32 DEC graphics glyph repertoire. */
++enum { TEXT, ESCAPE, CSI, CSI_IGNORE, STRING, STRING_ESC, CHARSET, HASH, ESC_INTERMEDIATE };
++enum { ATTR_UNDERLINE=64, ATTR_BLINK=128 };
++enum { ASCII_SET, DEC_SET, UK_SET };
++static uint8_t screen[2400],sent[2400],attrs[2400];
++static uint8_t x,y,fg,bg,rendition,inv,gset[2],shift;
++static uint8_t esc,charset_slot,tn,verb,sub,option;
++static unsigned param[16],idx,next;
++static unsigned cols,rows,blocks,scrolls,top,bottom;
+ static uint64_t dirty;
++static bool tabs[80],private_csi,wrap,visible,autowrap,origin,insert_mode;
++static bool app_cursor,screen_reverse,newline_mode,vga_console,serial_console,conceal;
++static bool newline_changed;
++static struct {
++    uint8_t x,y,fg,bg,rendition,inv,gset[2],shift;
++    bool wrap,origin,autowrap,conceal;
++} saved;
++const uint8_t *console_attrs(void){return attrs;}
++bool console_reverse(void){return screen_reverse;}
+ static uint64_t all_blocks(void){return (UINT64_C(1)<<blocks)-1;}
+-static bool wrap,visible;
+ static unsigned clip(unsigned n,unsigned limit){return n>limit?limit:n;}
++static unsigned at(void){return y*cols+x;}
+ // A WF1 payload is one 40-cell block. Track the transmitted cursor too.
+-static void mark(void){dirty|=UINT64_C(1)<<((y*cols+x)/40);}
++static void mark(void){dirty|=UINT64_C(1)<<(at()/40);}
++static uint8_t colour(void){return fg|(bg<<3)|rendition;}
++static void clear_cells(unsigned start,unsigned n){
++    if(!n)return;
++    memset(screen+start,inv,n);
++    memset(attrs+start,colour()&63,n);
++    for(unsigned b=start/40;b<=(start+n-1)/40;b++)dirty|=UINT64_C(1)<<b;
++}
++static void save_cursor(void){
++    saved.x=x;saved.y=y;saved.fg=fg;saved.bg=bg;
++    saved.rendition=rendition;saved.inv=inv;saved.shift=shift;
++    memcpy(saved.gset,gset,2);saved.wrap=wrap;saved.origin=origin;
++    saved.autowrap=autowrap;saved.conceal=conceal;
++}
++static void restore_cursor(void){
++    origin=saved.origin;autowrap=saved.autowrap;conceal=saved.conceal;
++    x=clip(saved.x,cols-1);y=clip(saved.y,rows-1);
++    if(origin){if(y<top)y=top;if(y>bottom)y=bottom;}
++    fg=saved.fg;bg=saved.bg;rendition=saved.rendition;inv=saved.inv;
++    shift=saved.shift;memcpy(gset,saved.gset,2);wrap=saved.wrap;
++}
++static void reset_terminal(void){
++    x=y=fg=bg=inv=rendition=esc=next=scrolls=shift=0;fg=7;
++    gset[0]=gset[1]=ASCII_SET;
++    top=0;bottom=rows-1;visible=autowrap=true;
++    wrap=origin=insert_mode=app_cursor=screen_reverse=conceal=false;
++    newline_mode=false;newline_changed=false;
++    for(unsigned i=0;i<80;i++)tabs[i]=i>0&&i%8==0;
++    memset(attrs,7,sizeof attrs);memset(screen,0,sizeof screen);
++    /* RIS may arrive after data was already sent to the Atari. Keep the
++       previous image so the legacy packed protocol can clear it correctly. */
++    dirty=all_blocks();
++    save_cursor();
++}
+ void console_start(bool wide){
+     cols=wide?80:40;rows=wide?25:24;blocks=cols*rows/40;
+-    x=y=sx=sy=inv=esc=tn=next=scrolls=0;
+-    dirty=all_blocks();visible=true;wrap=false;
+-    memset(screen,0,sizeof screen);
++    vga_console=serial_console=false;
++    tn=verb=sub=option=0;
+     memset(sent,0,sizeof sent);
++    reset_terminal();
++}
++void console_size80(bool tall){
++    console_start(true);
++    if(tall){rows=30;blocks=60;}
++    vga_console=true;reset_terminal();
+ }
++void console_serial(bool wired){serial_console=wired;}
+ void console_reset(void){console_start(false);}
+-unsigned console_scrolls(void){
+-    unsigned n=scrolls;scrolls=0;return n;
++unsigned console_scrolls(void){unsigned n=scrolls;scrolls=0;return n;}
++static void home(void){x=0;y=origin?top:0;wrap=false;}
++static void scroll_region(unsigned first,unsigned last,unsigned n,bool down){
++    unsigned height=last-first+1;
++    n=clip(n,height);
++    if(!n)return;
++    unsigned start=first*cols,move=(height-n)*cols,shift_cells=n*cols;
++    if(down){
++        memmove(screen+start+shift_cells,screen+start,move);
++        memmove(attrs+start+shift_cells,attrs+start,move);
++        clear_cells(start,shift_cells);
++    }else{
++        memmove(screen+start,screen+start+shift_cells,move);
++        memmove(attrs+start,attrs+start+shift_cells,move);
++        clear_cells(start+move,shift_cells);
++        if(!vga_console&&cols==80&&first==0&&last==rows-1){
++            // Only full-screen upward scrolling can rotate Atari LMS rows.
++            memmove(sent,sent+shift_cells,move);
++            memset(sent+move,0,shift_cells);
++            scrolls=clip(scrolls+n,rows);
++        }
++    }
++    dirty=all_blocks();
+ }
+ static void lf(void){
+-    if(y+1u<rows)y++;
+-    else{
+-        unsigned size=(rows-1)*cols;
+-        memmove(screen,screen+cols,size);
+-        memset(screen+size,0,cols);
+-        if(cols==80){
+-            // The Atari rotates its LMS pointers and blanks the recycled row.
+-            memmove(sent,sent+cols,size);
+-            memset(sent+size,0,cols);
+-            if(scrolls<rows)scrolls++;
+-            dirty=(dirty>>2)|(UINT64_C(3)<<48);
+-        }else dirty=all_blocks();
++    if(y==bottom)scroll_region(top,bottom,1,false);
++    else if(y+1u<rows)y++;
++    wrap=false;
++}
++static void ri(void){
++    if(y==top)scroll_region(top,bottom,1,true);
++    else if(y)y--;
++    wrap=false;
++}
++static void vertical(unsigned n,bool down){
++    unsigned first=0,last=rows-1;
++    if(y>=top&&y<=bottom){first=top;last=bottom;}
++    if(down)y=clip(y+n,last);
++    else y-=clip(n,y-first);
++}
++static unsigned value(unsigned i,unsigned fallback){
++    return i<=idx&&param[i]?param[i]:fallback;
++}
++static void move_chars(unsigned n,bool right){
++    unsigned start=at(),remaining=cols-x;
++    n=clip(n,remaining);
++    if(right){
++        memmove(screen+start+n,screen+start,remaining-n);
++        memmove(attrs+start+n,attrs+start,remaining-n);
++        clear_cells(start,n);
++    }else{
++        memmove(screen+start,screen+start+n,remaining-n);
++        memmove(attrs+start,attrs+start+n,remaining-n);
++        clear_cells(start+remaining-n,n);
++    }
++    dirty=all_blocks();
++}
++static void rendition_reset(void){fg=7;bg=inv=rendition=0;conceal=false;}
++static void sgr(void){
++    for(unsigned i=0;i<=idx;i++){
++        unsigned v=param[i];
++        if(!v)rendition_reset();
++        else if(v==4)rendition|=ATTR_UNDERLINE;
++        else if(v==5||v==6)rendition|=ATTR_BLINK;
++        else if(v==7)inv=128;
++        else if(v==8)conceal=true;
++        else if(v==24)rendition&=~ATTR_UNDERLINE;
++        else if(v==25)rendition&=~ATTR_BLINK;
++        else if(v==27)inv=0;
++        else if(v==28)conceal=false;
++        else if(v==39)fg=7;
++        else if(v==49)bg=0;
++        else if(v>=30&&v<=37)fg=v-30;
++        else if(v>=40&&v<=47)bg=v-40;
++        else if(v>=90&&v<=97)fg=v-90;
++        else if(v>=100&&v<=107)bg=v-100;
++        else if((v==38||v==48)&&i<idx){
++            // Consume unsupported extended colour parameters as one group.
++            unsigned type=param[++i];
++            i=clip(i+(type==2?3:type==5?1:0),idx);
++        }
+     }
+ }
++static void reply(const char *s){telnet_out((const uint8_t *)s,(unsigned)strlen(s));}
++static void cursor_report(void){
++    char answer[20];unsigned r=y+1-(origin&&y>=top?top:0);
++    int len=snprintf(answer,sizeof answer,"\033[%u;%uR",r,x+1u);
++    if(len>0&&(unsigned)len<sizeof answer)telnet_out((const uint8_t *)answer,(unsigned)len);
++}
+ static void csi(uint8_t c){
+-    unsigned n=param[0]?param[0]:1,at=y*cols+x;
++    unsigned n=value(0,1),pos=at();
++    if(private_csi){
++        if(c=='h'||c=='l')for(unsigned i=0;i<=idx;i++){
++            bool enabled=c=='h';
++            switch(param[i]){
++            case 1:app_cursor=enabled;break;
++            case 5:screen_reverse=enabled;dirty=all_blocks();break;
++            case 6:origin=enabled;home();break;
++            case 7:autowrap=enabled;wrap=false;break;
++            case 25:visible=enabled;break;
++            default:break;
++            }
++        }
++        return;
++    }
+     switch(c){
+-    case 'A': y-=clip(n,y);break;
+-    case 'B': y=clip(y+n,rows-1);break;
+-    case 'C': x=clip(x+n,cols-1);break;
+-    case 'D': x-=clip(n,x);break;
+-    case 'H':case 'f':y=clip(n-1,rows-1);x=param[1]?clip(param[1]-1,cols-1):0;break;
+-    case 'G':x=clip(n-1,cols-1);break;
++    case 'A':vertical(n,false);break;
++    case 'B':case 'e':vertical(n,true);break;
++    case 'C':case 'a':x=clip(x+n,cols-1);break;
++    case 'D':x-=clip(n,x);break;
++    case 'E':vertical(n,true);x=0;break;
++    case 'F':vertical(n,false);x=0;break;
++    case 'H':case 'f':
++        y=origin?top+clip(n-1,bottom-top):clip(n-1,rows-1);
++        x=clip(value(1,1)-1,cols-1);break;
++    case 'd':y=origin?top+clip(n-1,bottom-top):clip(n-1,rows-1);break;
++    case 'G':case '`':x=clip(n-1,cols-1);break;
+     case 'J':
+-        if(param[0]==0)memset(screen+at,0,cols*rows-at);
+-        if(param[0]==1)memset(screen,0,at+1);
+-        if(param[0]==2)memset(screen,0,cols*rows);
+-        dirty=all_blocks();break;
++        if(param[0]==0)clear_cells(pos,cols*rows-pos);
++        if(param[0]==1)clear_cells(0,pos+1);
++        if(param[0]==2)clear_cells(0,cols*rows);
++        return;
+     case 'K':
+-        if(cols==80)dirty|=UINT64_C(3)<<(2*y);
+-        if(param[0]==0)memset(screen+at,0,cols-x);
+-        if(param[0]==1)memset(screen+cols*y,0,x+1);
+-        if(param[0]==2)memset(screen+cols*y,0,cols);
+-        break;
+-    case 'm':
++        if(param[0]==0)clear_cells(pos,cols-x);
++        if(param[0]==1)clear_cells(cols*y,x+1);
++        if(param[0]==2)clear_cells(cols*y,cols);
++        return;
++    case 'X':clear_cells(pos,clip(n,cols-x));return;
++    case '@':move_chars(n,true);break;
++    case 'P':move_chars(n,false);break;
++    case 'L':if(y>=top&&y<=bottom)scroll_region(y,bottom,n,true);break;
++    case 'M':if(y>=top&&y<=bottom)scroll_region(y,bottom,n,false);break;
++    case 'S':scroll_region(top,bottom,n,false);break;
++    case 'T':scroll_region(top,bottom,n,true);break;
++    case 'r':{
++        unsigned lo=value(0,1),hi=value(1,rows);
++        if(lo<hi&&hi<=rows){top=lo-1;bottom=hi-1;home();}
++        return;
++    }
++    case 'm':sgr();return;
++    case 's':save_cursor();return;
++    case 'u':restore_cursor();return;
++    case 'g':
++        if(param[0]==0)tabs[x]=false;
++        if(param[0]==3)memset(tabs,0,sizeof tabs);
++        return;
++    case 'h':case 'l':
+         for(unsigned i=0;i<=idx;i++){
+-            if(param[i]==7)inv=128;
+-            if(!param[i]||param[i]==27)inv=0;
+-        }break;
+-    case 's':sx=x;sy=y;break;
+-    case 'u':x=sx;y=sy;break;
+-    case 'l':case 'h':if(n==25)visible=c=='h';break;
++            if(param[i]==4)insert_mode=c=='h';
++            if(param[i]==20){newline_mode=c=='h';newline_changed=true;}
++        }return;
++    case 'c':if(!param[0])reply(vga_console?"\033[?6c":"\033[?1;0c");return;
++    case 'n':
++        if(param[0]==5)reply("\033[0n");
++        if(param[0]==6)cursor_report();
++        return;
++    default:return;
+     }
++    wrap=false;
+ }
+ static void negotiate(uint8_t c){
+-    // Support remote echo, suppress-go-ahead, window size and terminal type.
+     bool yes=verb==253?(c==31||c==24||c==3):(c==1||c==3);
+     uint8_t msg[]={255,verb==253?(yes?251:252):(yes?253:254),c};
+     if(verb==253||verb==251)telnet_out(msg,3);
+@@ -120,37 +288,132 @@ static void negotiate(uint8_t c){
+ }
+ void console_feed(uint8_t c){
+     if(tn==1){
+-        verb=c;tn=c==250?3:c>=251&&c<=254?2:0;return;
++        verb=c;tn=c==250?3:c>=251&&c<=254?2:0;
++        if(c==255)console_raw(c);
++        return;
+     }
+     if(tn==2){negotiate(c);tn=0;return;}
+     if(tn==3){option=c;sub=0;tn=4;return;}
+     if(tn==4){if(c==255)tn=5;else sub=c;return;}
+     if(tn==5){
+-        if(c==240&&option==24&&sub==1)
+-            telnet_out((uint8_t[]){255,250,24,0,'V','T','1','0','0',255,240},11);
++        if(c==240&&option==24&&sub==1){
++            uint8_t name[]={255,250,24,0,'V','T','1','0',vga_console?'2':'0',255,240};
++            telnet_out(name,sizeof name);
++        }
+         tn=c==240?0:4;return;
+     }
+     if(c==255){tn=1;return;}
++    console_raw(c);
++}
++const uint8_t *console_cells(unsigned *pos){
++    *pos=visible?at():2400;
++    return screen;
++}
++void console_key(uint8_t c){
++    if(c==155){
++        uint8_t enter[]={13,10};
++        // Preserve existing Telnet login behaviour unless LNM is negotiated.
++        // UART defaults to CR, Telnet NVT sends CR NUL when LNM is reset.
++        if(newline_changed&&!newline_mode&&!serial_console)enter[1]=0;
++        unsigned n=newline_mode||!serial_console?2:1;
++        telnet_out(enter,n);
++    }else if(c>=28&&c<=31){
++        uint8_t key[]={27,app_cursor?'O':'[',"ABDC"[c-28]};
++        telnet_out(key,sizeof key);
++    }else{
++        if(c==126)c=8;
++        if(c==127)c=9;
++        if(c<128)telnet_out(&c,1);
++    }
++}
++static void printable(uint8_t c){
++    if(wrap){if(autowrap){x=0;lf();}wrap=false;}
++    if(insert_mode)move_chars(1,true);
++    uint8_t code=(cols==80||c<96)?c-32:c;
++    if(gset[shift]==DEC_SET&&c>='_'&&c<='~'){
++        static const char approx[]={
++            ' ','*','#','H','F','C','L','o','+','N','V','+','+','+','+','+',
++            '-','-','-','-','-','+','+','+','+','|','<','>','p','!','L','.'
++        };
++        // On the Atari-only displays use a small ASCII substitute.
++        if(vga_console)code=95+c-'_';
++        else{
++            unsigned i=c-'_';
++            char a=approx[i];
++            code=(cols==80||a<96)?a-32:a;
++        }
++    }else if(gset[shift]==UK_SET&&c=='#'&&vga_console)code=125; // DEC pound glyph
++    screen[at()]=code|inv;
++    attrs[at()]=conceal?(bg|(bg<<3)):colour();
+     mark();
+-    if(esc==1){
+-        esc=c=='['?2:c==']'?3:0;
+-        idx=0;memset(param,0,sizeof param);
+-        if(c=='7')csi('s');
+-        if(c=='8')csi('u');
+-    }else if(esc==3){if(c==7||c==92)esc=0;}
+-    else if(esc==2){
+-        if(c>='0'&&c<='9')param[idx]=clip(10*param[idx]+c-'0',999);
+-        else if(c==';')idx=clip(idx+1,7);
+-        else if(c>=64){csi(c);esc=0;wrap=false;}
+-    }else if(c==27)esc=1;
+-    else if(c==13){x=0;wrap=false;}
+-    else if(c==10){lf();wrap=false;}
+-    else if(c==8){if(x)x--;wrap=false;}
+-    else if(c==9){x=clip((x/8+1)*8,cols-1);wrap=false;}
+-    else if(c>=32&&c<127){
+-        if(wrap){x=0;lf();wrap=false;}
+-        screen[cols*y+x]=(cols==80||c<96?c-32:c)|inv;
+-        if(x<cols-1)x++;else wrap=true;
++    if(x+1u<cols)x++;else wrap=autowrap;
++}
++static void control(uint8_t c){
++    switch(c){
++    case 8:if(x)x--;wrap=false;break;
++    case 9:
++        if(x+1u<cols)do{x++;}while(x+1u<cols&&!tabs[x]);
++        wrap=false;break;
++    case 10:case 11:case 12:if(newline_mode)x=0;lf();break;
++    case 13:x=0;wrap=false;break;
++    case 14:shift=1;break;
++    case 15:shift=0;break;
++    default:break;
++    }
++}
++static void escape_byte(uint8_t c){
++    esc=TEXT;
++    switch(c){
++    case '[':esc=CSI;idx=0;private_csi=false;memset(param,0,sizeof param);break;
++    case ']':case 'P':case '^':case '_':esc=STRING;break;
++    case '(':case ')':charset_slot=c==')';esc=CHARSET;break;
++    case '#':esc=HASH;break;
++    case '7':save_cursor();break;
++    case '8':restore_cursor();break;
++    case 'D':lf();break;
++    case 'E':x=0;lf();break;
++    case 'M':ri();break;
++    case 'H':tabs[x]=true;break;
++    case 'Z':reply(vga_console?"\033[?6c":"\033[?1;0c");break;
++    case 'c':{
++        unsigned pending=scrolls;
++        reset_terminal();scrolls=pending;break;
++    }
++    default:if(c>=0x20&&c<=0x2f)esc=ESC_INTERMEDIATE;break;
++    }
++}
++void console_raw(uint8_t c){
++    mark();
++    if(c==24||c==26){esc=TEXT;return;} // CAN/SUB cancel incomplete sequences.
++    if(esc==STRING||esc==STRING_ESC){
++        if(c==7||(esc==STRING_ESC&&c=='\\'))esc=TEXT;
++        else esc=c==27?STRING_ESC:STRING;
++        return;
++    }
++    if(c==27){esc=ESCAPE;return;}
++    if(c<32){control(c);mark();return;} // C0 works even inside CSI.
++    if(c==127||c>=128)return; // VT100 uses 7-bit controls and characters.
++    switch(esc){
++    case ESCAPE:escape_byte(c);break;
++    case CHARSET:
++        if(c=='0'||c=='B'||c=='A')gset[charset_slot]=c=='0'?DEC_SET:c=='A'?UK_SET:ASCII_SET;
++        esc=TEXT;break;
++    case HASH:
++        if(c=='8'){
++            memset(screen,'E'-32,cols*rows);memset(attrs,7,cols*rows);
++            dirty=all_blocks();home();
++        }
++        esc=TEXT;break;
++    case ESC_INTERMEDIATE:if(c>=0x30)esc=TEXT;break;
++    case CSI:
++        if(c=='?'&&idx==0&&!param[0]&&!private_csi)private_csi=true;
++        else if(c>='0'&&c<='9')param[idx]=clip(param[idx]*10+c-'0',999);
++        else if(c==';'){if(idx+1<sizeof param/sizeof param[0])idx++;else esc=CSI_IGNORE;}
++        else if(c>=0x40&&c<=0x7e){csi(c);esc=TEXT;}
++        else esc=CSI_IGNORE;
++        break;
++    case CSI_IGNORE:if(c>=0x40&&c<=0x7e)esc=TEXT;break;
++    default:printable(c);break;
+     }
+     mark();
+ }
+@@ -178,7 +441,7 @@ unsigned console_row(uint8_t *dest){
+  * 255 terminates a partial packet. Dense blocks retain the legacy encoding. */
+ unsigned console_batch(uint8_t dest[40],bool quiet_cursor){
+     static uint8_t frame[2000];
+-    if(cols!=80)return 255;
++    if(cols!=80||rows!=25)return 255;
+     memcpy(frame,screen,sizeof frame);
+     if(visible&&!quiet_cursor)frame[y*80+x]^=128;
+     unsigned used=0;
+diff --git a/PICO/firmware/wifi/console.h b/PICO/firmware/wifi/console.h
+index ccf3417..76c4de1 100644
+--- a/PICO/firmware/wifi/console.h
++++ b/PICO/firmware/wifi/console.h
+@@ -17,3 +17,10 @@ unsigned console_row(uint8_t *dest);
+ void console_start(bool wide);
+ unsigned console_scrolls(void);
+ unsigned console_batch(uint8_t dest[40],bool quiet_cursor);
++void console_size80(bool tall);
++const uint8_t *console_attrs(void);
++void console_raw(uint8_t c);
++const uint8_t *console_cells(unsigned *pos);
++bool console_reverse(void);
++void console_serial(bool wired);
++void console_key(uint8_t key);
+diff --git a/PICO/firmware/wifi/display_session.h b/PICO/firmware/wifi/display_session.h
+new file mode 100644
+index 0000000..03b239e
+--- /dev/null
++++ b/PICO/firmware/wifi/display_session.h
+@@ -0,0 +1,73 @@
++// Included once by wifi.c. UART1 is owned only by SER80.
++#include "vga.h"
++#include "pico/stdlib.h"
++#include "hardware/uart.h"
++#include "hardware/irq.h"
++#include "hardware/sync.h"
++static unsigned display_cmd;
++static bool diagnostic80,tall80;
++static bool video,serial80;
++static uint64_t redraw_at;
++static volatile unsigned rx_head,rx_tail,rx_drops;
++static uint8_t ring80[1024];
++static void serial_rx80(void){
++    while(uart_is_readable(uart1)){
++        unsigned h=rx_head,next=(h+1)&1023;
++        uint8_t c=uart_getc(uart1);
++        if(next==rx_tail)rx_drops++;
++        else{ring80[h]=c;__dmb();rx_head=next;}
++    }
++}
++static bool begin80(unsigned cmd){
++    bool wired=cmd==22||cmd==24;
++    if(wired&&(uart_is_enabled(uart1)||irq_is_enabled(UART1_IRQ)||
++       irq_has_shared_handler(UART1_IRQ)||irq_get_exclusive_handler(UART1_IRQ)))return false;
++    if(wired)for(unsigned pin=4;pin<=5;pin++){
++        gpio_function_t f=gpio_get_function(pin);
++        if(f!=GPIO_FUNC_NULL&&(f!=GPIO_FUNC_SIO||gpio_is_dir_out(pin)))return false;
++    }
++    if(!vga_start(cmd))return false;
++    display_cmd=cmd;diagnostic80=cmd>=25;tall80=cmd==23||cmd==24;
++    video=true;serial80=wired;redraw_at=0;
++    console_size80(tall80);console_serial(wired);
++    if(wired){
++        rx_head=rx_tail=rx_drops=0;
++        uart_init(uart1,9600);
++        uart_set_format(uart1,8,1,UART_PARITY_NONE);
++        uart_set_hw_flow(uart1,false,false);
++        gpio_set_function(4,GPIO_FUNC_UART);
++        gpio_pull_up(5);gpio_set_function(5,GPIO_FUNC_UART);
++        irq_set_exclusive_handler(UART1_IRQ,serial_rx80);
++        irq_set_enabled(UART1_IRQ,true);
++        uart_set_irqs_enabled(uart1,true,false);
++    }
++    return true;
++}
++static void end80(void){
++    if(serial80){
++        uart_set_irqs_enabled(uart1,false,false);
++        irq_set_enabled(UART1_IRQ,false);
++        irq_remove_handler(UART1_IRQ,serial_rx80);
++        uart_deinit(uart1);
++        gpio_deinit(4);gpio_deinit(5);gpio_disable_pulls(5);
++    }
++    if(video)vga_stop();
++    video=serial80=diagnostic80=tall80=false;display_cmd=0;
++}
++static void poll80(bool live){
++    if(diagnostic80)return;
++    if(serial80)for(unsigned n=0;n<64&&rx_head!=rx_tail;n++){
++        __dmb();
++        console_raw(ring80[rx_tail]);
++        rx_tail=(rx_tail+1)&1023;
++    }
++    uint64_t now=time_us_64();
++    if(now>=redraw_at){
++        unsigned cursor;
++        const uint8_t *cells=console_cells(&cursor);
++        bool phase=((now/500000u)&1u)==0;
++        vga_terminal_effects(console_reverse(),phase);
++        vga_render(cells,console_attrs(),phase?cursor:2400,live);
++        redraw_at=now+(serial80?33000:16667);
++    }
++}
+diff --git a/PICO/firmware/wifi/multi_view.inc b/PICO/firmware/wifi/multi_view.inc
+new file mode 100644
+index 0000000..754ac35
+--- /dev/null
++++ b/PICO/firmware/wifi/multi_view.inc
+@@ -0,0 +1,105 @@
++// Included only in the combined VGA player renderer.
++static uint8_t route_selected,multi_flags,multi_mode;
++static bool multi_dirty,multi_live;
++static RouteView route_previous[16];
++bool vg_multi_active(void){return jukebox&&multi_view;}
++static void multi_options(void){
++    char b[80];
++    snprintf(b,sizeof b,"  MODE: %-6s  R RANDOM:%s  L LOOP:%s  S SKIP:%s  D DRUMS:%s",
++             multi_mode==2?"ALL 12":"PIANO",multi_flags&1?"ON ":"OFF",
++             multi_flags&2?"ON ":"OFF",multi_flags&4?"ON ":"OFF",multi_flags&8?"OFF":"ON ");
++    line(24,7,b,false);
++}
++static void multi_layout(void){
++    route_selected=0;multi_flags=4;multi_mode=2;multi_dirty=true;multi_live=false;
++    memset(route_previous,255,sizeof route_previous);
++    for(unsigned row=3;row<=19;row++)text_v(row,32,48,7,"");
++    text_v(3,32,48,MUSIC_BLUE,"SRC POLICY MODULE INSTRUMENT           CH PATCH");
++    text_v(20,49,31,MUSIC_BLUE,"PLAY TIME / TOTAL");
++    text_v(28,2,70,7,"AUTO: first match to EMT-10. Drums: RD-6 CH10 / others SC-55 CH16");
++    line(25,MUSIC_BLUE,"  1 Piano  2 All 12  C Next channel  B Prev  E Patch  T Reset routes",false);
++    multi_options();
++}
++/* Destination program numbers are zero-based. SC-55 uses GM base names. */
++static const char *voice_name(unsigned channel,unsigned patch){
++    static const char *const emt[]={
++        "Piano 1","Piano 2","Electric Piano 1","Electric Piano 2",
++        "Harpsichord","Guitar","Strings","Brass","Choir",
++        "Upright Bass","Electric Bass","Slap Bass"
++    };
++    static const char *const gm[]={
++        "Acoustic Grand","Bright Piano","Electric Grand","Honky-Tonk Piano",
++        "Electric Piano 1","Electric Piano 2","Harpsichord","Clavinet",
++        "Celesta","Glockenspiel","Music Box","Vibraphone",
++        "Marimba","Xylophone","Tubular Bells","Dulcimer",
++        "Drawbar Organ","Percussive Organ","Rock Organ","Church Organ",
++        "Reed Organ","Accordion","Harmonica","Tango Accordion",
++        "Nylon Guitar","Steel Guitar","Jazz Guitar","Clean Guitar",
++        "Muted Guitar","Overdriven Guitar","Distortion Guitar","Guitar Harmonics",
++        "Acoustic Bass","Fingered Bass","Picked Bass","Fretless Bass",
++        "Slap Bass 1","Slap Bass 2","Synth Bass 1","Synth Bass 2",
++        "Violin","Viola","Cello","Contrabass",
++        "Tremolo Strings","Pizzicato Strings","Orchestral Harp","Timpani",
++        "String Ensemble 1","String Ensemble 2","Synth Strings 1","Synth Strings 2",
++        "Choir Aahs","Voice Oohs","Synth Voice","Orchestra Hit",
++        "Trumpet","Trombone","Tuba","Muted Trumpet",
++        "French Horn","Brass Section","Synth Brass 1","Synth Brass 2",
++        "Soprano Sax","Alto Sax","Tenor Sax","Baritone Sax",
++        "Oboe","English Horn","Bassoon","Clarinet",
++        "Piccolo","Flute","Recorder","Pan Flute",
++        "Blown Bottle","Shakuhachi","Whistle","Ocarina",
++        "Square Lead","Sawtooth Lead","Calliope Lead","Chiff Lead",
++        "Charang Lead","Voice Lead","Fifths Lead","Bass + Lead",
++        "New Age Pad","Warm Pad","Polysynth Pad","Choir Pad",
++        "Bowed Pad","Metallic Pad","Halo Pad","Sweep Pad",
++        "Rain","Soundtrack","Crystal","Atmosphere",
++        "Brightness","Goblins","Echoes","Sci-Fi",
++        "Sitar","Banjo","Shamisen","Koto",
++        "Kalimba","Bag Pipe","Fiddle","Shanai",
++        "Tinkle Bell","Agogo","Steel Drums","Woodblock",
++        "Taiko Drum","Melodic Tom","Synth Drum","Reverse Cymbal",
++        "Guitar Fret Noise","Breath Noise","Seashore","Bird Tweet",
++        "Telephone Ring","Helicopter","Applause","Gunshot"
++    };
++    _Static_assert(sizeof gm/sizeof gm[0]==128,"GM program count");
++    if(channel==0)return patch<12?emt[patch]:"--";
++    return channel<16&&patch<128?gm[patch]:"--";
++}
++static const char *drum_name(unsigned key){
++    switch(key){
++    case 36:return "Kick";
++    case 40:return "Snare";
++    case 45:return "Low Tom";
++    case 50:return "High Tom";
++    case 39:return "Clap";
++    case 51:return "Cymbal";
++    case 42:return "Closed Hi-Hat";
++    case 46:return "Open Hi-Hat";
++    default:return "Drums";
++    }
++}
++void vg_multi_routes(const RouteView routes[16]){
++    if(!vg_multi_active())return;
++    static const char *const policy[]={"AUTO","SC55","EMT*","MUTE"};
++    for(unsigned i=0;i<16;i++){
++        RouteView v=routes[i];
++        if(!multi_live)v.channel=v.patch=255;
++        if(!multi_dirty&&!memcmp(&v,&route_previous[i],sizeof v))continue;
++        route_previous[i]=v;
++        char b[64],ch[4]="--",patch[5]="---";
++        const char *dev="--",*p=v.policy<4?policy[v.policy]:"?";
++        if(i==9){p=(multi_flags&8)?"MUTE":"DRUM";dev=(multi_flags&8)?"--":"RD-6";if(!(multi_flags&8)){
++            if(v.channel==15){dev="SC-55";strcpy(ch,"16");}
++            else strcpy(ch,"10");
++        }}
++        else if(v.channel<16){
++            dev=v.channel==0?"EMT-10":"SC-55";
++            snprintf(ch,sizeof ch,"%02u",v.channel+1u);
++            if(v.patch<128)snprintf(patch,sizeof patch,"%03u",v.patch);
++        }
++        const char *voice=i==9?((multi_flags&8)?"--":drum_name(v.patch)):voice_name(v.channel,v.patch);
++        snprintf(b,sizeof b,"%02u  %-6s %-6s %-20.20s %2s  %3s",i+1,p,dev,voice,ch,patch);
++        text_v(4+i,32,48,i==route_selected?MUSIC_STATUS:v.policy==ROUTE_MUTE?3:v.channel==0?2:7,b);
++    }
++    multi_dirty=false;
++}
+diff --git a/PICO/firmware/wifi/player.inc b/PICO/firmware/wifi/player.inc
+new file mode 100644
+index 0000000..9893942
+--- /dev/null
++++ b/PICO/firmware/wifi/player.inc
+@@ -0,0 +1,170 @@
++// Included by vga.c. The terminal and VGAPLAY own the framebuffer exclusively.
++// Reuse the terminal's dirty-cell cache for the existing 64-entry directory.
++#include <stdio.h>
++static bool jukebox,multi_view,tree_view;
++bool vg_tree_active(void){return jukebox&&tree_view;}
++static unsigned count_v, page_v, selected_v, sc55_drawn=255;
++enum { MUSIC_BLUE=4, MUSIC_STATUS=7|(4<<3) };
++static char *item_v(unsigned i) { return (char *)previous + 33*i; }
++
++static void text_v(unsigned y,unsigned x,unsigned width,unsigned colour,const char *s){
++    for(unsigned i=0;i<width && x+i<80;i++){
++        unsigned c=*s?(unsigned char)*s++:32;
++        cell(y,x+i,(c>=32&&c<=126)?c-32:31,colour);
++    }
++}
++void vg_sc55_setup(unsigned state){
++    if(!jukebox||!multi_view||state==sc55_drawn)return;
++    static const char *const labels[]={"","SC-55 CH 1/10: PENDING",
++        "SC-55 CH 1/10: SENDING","SC-55 CH 1/10 OFF: SENT","SC-55 SETUP FAILED"};
++    sc55_drawn=state;
++    text_v(1,49,31,MUSIC_STATUS,state<sizeof labels/sizeof labels[0]?labels[state]:"");
++}
++static void track_v(unsigned i,bool selected){
++    unsigned y=5+i%14;
++    char num[8];
++    snprintf(num,sizeof num,"%02u",i+1);
++    unsigned ink=selected?MUSIC_STATUS:7;
++    if(multi_view){
++        text_v(y,2,3,selected?ink:MUSIC_BLUE,num);
++        const char *name=item_v(i);
++        size_t len=strlen(name);
++        text_v(y,5,24,ink,name);
++        if(len>24){
++            text_v(y,20,3,ink,"...");
++            text_v(y,23,6,ink,name+len-6);
++        }
++        text_v(y,29,1,ink,selected?"<":"");
++        return;
++    }
++    text_v(y,2,5,selected?ink:MUSIC_BLUE,num);
++    text_v(y,7,36,ink,item_v(i));
++    text_v(y,43,2,ink,selected?"<":"");
++}
++static void pick_v(unsigned index){
++    if(index>=count_v)return;
++    unsigned page=index/14;
++    if(page!=page_v){
++        page_v=page;
++        for(unsigned n=0;n<14;n++){
++            unsigned i=14*page+n;
++            if(i<count_v)track_v(i,i==index);
++            else text_v(5+n,2,multi_view?28:43,7,"");
++        }
++    }else if(index!=selected_v){
++        if(selected_v<count_v)track_v(selected_v,false);
++        track_v(index,true);
++    }
++    selected_v=index;
++    text_v(21,3,36,7,item_v(index));
++    char pos[16];
++    snprintf(pos,sizeof pos,"%02u / %02u",index+1,count_v);
++    text_v(3,multi_view?21:34,multi_view?8:11,MUSIC_BLUE,pos);
++}
++void vg_directory(unsigned op,unsigned n,const uint8_t *r){
++    if(!jukebox || (op!=2&&op!=3) || r[4] || n>64)return;
++    if(n){
++        memcpy(item_v(n-1),r+8,32);
++        item_v(n-1)[32]=0;
++        return;
++    }
++    count_v=r[5]>64?64:r[5];
++    page_v=selected_v=255;
++    char path[48];
++    snprintf(path,sizeof path,"%s%.32s",r[7]&2?"/MIDI/":"",(const char *)r+8);
++    sc55_drawn=255;
++    text_v(1,0,80,MUSIC_STATUS,"");
++    text_v(1,2,76,MUSIC_STATUS,path);
++    text_v(3,2,multi_view?19:31,MUSIC_BLUE,op==3?"FOLDERS":"MIDI TRACKS");
++    text_v(3,multi_view?29:45,1,3,r[7]&1?"+":"");
++    if(!count_v){
++        for(unsigned y=5;y<=18;y++)text_v(y,2,multi_view?28:43,7,"");
++        text_v(3,multi_view?21:34,multi_view?8:11,MUSIC_BLUE,"00 / 00");
++        text_v(21,3,36,7,"");
++    }
++}
++void vg_time(const uint8_t *r){
++    if(!jukebox || r[14]>20)return;
++    text_v(21,49,5,MUSIC_BLUE,(const char *)r+4);
++    text_v(21,57,5,7,(const char *)r+9);
++    for(unsigned i=0;i<20;i++)cell(23,49+i,128,i<r[14]?2:4);
++}
++static const char *const states_v[]={
++    "READY","CHOOSE FOLDER","NO MIDI FILES","NO FOLDERS","LOADING",
++    "WAITING FOR USB","PLAYING","FINISHED","MIDI FORMAT ERR","FILE ERROR",
++    "SIZE ERROR","USB ERROR","STOPPED","SIO / SD ERROR","RANDOM: SEARCHING MIDI FOLDERS"
++};
++#include "multi_view.inc"
++void vg_close(void){
++    if(jukebox){vga_stop();jukebox=false;multi_view=false;tree_view=false;}
++}
++bool vg_control(unsigned op,unsigned value){
++    if(op==250 && ((value>=86&&value<=89)||value==91)){
++        if(jukebox)vg_close();
++        if(!vga_start(27))return false;
++        sc55_drawn=255;
++        jukebox=true;multi_view=(value&1)!=0;tree_view=value>=88;count_v=0;page_v=selected_v=255;
++        memset(pixels,0,sizeof pixels);
++        memset(previous,0,sizeof previous);
++        banner_coloured(0,multi_view?"PICO / VGAMULTI":"PICO / VGAPLAY","MIDI JUKEBOX",7,4);
++        line(1,MUSIC_STATUS,"",false);
++        line(3,MUSIC_BLUE,"                                                 OUTPUT",false);
++        line(5,7,"                                                 1  GAIA      2  SC-55",false);
++        line(6,7,"                                                 3  FB-01     4  EMT-10",false);
++        line(7,7,"                                                 5  GENERAL MIDI",false);
++        text_v(10,49,25,MUSIC_BLUE,"PLAYBACK OPTIONS");
++        text_v(12,49,12,7,"R  RANDOM");
++        text_v(13,49,12,7,"L  LOOP");
++        text_v(14,49,14,7,"S  ERROR SKIP");
++        text_v(15,49,12,7,"D  DRUMS");
++        line(19,MUSIC_BLUE,"   SELECTION                                     PLAY TIME  /  TOTAL",false);
++        text_v(21,55,1,7,"/");
++        line(26,MUSIC_BLUE,"   P / RETURN  Play or open     SPACE  Stop     - / =  Previous / next",false);
++        line(27,7,"   F  Tracks / folders          U  Parent       ESC    Exit to BW-DOS",false);
++        line(29,MUSIC_STATUS,"   ATARI  /  16-channel MIDI activity                         PICO 2 W  0.7.34",false);
++        if(multi_view)multi_layout();
++        if(tree_view)text_v(27,2,75,7," F Tracks / folders   U Parent   R Random all MIDI folders   ESC Exit");
++        return true;
++    }
++    if(!jukebox)return false;
++    if(multi_view){
++        if(op==254&&value<sizeof states_v/sizeof states_v[0]){
++            multi_live=value==6;multi_dirty=true;
++        }
++        if(op==249){
++            if(value<32){route_selected=value&15;multi_dirty=true;}
++            else if(value!=32)return false;
++            return true;
++        }
++        if(op==253){multi_flags=value;multi_options();multi_dirty=true;return true;}
++        if(op==255){
++            if(value<1||value>2)return false;
++            multi_mode=value;multi_options();return true;
++        }
++    }
++    switch(op){
++        case 251:vg_close();break;
++        case 252:pick_v(value);break;
++        case 253:
++            for(unsigned i=0;i<4;i++){
++                bool on=((value>>i)&1)^(i==3);
++                text_v(12+i,66,4,on?2:7,on?"ON":"OFF");
++            }
++            break;
++        case 254:
++            if(value>=sizeof states_v/sizeof states_v[0])return false;
++            text_v(23,3,30,value==6?2:3,states_v[value]);
++            if(value<=4||value==12||value==14){
++                text_v(21,49,13,7,"--:-- / --:--");
++                text_v(23,49,20,7,"");
++            }
++            break;
++        case 255:{
++            const char *names[]={"SELECT 1-5","GAIA SH-01","SC-55","FB-01","EMT-10"};
++            text_v(8,49,25,3,value==8?"GENERAL MIDI":names[value<=4?value:0]);
++            break;
++        }
++        default:return false;
++    }
++    return true;
++}
+diff --git a/PICO/firmware/wifi/termvideo.pio b/PICO/firmware/wifi/termvideo.pio
+new file mode 100644
+index 0000000..313af1f
+--- /dev/null
++++ b/PICO/firmware/wifi/termvideo.pio
+@@ -0,0 +1,30 @@
++; Two clocks per pixel. Low two bits of each pair carry the sync levels.
++.program term_sync
++.wrap_target
++out pins, 2 [31]
++out pins, 2 [30]
++set x, 4
++lowloop:
++jmp x-- lowloop [31]
++out pins, 2 [27]
++set x, 1
++backloop:
++jmp x-- backloop [31]
++irq 4
++set x, 31
++longloop:
++jmp x-- longloop [31]
++set x, 7
++shortloop:
++jmp x-- shortloop [31]
++.wrap
++
++.program term_rgb
++.wrap_target
++wait 1 irq 4
++mov x, isr
++pixels:
++out pins, 3
++jmp x-- pixels
++set pins, 0
++.wrap
+diff --git a/PICO/firmware/wifi/vga.c b/PICO/firmware/wifi/vga.c
+new file mode 100644
+index 0000000..ffe7e0a
+--- /dev/null
++++ b/PICO/firmware/wifi/vga.c
+@@ -0,0 +1,194 @@
++#include "vga.h"
++#include "font_vt100.h"
++#include <string.h>
++static uint32_t pixels[525][64],syncs[525];
++static uint16_t previous[2400];
++static unsigned mode;
++static int last_live;
++static bool reverse_screen,blink_phase=true;
++void vga_terminal_effects(bool reverse,bool blink){
++    reverse_screen=reverse;blink_phase=blink;
++}
++/* All VGA applications use the generated 8x16 VT100-style font.
++ * ASCII, DEC graphics, banners and player labels share the same bitmap. */
++static inline unsigned glyph(unsigned g,unsigned y){
++    return font_vt100[g][y];
++}
++// Ten pixels per word. The last two bits are discarded by autopull.
++static void cell(unsigned r,unsigned col,uint8_t code,unsigned attr){
++    unsigned g=code&127;
++    unsigned start=col*8,shift=(start%10)*3;
++    unsigned a=attr&7,b=(attr>>3)&7;
++    for(unsigned i=0;i<16;i++){
++        unsigned bits=((attr&64)&&i==14?255:glyph(g,i))^((code&128)?255:0);
++        uint32_t packed=0;
++        for(unsigned k=0;k<8;k++)packed|=((bits>>k)&1?a:b)<<(3*k);
++        uint32_t *p=&pixels[r*16+i][start/10];
++        p[0]=(p[0]&~(0xffffffu<<shift))|(packed<<shift);
++        if(shift>6){
++            unsigned rem=30-shift;
++            p[1]=(p[1]&~(0xffffffu>>rem))|(packed>>rem);
++        }
++    }
++}
++static void line(unsigned row,unsigned rgb,const char *s,bool reverse){
++    for(unsigned i=0;i<80;i++){
++        unsigned c=*s?(unsigned char)*s++:32;
++        cell(row,i,(c-32)|(reverse?128:0),rgb);
++    }
++}
++// Draw only the two local banners at double width. Pack five pairs per word.
++static void banner_coloured(unsigned row,const char *left,const char *right,unsigned fg,unsigned bg){
++    char text[40];
++    memset(text,' ',sizeof text);
++    size_t a=strlen(left),b=strlen(right);
++    if(a+b>37)return;
++    memcpy(text+1,left,a);
++    memcpy(text+39-b,right,b);
++    for(unsigned y=0;y<16;y++){
++        uint32_t *dst=pixels[16*row+y],word=0;
++        unsigned shift=0;
++        for(unsigned col=0;col<40;col++){
++            unsigned bits=glyph((unsigned char)text[col]-32,y);
++            for(unsigned k=0;k<8;k++){
++                unsigned c=bits&(1u<<k)?fg:bg;
++                word|=(c|(c<<3))<<shift;
++                shift+=6;
++                if(shift==30){*dst++=word;word=0;shift=0;}
++            }
++        }
++    }
++}
++static void banner(unsigned row,const char *left,const char *right){banner_coloured(row,left,right,7,0); }
++static void pattern(void){
++    line(4,7,"  VGA CHECK     640 x 480     /     60 Hz",false);
++    line(6,7,"  1234567890   ABCDEFGHIJKLMNOPQRSTUVWXYZ   abcdefghijklmnopqrstuvwxyz   0O 1Il",false);
++    line(8,7,"  !@#$%^&*() []{} <> /? +-= _ | : ; , .",false);
++    static const unsigned bars[]={7,3,6,2,5,1,4,0};
++    for(unsigned r=10;r<20;r++)for(unsigned x=0;x<80;x++)cell(r,x,128,bars[x/10]);
++    line(20,7,"  WHITE    YELLOW     CYAN     GREEN    MAGENTA     RED      BLUE     BLACK",false);
++    for(unsigned x=0;x<80;x++)cell(23,x,128,x%2?7:0);
++    line(25,7,"  HSYNC GP15    VSYNC GP14",false);
++}
++void vga_render(const uint8_t *cells,const uint8_t *attrs,unsigned cursor,bool live){
++    bool full=live&&(mode==23||mode==24);
++    if(last_live!=(int)live){
++        last_live=live;
++        memset(previous,255,sizeof previous);
++        memset(pixels,0,sizeof pixels);
++        if(!full){
++            banner(0,mode>=25?"PICO / VGA TEST":mode==22||mode==24?"PICO / SERIAL":"PICO / TERM80",
++                   mode>=25?"640 x 480":mode>=23?"80 x 30":"80 x 25");
++            line(1,6,mode>=25?"  VIDEO DIAGNOSTICS":(mode==22||mode==24)?"  SERIAL     9600 8N1":"  TELNET     Wi-Fi",false);
++            line(28,live?2:3,live?"  ONLINE":mode>=25?"  LOCAL COLOUR TEST":"  READY     /     Connect from the Sony CRT",false);
++            banner(29,"SELECT  Exit to BW-DOS","PICO 2 W 0.7.34");
++        }
++        if(!live)pattern();
++    }
++    if(!live)return;
++    for(unsigned i=0;i<(full?2400:2000);i++){
++        unsigned c=cells[i],attr=attrs[i];
++        if((attr&128)&&!blink_phase){c&=128;attr&=~64u;}
++        c^=(reverse_screen?128:0)^(i==cursor?128:0);
++        unsigned v=c|(attr<<8);
++        if(previous[i]!=v){cell((full?0:2)+i/80,i%80,c,attr);previous[i]=v;}
++    }
++}
++#include "player.inc"
++static void init_frame(unsigned cmd){
++    mode=cmd;last_live=-1;vga_terminal_effects(false,true);
++    for(unsigned y=0;y<525;y++){
++        unsigned vs=(y==490||y==491)?0:1;
++        unsigned idle=2|vs;
++        unsigned low=vs;
++        syncs[y]=idle|(low<<2)|(idle<<4);
++    }
++    if(cmd!=27)vga_render(NULL,NULL,2400,false);else memset(pixels,0,sizeof pixels);
++}
++#ifndef HOST_VIDEO
++#include "pico/stdlib.h"
++#include "hardware/pio.h"
++#include "hardware/dma.h"
++#include "hardware/clocks.h"
++#include "termvideo.pio.h"
++static int sm[2],ch[4],off[2];
++static bool active;
++enum { syncbase=14 };
++static const uint32_t *first[2]={syncs,&pixels[0][0]};
++static void release_claims(void){
++    for(int i=0;i<4;i++)if(ch[i]>=0)dma_channel_unclaim(ch[i]);
++    for(int i=0;i<2;i++)if(sm[i]>=0)pio_sm_unclaim(pio2,sm[i]);
++    if(off[1]>=0)pio_remove_program(pio2,&term_rgb_program,off[1]);
++    if(off[0]>=0)pio_remove_program(pio2,&term_sync_program,off[0]);
++}
++static void stream(unsigned i,unsigned count){
++    int data=ch[2*i],reload=ch[2*i+1];
++    dma_channel_config a=dma_channel_get_default_config(data);
++    channel_config_set_dreq(&a,pio_get_dreq(pio2,sm[i],true));
++    channel_config_set_chain_to(&a,reload);
++    channel_config_set_high_priority(&a,true);
++    dma_channel_configure(data,&a,&pio2->txf[sm[i]],first[i],count,false);
++    dma_channel_config b=dma_channel_get_default_config(reload);
++    channel_config_set_read_increment(&b,false);
++    dma_channel_configure(reload,&b,&dma_hw->ch[data].al3_read_addr_trig,&first[i],1,false);
++}
++bool vga_start(unsigned cmd){
++    if(active||clock_get_hz(clk_sys)<50350000)return false;
++    for(unsigned p=10;p<=syncbase+1;p++){
++        if(p==13)continue;
++        gpio_function_t f=gpio_get_function(p);
++        if(f!=GPIO_FUNC_NULL&&(f!=GPIO_FUNC_SIO||gpio_is_dir_out(p)))return false;
++    }
++    off[0]=off[1]=-1;
++    for(int i=0;i<2;i++)sm[i]=pio_claim_unused_sm(pio2,false);
++    for(int i=0;i<4;i++)ch[i]=dma_claim_unused_channel(false);
++    if(sm[0]<0||sm[1]<0||ch[0]<0||ch[1]<0||ch[2]<0||ch[3]<0)goto failed;
++    if(!pio_can_add_program(pio2,&term_sync_program))goto failed;
++    off[0]=pio_add_program(pio2,&term_sync_program);
++    if(off[0]<0||!pio_can_add_program(pio2,&term_rgb_program))goto failed;
++    off[1]=pio_add_program(pio2,&term_rgb_program);
++    if(off[1]<0)goto failed;
++    init_frame(cmd);
++    pio_interrupt_clear(pio2,4);
++    for(unsigned i=0;i<2;i++){
++        unsigned base=i?10:syncbase,n=i?3:2;
++        pio_sm_config cfg=i?term_rgb_program_get_default_config(off[i]):term_sync_program_get_default_config(off[i]);
++        sm_config_set_out_pins(&cfg,base,n);
++        sm_config_set_set_pins(&cfg,base,n);
++        sm_config_set_fifo_join(&cfg,PIO_FIFO_JOIN_TX);
++        sm_config_set_out_shift(&cfg,true,true,i?30:6);
++        sm_config_set_clkdiv(&cfg,(float)clock_get_hz(clk_sys)/50350000.0f);
++        pio_sm_init(pio2,sm[i],off[i],&cfg);
++        pio_sm_set_consecutive_pindirs(pio2,sm[i],base,n,true);
++        pio_sm_exec(pio2,sm[i],pio_encode_set(pio_pins,i?0:3));
++        for(unsigned p=base;p<base+n;p++){
++            pio_gpio_init(pio2,p);
++            gpio_set_drive_strength(p,i?GPIO_DRIVE_STRENGTH_12MA:GPIO_DRIVE_STRENGTH_4MA);
++        }
++    }
++    // Capture the constant loop count in ISR before DMA owns the FIFO.
++    pio_sm_put(pio2,sm[1],639);
++    pio_sm_exec(pio2,sm[1],pio_encode_pull(false,true));
++    pio_sm_exec(pio2,sm[1],pio_encode_out(pio_isr,32));
++    stream(0,525);stream(1,525*64);
++    dma_start_channel_mask((1u<<ch[0])|(1u<<ch[2]));
++    pio_enable_sm_mask_in_sync(pio2,(1u<<sm[0])|(1u<<sm[1]));
++    active=true;
++    return true;
++failed:
++    release_claims();return false;
++}
++void vga_stop(void){
++    if(!active)return;
++    pio_set_sm_mask_enabled(pio2,(1u<<sm[0])|(1u<<sm[1]),false);
++    for(int i=0;i<4;i++)hw_clear_bits(&dma_hw->ch[ch[i]].ctrl_trig,DMA_CH0_CTRL_TRIG_EN_BITS);
++    for(int i=0;i<4;i++)dma_channel_abort(ch[i]);
++    for(int i=0;i<4;i++)dma_channel_cleanup(ch[i]);
++    for(unsigned p=10;p<=syncbase+1;p++){
++        if(p==13)continue;
++        gpio_deinit(p);gpio_set_drive_strength(p,GPIO_DRIVE_STRENGTH_4MA);
++    }
++    pio_interrupt_clear(pio2,4);
++    release_claims();active=false;
++}
++#endif
+diff --git a/PICO/firmware/wifi/vga.h b/PICO/firmware/wifi/vga.h
+new file mode 100644
+index 0000000..189dbe3
+--- /dev/null
++++ b/PICO/firmware/wifi/vga.h
+@@ -0,0 +1,19 @@
++#pragma once
++#include <stdbool.h>
++#include <stdint.h>
++bool vga_start(unsigned mode);
++void vga_stop(void);
++void vga_render(const uint8_t *cells,const uint8_t *attrs,unsigned cursor,bool live);
++bool vg_control(unsigned op,unsigned value);
++void vg_close(void);
++void vg_directory(unsigned op,unsigned n,const uint8_t *r);
++void vg_time(const uint8_t *r);
++void vga_terminal_effects(bool reverse,bool blink);
++
++#include "../route.h"
++bool vg_multi_active(void);
++void vg_multi_routes(const RouteView routes[16]);
++
++bool vg_tree_active(void);
++
++void vg_sc55_setup(unsigned state);
+diff --git a/PICO/firmware/wifi/wifi.c b/PICO/firmware/wifi/wifi.c
+index a8a79a3..6167375 100644
+--- a/PICO/firmware/wifi/wifi.c
++++ b/PICO/firmware/wifi/wifi.c
+@@ -1,6 +1,7 @@
+ #include "ftp.h"
+ #include "wifi.h"
+ #include "console.h"
++#include "display_session.h"
+ #include "pico/cyw43_arch.h"
+ #include "pico/rand.h"
+ #include "lwip/dns.h"
+@@ -61,6 +62,7 @@ static void drop(const char *msg){
+ }
+ static void lost(void *a,err_t err){client=NULL;drop("LINK CLOSED");}
+ void telnet_out(const uint8_t *data,unsigned n){
++    if(serial80){uart_write_blocking(uart1,data,n);return;}
+     if(client&&connected&&tcp_write(client,data,n,TCP_WRITE_FLAG_COPY)!=ERR_OK)tx_error=true;
+ }
+ static err_t receive(void *a,struct tcp_pcb *p,struct pbuf *b,err_t err){
+@@ -68,11 +70,13 @@ static err_t receive(void *a,struct tcp_pcb *p,struct pbuf *b,err_t err){
+     if(wide)wide_receive(b->tot_len);
+     for(struct pbuf *q=b;q;q=q->next)
+         for(unsigned i=0;i<q->len;i++)console_feed(((uint8_t*)q->payload)[i]);
+-    tcp_recved(p,b->tot_len);pbuf_free(b);return ERR_OK;
++    tcp_recved(p,b->tot_len);pbuf_free(b);
++    if(video&&!tx_error)(void)tcp_output(p);
++    return ERR_OK;
+ }
+ static err_t joined(void *a,struct tcp_pcb *p,err_t e){
+     burst_bytes=0;hide_until=0;packed80=false;
+-    timeout=0;connected=true;session="ONLINE";console_start(wide);tcp_nagle_disable(p);
++    timeout=0;connected=true;session="ONLINE";if(video)console_size80(tall80);else console_start(wide);tcp_nagle_disable(p);
+     return ERR_OK;
+ }
+ static unsigned port;
+@@ -155,6 +159,7 @@ bool wifi_active;
+ static bool serve;
+ static uint64_t lease;
+ void wifi_stop(void){
++    end80();
+     echo_cancel();
+     ftp_stop();
+     wifi_files(false,false,false);
+@@ -198,7 +203,8 @@ void wifi_poll(bool allowed){
+         wifi_stop();
+         return;
+     }
+-    if(!ready)return;
++    if(video)poll80(connected);
++    if(serial80||!ready)return;
+     cyw43_arch_poll();
+     uint64_t now=time_us_64();
+     int link=cyw43_tcpip_link_status(&cyw43_state,CYW43_ITF_STA);
+@@ -222,9 +228,13 @@ void wifi_poll(bool allowed){
+ }
+ static void key(uint8_t c){
+     if(connected){
+-        if(c==155)telnet_out((uint8_t[]){13,10},2);
++        if(video)console_key(c);
++        else if(c==155)telnet_out((uint8_t[]){13,10},serial80?1:2);
+         else if(c>=28&&c<=31)telnet_out((uint8_t[]){27,'[',"ABDC"[c-28]},3);
+         else{if(c==126)c=8;if(c==127)c=9;if(c<128)telnet_out(&c,1);}
++        // Flush once per translated VGA Telnet key, including multi-byte arrows.
++        // The stack owns queued data even if output is temporarily blocked.
++        if(video && !serial80 && client && !tx_error)(void)tcp_output(client);
+         return;
+     }
+     if(c==27){drop("RETURN CONNECT");editing=false;length=0;endpoint[0]=0;return;}
+@@ -249,12 +259,17 @@ bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
+         for(unsigned i=0;line[i];i++)out[8+i]=(uint8_t)(line[i]-32);
+         return true;
+     }
++    bool launch=!(tag&2)&&(arg>=21&&arg<=26);
++    if(wifi_active && video && !(tag&2) && arg && arg!=display_cmd)return false;
++    if(launch&&wifi_active&&(!video||display_cmd!=arg))return false;
+     if(!wifi_active){
+-        if((tag&2)||(arg!=4&&arg!=5&&arg!=6&&arg!=8&&arg!=10&&arg!=11))return false;
++        if(!launch&&((tag&2)||(arg!=4&&arg!=5&&arg!=6&&arg!=8&&arg!=10&&arg!=11)))return false;
+         reset716();sd716_valid=false;
+         diag_pre=disk_probe();diag_on=diag_end=255;
+         if(diag_pre||sample716(PRE))return false;
+-        wifi_start();wifi_active=true;last_tag=0;
++        if(launch&&!begin80(arg))return false;
++        if(!serial80&&!diagnostic80)wifi_start();
++        wifi_active=true;last_tag=0;
+     }
+     if(!(tag&2)&&((arg>=4&&arg<=6)||arg==11)){
+         serve=false;
+@@ -265,7 +280,7 @@ bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
+     last_tag=tag;last_arg=arg;
+     memset(out,0,48);memcpy(out,"WF1",3);
+     if(tag&2){
+-        if(mode==1)key(arg);
++        if(mode==1&&!diagnostic80)key(arg);
+         else if(mode==4){
+             if(arg==155)echo_begin(endpoint);
+             else if(arg==27){echo_cancel();length=0;endpoint[0]=echo_result[0]=0;}
+@@ -291,7 +306,7 @@ bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
+     else if(arg==9&&mode==3&&online)ftp_begin(&cfg);
+     else if(arg==6){mode=2;waiting_for_time=false;ntp_due=0;}
+     else if(arg==3&&mode==2){want=true;cfg.sync=true;waiting_for_time=true;ntp_due=0;}
+-    else if(arg==4||arg==11){wide=arg==11;drop("RETURN CONNECT");mode=1;editing=false;length=0;endpoint[0]=0;}
++    else if(launch||arg==4||arg==11){wide=launch||arg==11;drop("RETURN CONNECT");connected=serial80||diagnostic80;mode=1;editing=false;length=0;endpoint[0]=0;}
+     else if(arg==5){mode=0;}
+     if(!(tag&2)&&online&&!serve&&!mode&&diag_on==255&&(arg==0||arg==5))diag_on=sample716(ONLINE);
+     out[3]=online;out[4]=connected;
+@@ -300,7 +315,16 @@ bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
+         if(connected && !(tag&2) && arg==12)packed80=true;
+         if(connected && !packed80)out[6]=console_scrolls();
+     }
+-    if(connected)out[5]=(wide&&packed80)?wide_update(out):console_row(out+8);
++    if(video)out[7]=86;
++    if(video&&connected){
++        out[5]=8;
++        char msg[41];
++        if(diagnostic80)snprintf(msg,sizeof msg,"  HSYNC       GP%u",15u);
++        else if(serial80)snprintf(msg,sizeof msg,"  SERIAL 9600 8N1     RX DROPS %u",rx_drops);
++        else snprintf(msg,sizeof msg,"  TELNET  %.29s",*endpoint?endpoint:cfg.host);
++        for(unsigned i=0;msg[i]&&i<40;i++)out[8+i]=msg[i]<96?msg[i]-32:msg[i];
++    }
++    else if(connected)out[5]=(wide&&packed80)?wide_update(out):console_row(out+8);
+     else{
+         static unsigned row;
+         char line[84]={0};
+diff --git a/PICO/tests/test_jukebox_stream.py b/PICO/tests/test_jukebox_stream.py
+index b5ca404..8fb65d3 100644
+--- a/PICO/tests/test_jukebox_stream.py
++++ b/PICO/tests/test_jukebox_stream.py
+@@ -47,6 +47,7 @@ static int f_readdir(DIR *d,FILINFO *i){
+ }
+ #define f_closedir(d) ((void)(d),0)
+ static unsigned mode,sent,packets,reads,handles,panic;
++static unsigned hits[2],offs[2];
+ static uint64_t now;
+ static const char *path;
+ static int f_open(FIL *f,const char *p,int flags){
+@@ -67,6 +68,23 @@ static uint64_t time_us_64(void){return now;}
+ static void sleep_us(unsigned n){now+=n;mp_service();}
+ static bool otg_send(unsigned cin,unsigned s,unsigned a,unsigned b,bool flush){
+     (void)a;(void)b;(void)flush;
++    if(mode==8){
++        if(cin<8){
++            const unsigned part[]={31,16,16,31},rx[]={16,15,16,15};
++            unsigned n=packets/4;assert(n<4);
++            switch(packets%4){
++            case 0:assert(cin==4&&s==240&&a==65&&b==16);break;
++            case 1:assert(cin==4&&s==66&&a==18&&b==64);break;
++            case 2:assert(cin==4&&s==part[n]&&a==2&&b==rx[n]);break;
++            case 3:assert(cin==6&&((66+part[n]+rx[n]+s)&127)==0&&a==247);break;
++            }
++        }else if(cin==9||cin==8){
++            assert(packets==8);
++            unsigned side=a==36?0:1;
++            assert((s&15)==(side?15:9));
++            if(cin==9&&b)hits[side]++;else offs[side]++;
++        }
++    }
+     if(cin<8)packets++;
+     else if((s&240)==176&&a!=11)panic++;
+     else {sent++;if(mode==1&&sent==100)mp_stop();}
+@@ -84,11 +102,22 @@ int main(int argc,char **argv){
+     assert(mp_select_entry(1));mp_load();
+     if(mode==6)mp_stop();
+     while(mp_state()==MP_LOADING)mp_service();
+-    if(mp_state()==MP_LOADED){assert(mp_start_filtered(mode==5));
++    if(mp_state()==MP_LOADED){assert(mode>=7?mp_start_multi(false,4):mp_start_filtered(mode==5));
+ #ifdef ATARI_TRACKER
+         uint8_t r[56];mp_peak_reply(r);assert(r[5]==128*atoi(argv[7]));
+ #endif
+         mp_play();
++        if(mode==8){
++            assert(packets==16&&hits[0]==4&&hits[1]==12);
++            assert(offs[0]==4&&offs[1]==12);
++        }
++        if(mode==7){
++            RouteView routes[16];route_view(routes,true);
++            assert(preferred==2 && routes[2].channel==0 && routes[2].patch==6);
++            assert(routes[0].channel==1 && routes[0].patch==73);
++            assert(routes[4].channel==4 && routes[4].patch==0);
++            assert(routes[9].channel==9);
++        }
+ #ifdef ATARI_TRACKER
+         mp_peak_reply(r);assert(!(r[5]&128));
+ #endif
+@@ -124,6 +153,12 @@ with tempfile.TemporaryDirectory() as tmp:
+         subprocess.run([str(d/'test'),str(f),str(mode),str(state),str(count),str(duration),str(packets),str(int(recovered))],check=True,timeout=15)
+     end=b'\0\xff\x2f\0'
+     note=b'\0\x90\x3c\x40'
++    split_file=fw.parent/'experimental/VGA/DRUMS.MID'
++    run(split_file.read_bytes(),0,0,mode=8)
++    # SRC 05 piano sounds before SRC 03 strings. SRC 01 flute is unsupported.
++    voices=b'\0\x94\x40\x55\0\xc0\x49\0\x90\x3c\x60\0\x99\x26\x50\0\xc2\x30\x60\x92\x3e\x60'
++    for padding in (0,17000):
++        run(song(0,96,voices+b'\0\xb4\x01\x00'*padding+end),0,0,mode=7)
+     run(song(0,96,note+b'\x60\x80\x3c\0'+end),2,500000)
+     run(song(0,96,note+end)+b'junk',1,0,recovered=True)
+     run(song(0,96,note+end+bytes(6)),1,0,recovered=True)

@@ -8,6 +8,7 @@ The Atari uses SIO for disks and coprocessor commands. The Pico handles microSD 
 
 - [PICO UI](docs/pico-ui.md) and [PICO Bus](docs/pico-bus.md)
 - [GAIA workstation](docs/gaia-studio.md)
+- [Current VGA music and terminal](experimental/VGA/README.md)
 - [MIDI Jukebox](docs/midi-jukebox.md)
 - [Storage design](docs/picohd-design.md)
 - [Atari import and export](atari/bwtools/transfer/README.md)
