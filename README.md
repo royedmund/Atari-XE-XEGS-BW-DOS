@@ -107,6 +107,10 @@ For the normal Atari display, retain [JUKEBOX.COM](PICO/docs/midi-jukebox.md) or
 
 The [ANSI colour terminals](PICO/experimental/VGA/terminal.md) require **VGA trial 0.7.36**. Use ANSI80.COM for Telnet or ANSISER.COM for 9600 8N1. Both use the TERM80 font, 80 × 25 layout, alternate screen and PC box graphics. The three VGA colour pins approximate extended colours with pixel patterns. The 0.7.35 R2 kit predates these clients.
 
+![ANSI80 colour palette, text styles and PC line drawing rendered by the VGA firmware](PICO/docs/images/ansi80.png)
+
+*Framebuffer preview from the host test build.* To compare with hardware, send [ANSI80.ANS](PICO/docs/ANSI80.ANS) as raw bytes from the connected host. On Unix, run `cat ANSI80.ANS` from its directory. Keep the file in its original byte encoding.
+
 TERM80.COM offers 80 × 25 text and an expanded VT102-compatible subset on VGA, with Atari keyboard and session controls on composite. TERM30 uses the full 80 × 30 screen. SER80 and SER30 support a separate wired UART at 9600 8N1. The shared [VT100-style bitmap font](PICO/fonts/README.md) is used by music and terminal displays.
 
 | VGA terminal | Atari composite controls |
