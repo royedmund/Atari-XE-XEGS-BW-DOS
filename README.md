@@ -81,6 +81,14 @@ writes. Use the backed-up image if recovery is required.
 
 The [shared font source](PICO/fonts/README.md) uses original VT100-style 7 × 9 dot-matrix artwork and a simulated dot stretcher adapted to 8 × 16 VGA cells. New VGA applications share this bitmap. 0.7.28 preserves the 0.7.27 music and VT102 features, screen geometry and existing Atari clients.
 
+### VGAMULTI and VGAMUSIC · equal odds per song and live instruments (0.7.32 trial)
+
+[Build and installation](PICO/experimental/VGA732/README.md) · [Download the trial kit](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vga-sc55.yml)
+
+Press **R** then **P** for random play across /MIDI and its subfolders. Each eligible track has equal odds regardless of folder size. VGAMULTI now shows the live instrument beside each module and keeps the channel and patch numbers.
+
+![VGAMULTI with instrument names](PICO/experimental/VGA732/preview.png)
+
 ### VGAMULTI · automatic SC-55 channel reservation (0.7.31 trial)
 
 [Automatic SC-55 setup and wiring](PICO/experimental/VGASC55/README.md) · [Build and download](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vga-sc55.yml)
