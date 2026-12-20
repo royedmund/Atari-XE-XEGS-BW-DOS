@@ -75,6 +75,12 @@ If acknowledgement is lost, check the Atari before repeating an operation.
 Do not reset during installation. A pending or recovery status blocks new
 writes. Use the backed-up image if recovery is required.
 
+### Shared DEC-style VGA font (0.7.28 trial)
+
+[TERM80 and music console font previews / test instructions](PICO/experimental/VGA728/README.md) · [Download the combined 0.7.28 kit](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vga-font.yml)
+
+The [shared font source](PICO/fonts/README.md) uses original VT100-style 7 × 9 dot-matrix artwork and a simulated dot stretcher adapted to 8 × 16 VGA cells. New VGA applications share this bitmap. 0.7.28 preserves the 0.7.27 music and VT102 features, screen geometry and existing Atari clients.
+
 ### VGAMUSIC · full-screen MIDI channel meters
 
 [VGAMUSIC.COM and Pico 2 W firmware 0.7.27](PICO/experimental/VGAMUSIC/README.md) · [Build and download](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vgamusic.yml)
