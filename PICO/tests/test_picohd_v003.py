@@ -3,6 +3,8 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
+from hashlib import sha256
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from picohd_v003 import (apply, build, contents, fresh, inventory, MARK, migrate,
                          pack, split, STARTUP, startup_v3, volume, ImageWriter)
@@ -53,6 +55,10 @@ class Install(unittest.TestCase):
             w.add(['COMMS'], 'PCSTAT.COM', exe)
             w.add(['COMMS'], 'PCTERM.COM', exe)
             w.add(['COMMS'], 'SSH.COM', exe)
+            retired = b'old VGA test fixture'
+            w.add(['COMMS'], 'OLDVGA.COM', retired)
+            w.add(['OTHER'], 'OLDVGA.COM', retired)
+            w.add(['TOOLS'], 'OLDVGA.COM', exe)
             w.add(['TOOLS'], 'MIDIPICO.XEX', exe)
             w.add(['OTHER'], 'NOTES.TXT', b'keep')
             parts[1] = apply(parts[1],w,1)
@@ -60,7 +66,8 @@ class Install(unittest.TestCase):
                 w = ImageWriter(volume(parts[i],i))
                 w.add([], 'KEEP.DAT',bytes([i])*513)
                 parts[i] = apply(parts[i],w,i)
-            new, info = migrate(pack(parts),apps)
+            with patch('picohd_v003.RETIRED_VGA', {sha256(retired).hexdigest()}):
+                new, info = migrate(pack(parts),apps)
             result = split(new)
             self.assertEqual(result[2:],parts[2:])
             self.assertEqual(contents(volume(result[0],0),[])['STARTUP.BAT'],old)
@@ -71,6 +78,9 @@ class Install(unittest.TestCase):
             self.assertNotIn('ICET100.COM',contents(dev,['COMMS']))
             self.assertNotIn('PCTERM.COM',contents(dev,['COMMS']))
             self.assertNotIn('PCSTAT.COM',contents(dev,['COMMS']))
+            self.assertNotIn('OLDVGA.COM',contents(dev,['COMMS']))
+            self.assertEqual(contents(dev,['OTHER'])['OLDVGA.COM'],retired)
+            self.assertEqual(contents(dev,['TOOLS'])['OLDVGA.COM'],exe)
             self.assertIn('SSH.COM',contents(dev,['COMMS']))
             self.assertIn('PCSYNC.COM',contents(dev,['COMMS']))
             self.assertIn('TELNET80.COM',contents(dev,['COMMS']))

@@ -104,6 +104,15 @@ RETIRED = {'PCTERM','PCSTAT','ICE4800','ICE19200','ICET48','ICET022','ICET030',
            'ICET031','ICET100','ICETPICO'}
 
 
+# Exact fingerprints from the retired VGA kit. Preserve unrelated commands
+# with matching filenames and leave personal folders outside migration.
+RETIRED_VGA = {
+    '8c6b84b2b0713f86c01620ef3ab9704a6882b48ba41f30d7e8708673fafdeb59',
+    'bf653b4ebb84c3650effdc432ad93079ebc052e76a79f4c7354d2ffc4b9a3c53',
+    '813429ead9825d0dd1412b54433a68f93ca729a0d386ebaa676fd2bcaf116b89',
+}
+
+
 def fresh():
     masters = [(ROOT/'DISKS'/'upstream'/f'BW-DOS 1.5 Single Density {side}.atr').read_bytes()
                for side in 'AB']
@@ -175,7 +184,7 @@ def migrate(raw, tools, midipico=None):
     for path in list(expected):
         name = path[-1]
         if (expected[path] is not None and path[:-1] in ((),('TOOLS',),('COMMS',))
-                and name.endswith(('.COM','.XEX')) and name[:-4] in RETIRED):
+                and name.endswith(('.COM','.XEX')) and (name[:-4] in RETIRED or expected[path] in RETIRED_VGA)):
             w.retire(path[:-1], name)
             del expected[path]
             continue
