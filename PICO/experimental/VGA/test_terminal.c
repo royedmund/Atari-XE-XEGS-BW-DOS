@@ -1,5 +1,6 @@
 #define HOST_VIDEO
 #include "vga.c"
+#include "decode_rgb.h"
 #include "console.h"
 #include <assert.h>
 #include <stdio.h>
@@ -18,7 +19,7 @@ static unsigned ch(unsigned r,unsigned c){unsigned pos;return console_cells(&pos
 static void row(unsigned r,const char *s){
     for(unsigned i=0;s[i];i++)assert(ch(r,i)==(unsigned)(s[i]-32));
 }
-static unsigned pixel(unsigned x,unsigned y){return (pixels[y][x/10]>>(3*(x%10)))&7;}
+static unsigned pixel(unsigned x,unsigned y){return base_pixel(x,y);}
 static void draw(bool phase){
     unsigned pos;const uint8_t *s=console_cells(&pos);
     vga_terminal_effects(console_reverse(),phase);
@@ -32,12 +33,12 @@ static void ansi_test(void){
     feed("\033[?25l\033[31;44mA\033[91;104mB\033[0mC");
     draw(true);
     for(unsigned col=0;col<3;col++){
-        unsigned counts[8]={0};
+        unsigned counts[256]={0};
         for(unsigned i=0;i<16;i++)for(unsigned j=0;j<8;j++)
-            counts[pixel(col*8+j,32+i)]++;
-        if(!col)assert(counts[1]&&counts[4]&&counts[0]);
-        if(col==1)assert(counts[1]&&counts[4]&&counts[1]+counts[4]==128);
-        if(col==2)assert(counts[7]&&counts[0]&&counts[7]+counts[0]==128);
+            counts[raw_pixel(col*8+j,32+i)]++;
+        if(!col)assert(counts[5]&&counts[128]&&!counts[0]);
+        if(col==1)assert(counts[7]&&counts[192]&&counts[7]+counts[192]==128);
+        if(col==2)assert(counts[255]&&counts[0]&&counts[255]+counts[0]==128);
     }
     feed("\033[38;5;196;48;2;0;0;255mD\033[38:2::255:0:0;48:5:21mE");
     assert(console_attrs()[3]==ansi_pack(ansi_rgb(255,0,0),ansi_rgb(0,0,255)));
@@ -69,10 +70,17 @@ static void ansi_test(void){
     feed("\033[0m\033[2J\033[H\033[38;2;999;0;0mA\033[48;5;300mB");
     assert(console_attrs()[0]==7&&console_attrs()[1]==7);
     feed("\033[38;2;1;2mX");row(0,"ABX");
-    console_size80(false);console_ansi(true);console_serial(true);init_frame(29);
-    feed("\033[2J\033[H\033[1;32mSERIAL");draw(true);row(0,"SERIAL");
-    console_key(155);expect("\r",1);
-    puts("PASS ANSI Telnet, UART, RGB and indexed colours, PC blocks, REP, tabs and alternate screen");
+    for(unsigned n=0;n<256;n++){
+        char seq[64];
+        snprintf(seq,sizeof seq,"\033[H\033[48;2;%u;%u;%um ",(n&7)*255/7,(n>>3&7)*255/7,(n>>6)*85);
+        feed(seq);draw(true);
+        for(unsigned k=0;k<8;k++)assert(raw_pixel(k,32)==n);
+    }
+    init_frame(30);
+    for(unsigned n=0;n<256;n++)assert(raw_pixel(64+32*(n%16),80+16*(n/16))==n);
+    for(unsigned y=0;y<480;y++)for(unsigned x=0;x<80;x++)
+        assert((pixels[y][x]>>30)==(x==79?3u:2u));
+    puts("PASS 256 distinct RGB332 codes, palette, ANSI Telnet and alternate screen");
 }
 int main(void){
     ansi_test();
@@ -110,9 +118,8 @@ int main(void){
     feed("\033[?1h");console_key(29);expect("\033OB",3);
     feed("\033[?1l");console_key(30);expect("\033[D",3);
     console_key(155);expect("\r\n",2);
-    console_serial(true);console_key(155);expect("\r",1);
     feed("\033[20h");console_key(155);expect("\r\n",2);
-    feed("\033[20l");console_key(155);expect("\r",1);
+    feed("\033[20l");console_key(155);expect("\r\0",2);
     feed("\033c\033[?25l");assert(cursor()==2400);
     init_frame(23);
     feed("\033(0lqk\r\nx x\r\nmqj\033(B");
@@ -122,7 +129,7 @@ int main(void){
     assert(pixel(3,20)==7&&pixel(19,20)==7);
     assert(pixel(0,0)==0&&pixel(4,0)==0);
     feed("\033[4;1H\033[4;5;31mA\033[0m\033)0\016q\017B");
-    assert(console_attrs()[240]==(1|64|128));
+    assert(console_attrs()[240]==(1|ATTR_UNDERLINE|ATTR_BLINK));
     assert(ch(3,1)==95+'q'-'_'&&ch(3,2)=='B'-32);
     draw(true);assert(pixel(0,62)==1);
     draw(false);assert(pixel(0,62)==0);

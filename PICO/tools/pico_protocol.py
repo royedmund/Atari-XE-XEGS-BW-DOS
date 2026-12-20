@@ -33,9 +33,9 @@ add(53,'channel_info','metadata','A')
 for i,(name,arg) in enumerate([('net_poll',0),('net_join',1),('net_close',2),
         ('time_sync',3),('telnet',4),('net_status',5),('net_time',6),
         ('ftp',8),('ftp_download',9),('ping',10),('telnet80',11),
-        ('vga_telnet25',21),('vga_serial25',22),('vga_telnet30',23),
-        ('vga_serial30',24),('vga_test',25),('vga_alt',26)],60):
-    add(i,name,'wifi',arg,'tag')
+        ('vga_telnet25',21),(None,22),('vga_telnet30',23),
+        (None,24),('vga_test',25),('vga_alt',26)],60):
+    if name:add(i,name,'wifi',arg,'tag')
 add(77,'terminal_key','wifi','A','key')
 add(80,'vga_music','metadata',88,250)
 add(81,'vga_multi','metadata',91,250)
@@ -44,7 +44,8 @@ add(83,'vga_select','metadata','A',252)
 add(84,'vga_meters','vu16',27)
 add(85,'vga_route','metadata','A',249)
 add(86,'ansi_telnet','wifi',28,'tag')
-add(87,'ansi_serial','wifi',29,'tag')
+# Retired IDs 72, 74, 87 and WF1 launch arguments 22, 24, 29 stay reserved.
+add(88,'vga_palette','wifi',30,'tag')
 add(90,'fw_check','fw_check')
 add(91,'fw_status','fw_status')
 OPS=dict(sorted(OPS.items()))
@@ -60,6 +61,12 @@ def bind_updater(a,dst,capacity):
 
 TIMESYNC = dict(id=78, name='timesync', kind='composite', steps=[66,63,60,62],
                 length=48, result=['day','month','year_2000','hour','minute','second','error'])
+
+def rgb332(red,green,blue):
+    """Pack 8-bit components for GP6..13, least significant red first."""
+    if not all(isinstance(n,int) and 0<=n<=255 for n in (red,green,blue)):
+        raise ValueError('expected RGB bytes')
+    return (red*7+127)//255 | ((green*7+127)//255)<<3 | ((blue*3+127)//255)<<6
 
 def clock_code(base,dst):
     if not 0x400<=dst<=0x10000-48:raise ValueError('invalid clock buffer')

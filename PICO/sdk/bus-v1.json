@@ -528,32 +528,10 @@
     "magic": "574631"
   },
   {
-    "id": 72,
-    "name": "vga_serial25",
-    "command": 113,
-    "aux1": 22,
-    "aux2": "tag",
-    "direction": 64,
-    "length": 48,
-    "timeout": 6,
-    "magic": "574631"
-  },
-  {
     "id": 73,
     "name": "vga_telnet30",
     "command": 113,
     "aux1": 23,
-    "aux2": "tag",
-    "direction": 64,
-    "length": 48,
-    "timeout": 6,
-    "magic": "574631"
-  },
-  {
-    "id": 74,
-    "name": "vga_serial30",
-    "command": 113,
-    "aux1": 24,
     "aux2": "tag",
     "direction": 64,
     "length": 48,
@@ -692,10 +670,10 @@
     "magic": "574631"
   },
   {
-    "id": 87,
-    "name": "ansi_serial",
+    "id": 88,
+    "name": "vga_palette",
     "command": 113,
-    "aux1": 29,
+    "aux1": 30,
     "aux2": "tag",
     "direction": 64,
     "length": 48,

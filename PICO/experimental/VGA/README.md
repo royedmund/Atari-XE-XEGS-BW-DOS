@@ -1,4 +1,4 @@
-# Pico 2 W VGA music and terminal · 0.7.36
+# Pico 2 W VGA music and terminal · 0.7.37
 
 [Download the current combined kit](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vga-sc55.yml).
 
@@ -6,12 +6,12 @@ This is the maintained VGA trial for the Atari XEGS / XL / XE and Pico 2 W. Use 
 
 ## Install
 
-Back up the SD card and PICOHD.IMG. For an upgrade from firmware earlier than 0.7.36, copy ATARISIO.UPD to /UPDATE and run PICOUPD from D2:>TOOLS using the existing compatible A/B updater. Do not reinstall the same version. Use the client binaries in the kit. The VGAMULTI client from 0.7.33 is unchanged. The 0.7.34 hardware-tested routing and VGA paths are retained; 0.7.36 retains [RT1](../../docs/realtime-bus.md) and adds the [ANSI colour terminals](terminal.md). This development build awaits hardware verification.
+**Install the [eight-bit RGB wiring](wiring.md) with power off before using this build.** Back up the SD card and PICOHD.IMG. For an upgrade from firmware earlier than 0.7.37, copy ATARISIO.UPD to /UPDATE and run PICOUPD from D2:>TOOLS using the existing compatible A/B updater. Do not reinstall the same version. Use the client binaries in the kit. The VGAMULTI client from 0.7.33 is unchanged. The 0.7.34 hardware-tested routing and VGA paths are retained; 0.7.37 retains [RT1](../../docs/realtime-bus.md) and adds hardware RGB332 to the [ANSI terminal](terminal.md). This development build awaits hardware verification.
 
 | Location | Clients / files |
 |---|---|
 | D2:>MUSIC | VGAMULTI.COM, VGAMUSIC.COM, compatible VGAPLAY.COM |
-| D2:>COMMS | ANSI80.COM, ANSISER.COM, TERM80.COM, TERM30.COM, SER80.COM, SER30.COM, VGATEST.COM, VGAALT.COM |
+| D2:>COMMS | ANSI80.COM, TERM80.COM, TERM30.COM, VGA256.COM, VGATEST.COM, VGAALT.COM |
 | SD /MIDI | Your MIDI folders, FIRST.MID and DRUMS.MID |
 
 VGAMULTI shows the 14-row track list and live route table on VGA, with source, policy, module, instrument, destination channel and zero-based patch. The Atari composite screen displays 16 source-channel activity meters. VGAMUSIC uses the same meters with a single-device browser and uniform random song selection. VGAPLAY is retained for existing installations.

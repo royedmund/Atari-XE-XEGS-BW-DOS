@@ -1,11 +1,12 @@
 #define HOST_VIDEO
 #include "vga.c"
+#include "decode_rgb.h"
 #include <assert.h>
 #include <stdio.h>
 bool vga_start(unsigned cmd){init_frame(cmd);return true;}
 void vga_stop(void){}
 static unsigned pixel(unsigned x,unsigned y){
-    return (pixels[y][x/10]>>(3*(x%10)))&7;
+    return base_pixel(x,y);
 }
 static void check(unsigned row,unsigned col,const char *s){
     for(unsigned i=0;s[i];i++)for(unsigned y=0;y<16;y++)for(unsigned x=0;x<8;x++){

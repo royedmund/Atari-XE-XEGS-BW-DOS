@@ -1,20 +1,18 @@
 # VGA terminal reference
 
-TERM80/SER80 use 80 × 25 text with status bands. TERM30/SER30 use all 30 rows. The Pico identifies as VT102 for Telnet. Use the current [combined kit](README.md).
+TERM80 uses 80 × 25 text with status bands. TERM30 uses all 30 rows. The Pico identifies as VT102 for Telnet. Use the current [combined kit](README.md).
 
-## ANSI colour terminal · VGA 0.7.36
+## ANSI colour terminal · VGA 0.7.37
 
-Copy ANSI80.COM and ANSISER.COM to D2:>COMMS. Use the matching VGA firmware
-with the existing TERM80 wiring. Both clients use the same 8×16 bitmap,
+Copy ANSI80.COM to D2:>COMMS. Use the matching VGA firmware
+with the [RGB332 wiring](wiring.md). ANSI80 and TERM80 share the 8×16 bitmap,
 80 columns and 25 text rows. The Atari CRT handles connection and status.
 The Pico renders the host session on VGA. SELECT closes the session.
 
 - **ANSI80** uses the default WIFI.CFG host on RETURN or accepts HOST:PORT.
   The Telnet terminal type is ANSI. Set TERM=ansi on a Unix host if needed.
   Use a trusted LAN. Telnet sends credentials in plaintext.
-- **ANSISER** uses UART1 at 9600 8N1 without flow control. Set the remote
-  screen to 80 × 25. The Atari displays the receive drop count. RETURN
-  sends CR on serial and initially CR LF on Telnet.
+  RETURN initially sends CR LF.
 - **TERM80** and **TERM30** still identify as VT102. Their ASCII and DEC
   graphics repertoire is unchanged. Use them for hosts expecting VT102.
 
@@ -35,9 +33,12 @@ The normal page, its margins, cursor and rendition are restored on exit.
 | 38;5;n, 48;5;n | Indexed colour 0–255 |
 | 38;2;r;g;b, 48;2;r;g;b | RGB components 0–255 |
 
-The three VGA colour pins produce eight solid colours. Ordered 2×2 pixel
-patterns approximate other shades. Indexed and RGB requests are quantised,
-so some colours coincide. Text styles use the original glyph bitmap.
+The eight colour outputs provide 256 solid codes without dithering. ANSI
+indices 16–231 use the xterm cube and 232–255 use its grey ramp. The
+renderer rounds RGB components to 8 red, 8 green and 4 blue levels, so
+different xterm indices can coincide. Run VGA256.COM to see every distinct
+hardware code. For precise colours use the RGB form with component values
+rounded from 255 × level / maximum. The 8×16 font is unchanged.
 The ANSI profile also draws PC boxes, shades and blocks (CP437 bytes
 176–223). Unsupported high characters use a question mark. Use ASCII or
 PC line art. UTF-8, a full CP437 font, scrollback, printer controls,
@@ -45,7 +46,7 @@ PC line art. UTF-8, a full CP437 font, scrollback, printer controls,
 
 ### Quick host test
 
-Run in a POSIX shell over ANSI80 or ANSISER. The first line should survive
+Run in a POSIX shell over ANSI80. The first line should survive
 the temporary page. The third command returns to the original cursor.
 
 ```sh
@@ -55,7 +56,7 @@ printf '\033[?1049lRESTORED\r\n'
 ```
 
 The host tests exercise the parser and packed framebuffer. Check physical
-contrast, serial overruns and Telnet negotiation on the target hardware.
+contrast and Telnet negotiation on the target hardware.
 
 ## TERM80 compatibility
 
@@ -71,7 +72,7 @@ contrast, serial overruns and Telnet negotiation on the target hardware.
 - DA, DECID and DSR status/position replies, DECCKM application cursor keys,
   LNM newline mode, DECALN alignment pattern, RIS reset.
 - Unsupported control strings are consumed rather than displayed; bounded
-  parameters, cancellation and fragmented TCP/UART input are handled.
+  parameters, cancellation and fragmented TCP input are handled.
 
 This is an expanded **VT102-compatible subset**, not a complete terminal
 emulator or conformance certification. No 132-column mode, VT52 mode,
@@ -88,4 +89,4 @@ no Terminominal source was copied.
 
 ## Commissioning
 
-Connect to a known Telnet server with `TERM=vt102`. Try DEC line drawing, scrolling, reverse video and application arrow keys using vttest. For serial set the remote size manually. The Atari composite display stays in the control menu. See the [wiring guide](wiring.md).
+Connect to a known Telnet server with `TERM=vt102`. Try DEC line drawing, scrolling, reverse video and application arrow keys using vttest. The Atari composite display stays in the control menu. See the [wiring guide](wiring.md).

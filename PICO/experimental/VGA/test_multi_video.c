@@ -1,11 +1,12 @@
 #define HOST_VIDEO
 #include "vga.c"
+#include "decode_rgb.h"
 #include <assert.h>
 #include <stdio.h>
 bool vga_start(unsigned cmd){init_frame(cmd);return true;}
 void vga_stop(void){}
 static unsigned pixel(unsigned x,unsigned y){
-    return (pixels[y][x/10]>>(3*(x%10)))&7;
+    return base_pixel(x,y);
 }
 static void status_colours(void){
     unsigned white=0,blue=0;
@@ -21,7 +22,7 @@ static void ppm(const char *path){
     FILE *f=fopen(path,"wb");assert(f);
     fprintf(f,"P6\n640 480\n255\n");
     for(unsigned y=0;y<480;y++)for(unsigned x=0;x<640;x++){
-        unsigned c=(pixels[y][x/10]>>(3*(x%10)))&7;
+        unsigned c=base_pixel(x,y);
         uint8_t rgb[]={c&1?255:0,c&2?255:0,c&4?255:0};
         assert(fwrite(rgb,1,3,f)==3);
     }

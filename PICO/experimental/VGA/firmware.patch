@@ -987,26 +987,12 @@ index 330a298..d3016a0 100644
                  }
 diff --git a/PICO/firmware/wifi/ansi_pixels.h b/PICO/firmware/wifi/ansi_pixels.h
 new file mode 100644
-index 0000000..debf3f4
+index 0000000..d16a77e
 --- /dev/null
 +++ b/PICO/firmware/wifi/ansi_pixels.h
-@@ -0,0 +1,87 @@
+@@ -0,0 +1,73 @@
 +#pragma once
 +#include "ansi_style.h"
-+// Two-by-two ordered shades. Compute only when a cell is redrawn.
-+static inline unsigned shade(unsigned ink,unsigned style){
-+    if(ink<8&&!(style&FAINT))return ink*0x1111u;
-+    unsigned rgb=ink>=64?ink-64:((ink&1?1:0)+(ink&2?4:0)+(ink&4?16:0))*(style&BOLD?3u:2u);
-+    if(ink==8)rgb=21;
-+    unsigned mask=0;
-+    static const uint16_t levels[]={0,0x1001,0x1101,0x1111};
-+    for(unsigned i=0;i<3;i++){
-+        unsigned level=(rgb>>(2*i))&3;
-+        if(style&FAINT)level=(level+1)/2;
-+        mask|=levels[level]<<i;
-+    }
-+    return mask;
-+}
 +// CP437 line ends, in left, right, up, down order. 1 single, 2 double.
 +static unsigned pc_row(unsigned g,unsigned y){
 +    static const uint8_t ends[40][4]={
@@ -1080,24 +1066,30 @@ index 0000000..debf3f4
 +}
 diff --git a/PICO/firmware/wifi/ansi_style.h b/PICO/firmware/wifi/ansi_style.h
 new file mode 100644
-index 0000000..9c57c33
+index 0000000..06582ec
 --- /dev/null
 +++ b/PICO/firmware/wifi/ansi_style.h
-@@ -0,0 +1,12 @@
+@@ -0,0 +1,18 @@
 +#pragma once
 +#include <stdint.h>
-+// Preserve the legacy cell's low byte. Each channel index has four
-+// additional bits. The complete style plus glyph fits one cache word.
-+enum { ATTR_UNDERLINE=64, ATTR_BLINK=128, BOLD=1u<<16, FAINT=1u<<17,
-+       ITALIC=1u<<18, STRIKE=1u<<19, PC_GRAPHIC=1u<<20 };
-+static inline unsigned ansi_pack(unsigned fg,unsigned bg){
-+    return (fg&7)|((bg&7)<<3)|((fg&120)<<5)|((bg&120)<<9);
-+}
++// Low 16 bits carry the RGB332 pair. Keep old three-bit UI attributes.
++enum { BOLD=1u<<16, FAINT=1u<<17, ITALIC=1u<<18, STRIKE=1u<<19,
++       PC_GRAPHIC=1u<<20, ATTR_UNDERLINE=1u<<21, ATTR_BLINK=1u<<22, DIRECT=1u<<23 };
 +static inline unsigned ansi_rgb(unsigned r,unsigned g,unsigned b){
-+    return 64+((r+42)/85)+4*((g+42)/85)+16*((b+42)/85);
++    return 256u | ((r*7+127)/255) | (((g*7+127)/255)<<3) | (((b*3+127)/255)<<6);
++}
++static inline unsigned rgb_pin(unsigned n){
++    if(n>=256)return n&255;
++    if(n==8)return 0x64;
++    unsigned mask=(n&1?7:0)|(n&2?56:0)|(n&4?192:0);
++    return n>7?mask&0xad:mask;
++}
++static inline unsigned ansi_pack(unsigned fg,unsigned bg){
++    if(fg<8&&bg<8)return fg|(bg<<3);
++    return DIRECT|rgb_pin(fg)|(rgb_pin(bg)<<8);
 +}
 diff --git a/PICO/firmware/wifi/console.c b/PICO/firmware/wifi/console.c
-index 9584400..9b0ac70 100644
+index 9584400..4e44942 100644
 --- a/PICO/firmware/wifi/console.c
 +++ b/PICO/firmware/wifi/console.c
 @@ -2,6 +2,7 @@
@@ -1108,7 +1100,7 @@ index 9584400..9b0ac70 100644
  
  bool parse_settings(Settings *cfg,char *data){
      memset(cfg,0,sizeof *cfg);cfg->port=23;cfg->sync=cfg->sydney=true;
-@@ -46,73 +47,317 @@ bool parse_settings(Settings *cfg,char *data){
+@@ -46,73 +47,319 @@ bool parse_settings(Settings *cfg,char *data){
      return *cfg->ssid && strlen(cfg->password)>=8;
  }
  
@@ -1124,21 +1116,24 @@ index 9584400..9b0ac70 100644
 +static uint8_t screen[2400],sent[2400];
 +static uint32_t attrs[2400];
 +static bool ansi,alternate;
-+static uint8_t alt_screen[2400];
++// VGA never emits packed Atari rows. Reuse the previous-row workspace.
++#define alt_screen sent
 +static uint32_t alt_attrs[2400];
 +static uint8_t last_char;
 +static uint16_t colon;
-+static uint8_t x,y,fg,bg,inv,gset[2],shift;
++static uint16_t fg,bg;
++static uint8_t x,y,inv,gset[2],shift;
 +static uint32_t rendition;
 +static uint8_t esc,charset_slot,tn,verb,sub,option;
 +static unsigned param[16],idx,next;
 +static unsigned cols,rows,blocks,scrolls,top,bottom;
  static uint64_t dirty;
 +static bool tabs[80],private_csi,wrap,visible,autowrap,origin,insert_mode;
-+static bool app_cursor,screen_reverse,newline_mode,vga_console,serial_console,conceal;
++static bool app_cursor,screen_reverse,newline_mode,vga_console,conceal;
 +static bool newline_changed;
 +static struct Cursor {
-+    uint8_t x,y,fg,bg,inv,gset[2],shift;
++    uint16_t fg,bg;
++    uint8_t x,y,inv,gset[2],shift;
 +    uint32_t rendition;
 +    bool wrap,origin,autowrap,conceal;
 +} saved,main_cursor,main_saved;
@@ -1157,7 +1152,7 @@ index 9584400..9b0ac70 100644
 -static void mark(void){dirty|=UINT64_C(1)<<((y*cols+x)/40);}
 +static void mark(void){dirty|=UINT64_C(1)<<(at()/40);}
 +static uint32_t colour(void){
-+    return ansi_pack(fg,bg)|rendition;
++    return ansi_pack((rendition&BOLD)&&fg>=9&&fg<=15?fg-8:fg,bg)|rendition;
 +}
 +static void clear_cells(unsigned start,unsigned n){
 +    if(!n)return;
@@ -1196,17 +1191,16 @@ index 9584400..9b0ac70 100644
 -    x=y=sx=sy=inv=esc=tn=next=scrolls=0;
 -    dirty=all_blocks();visible=true;wrap=false;
 -    memset(screen,0,sizeof screen);
-+    ansi=vga_console=serial_console=false;
++    ansi=vga_console=false;
 +    tn=verb=sub=option=0;
      memset(sent,0,sizeof sent);
 +    reset_terminal();
- }
++}
 +void console_size80(bool tall){
 +    console_start(true);
 +    if(tall){rows=30;blocks=60;}
 +    vga_console=true;reset_terminal();
-+}
-+void console_serial(bool wired){serial_console=wired;}
+ }
  void console_reset(void){console_start(false);}
 -unsigned console_scrolls(void){
 -    unsigned n=scrolls;scrolls=0;return n;
@@ -1472,7 +1466,7 @@ index 9584400..9b0ac70 100644
      bool yes=verb==253?(c==31||c==24||c==3):(c==1||c==3);
      uint8_t msg[]={255,verb==253?(yes?251:252):(yes?253:254),c};
      if(verb==253||verb==251)telnet_out(msg,3);
-@@ -120,37 +365,140 @@ static void negotiate(uint8_t c){
+@@ -120,37 +367,140 @@ static void negotiate(uint8_t c){
  }
  void console_feed(uint8_t c){
      if(tn==1){
@@ -1505,9 +1499,9 @@ index 9584400..9b0ac70 100644
 +    if(c==155){
 +        uint8_t enter[]={13,10};
 +        // Preserve existing Telnet login behaviour unless LNM is negotiated.
-+        // UART defaults to CR, Telnet NVT sends CR NUL when LNM is reset.
-+        if(newline_changed&&!newline_mode&&!serial_console)enter[1]=0;
-+        unsigned n=newline_mode||!serial_console?2:1;
++        // Telnet NVT sends CR NUL when LNM is reset.
++        if(newline_changed&&!newline_mode)enter[1]=0;
++        unsigned n=2;
 +        telnet_out(enter,n);
 +    }else if(c>=28&&c<=31){
 +        uint8_t key[]={27,app_cursor?'O':'[',"ABDC"[c-28]};
@@ -1635,7 +1629,7 @@ index 9584400..9b0ac70 100644
      }
      mark();
  }
-@@ -178,7 +526,7 @@ unsigned console_row(uint8_t *dest){
+@@ -178,7 +528,7 @@ unsigned console_row(uint8_t *dest){
   * 255 terminates a partial packet. Dense blocks retain the legacy encoding. */
  unsigned console_batch(uint8_t dest[40],bool quiet_cursor){
      static uint8_t frame[2000];
@@ -1645,10 +1639,10 @@ index 9584400..9b0ac70 100644
      if(visible&&!quiet_cursor)frame[y*80+x]^=128;
      unsigned used=0;
 diff --git a/PICO/firmware/wifi/console.h b/PICO/firmware/wifi/console.h
-index ccf3417..59904f8 100644
+index ccf3417..e1d85fb 100644
 --- a/PICO/firmware/wifi/console.h
 +++ b/PICO/firmware/wifi/console.h
-@@ -17,3 +17,11 @@ unsigned console_row(uint8_t *dest);
+@@ -17,3 +17,10 @@ unsigned console_row(uint8_t *dest);
  void console_start(bool wide);
  unsigned console_scrolls(void);
  unsigned console_batch(uint8_t dest[40],bool quiet_cursor);
@@ -1658,77 +1652,31 @@ index ccf3417..59904f8 100644
 +void console_raw(uint8_t c);
 +const uint8_t *console_cells(unsigned *pos);
 +bool console_reverse(void);
-+void console_serial(bool wired);
 +void console_key(uint8_t key);
 diff --git a/PICO/firmware/wifi/display_session.h b/PICO/firmware/wifi/display_session.h
 new file mode 100644
-index 0000000..21b8a85
+index 0000000..dfdd861
 --- /dev/null
 +++ b/PICO/firmware/wifi/display_session.h
-@@ -0,0 +1,73 @@
-+// Included once by wifi.c. UART1 is owned only by SER80.
+@@ -0,0 +1,28 @@
 +#include "vga.h"
 +#include "pico/stdlib.h"
-+#include "hardware/uart.h"
-+#include "hardware/irq.h"
-+#include "hardware/sync.h"
 +static unsigned display_cmd;
-+static bool diagnostic80,tall80;
-+static bool video,serial80;
++static bool diagnostic80,tall80,video;
 +static uint64_t redraw_at;
-+static volatile unsigned rx_head,rx_tail,rx_drops;
-+static uint8_t ring80[1024];
-+static void serial_rx80(void){
-+    while(uart_is_readable(uart1)){
-+        unsigned h=rx_head,next=(h+1)&1023;
-+        uint8_t c=uart_getc(uart1);
-+        if(next==rx_tail)rx_drops++;
-+        else{ring80[h]=c;__dmb();rx_head=next;}
-+    }
-+}
 +static bool begin80(unsigned cmd){
-+    bool wired=cmd==22||cmd==24||cmd==29;
-+    if(wired&&(uart_is_enabled(uart1)||irq_is_enabled(UART1_IRQ)||
-+       irq_has_shared_handler(UART1_IRQ)||irq_get_exclusive_handler(UART1_IRQ)))return false;
-+    if(wired)for(unsigned pin=4;pin<=5;pin++){
-+        gpio_function_t f=gpio_get_function(pin);
-+        if(f!=GPIO_FUNC_NULL&&(f!=GPIO_FUNC_SIO||gpio_is_dir_out(pin)))return false;
-+    }
 +    if(!vga_start(cmd))return false;
-+    display_cmd=cmd;diagnostic80=cmd==25||cmd==26;tall80=cmd==23||cmd==24;
-+    video=true;serial80=wired;redraw_at=0;
-+    console_size80(tall80);console_ansi(cmd==28||cmd==29);console_serial(wired);
-+    if(wired){
-+        rx_head=rx_tail=rx_drops=0;
-+        uart_init(uart1,9600);
-+        uart_set_format(uart1,8,1,UART_PARITY_NONE);
-+        uart_set_hw_flow(uart1,false,false);
-+        gpio_set_function(4,GPIO_FUNC_UART);
-+        gpio_pull_up(5);gpio_set_function(5,GPIO_FUNC_UART);
-+        irq_set_exclusive_handler(UART1_IRQ,serial_rx80);
-+        irq_set_enabled(UART1_IRQ,true);
-+        uart_set_irqs_enabled(uart1,true,false);
-+    }
++    display_cmd=cmd;diagnostic80=cmd==25||cmd==26||cmd==30;tall80=cmd==23;
++    video=true;redraw_at=0;
++    console_size80(tall80);console_ansi(cmd==28);
 +    return true;
 +}
 +static void end80(void){
-+    if(serial80){
-+        uart_set_irqs_enabled(uart1,false,false);
-+        irq_set_enabled(UART1_IRQ,false);
-+        irq_remove_handler(UART1_IRQ,serial_rx80);
-+        uart_deinit(uart1);
-+        gpio_deinit(4);gpio_deinit(5);gpio_disable_pulls(5);
-+    }
 +    if(video)vga_stop();
-+    video=serial80=diagnostic80=tall80=false;display_cmd=0;
++    video=diagnostic80=tall80=false;display_cmd=0;
 +}
 +static void poll80(bool live){
 +    if(diagnostic80)return;
-+    if(serial80)for(unsigned n=0;n<64&&rx_head!=rx_tail;n++){
-+        __dmb();
-+        console_raw(ring80[rx_tail]);
-+        rx_tail=(rx_tail+1)&1023;
-+    }
 +    uint64_t now=time_us_64();
 +    if(now>=redraw_at){
 +        unsigned cursor;
@@ -1736,7 +1684,7 @@ index 0000000..21b8a85
 +        bool phase=((now/500000u)&1u)==0;
 +        vga_terminal_effects(console_reverse(),phase);
 +        vga_render(cells,console_attrs(),phase?cursor:2400,live);
-+        redraw_at=now+(serial80?33000:16667);
++        redraw_at=now+16667;
 +    }
 +}
 diff --git a/PICO/firmware/wifi/multi_view.inc b/PICO/firmware/wifi/multi_view.inc
@@ -1852,7 +1800,7 @@ index 0000000..754ac35
 +}
 diff --git a/PICO/firmware/wifi/player.inc b/PICO/firmware/wifi/player.inc
 new file mode 100644
-index 0000000..9893942
+index 0000000..6de1dbf
 --- /dev/null
 +++ b/PICO/firmware/wifi/player.inc
 @@ -0,0 +1,170 @@
@@ -1962,7 +1910,7 @@ index 0000000..9893942
 +        if(!vga_start(27))return false;
 +        sc55_drawn=255;
 +        jukebox=true;multi_view=(value&1)!=0;tree_view=value>=88;count_v=0;page_v=selected_v=255;
-+        memset(pixels,0,sizeof pixels);
++        blank_frame();
 +        memset(previous,0,sizeof previous);
 +        banner_coloured(0,multi_view?"PICO / VGAMULTI":"PICO / VGAPLAY","MIDI JUKEBOX",7,4);
 +        line(1,MUSIC_STATUS,"",false);
@@ -1979,7 +1927,7 @@ index 0000000..9893942
 +        text_v(21,55,1,7,"/");
 +        line(26,MUSIC_BLUE,"   P / RETURN  Play or open     SPACE  Stop     - / =  Previous / next",false);
 +        line(27,7,"   F  Tracks / folders          U  Parent       ESC    Exit to BW-DOS",false);
-+        line(29,MUSIC_STATUS,"   ATARI  /  16-channel MIDI activity                         PICO 2 W  0.7.34",false);
++        line(29,MUSIC_STATUS,"   ATARI  /  16-channel MIDI activity                         PICO 2 W  0.7.37",false);
 +        if(multi_view)multi_layout();
 +        if(tree_view)text_v(27,2,75,7," F Tracks / folders   U Parent   R Random all MIDI folders   ESC Exit");
 +        return true;
@@ -2028,50 +1976,74 @@ index 0000000..9893942
 +}
 diff --git a/PICO/firmware/wifi/termvideo.pio b/PICO/firmware/wifi/termvideo.pio
 new file mode 100644
-index 0000000..313af1f
+index 0000000..4d9d905
 --- /dev/null
 +++ b/PICO/firmware/wifi/termvideo.pio
-@@ -0,0 +1,30 @@
-+; Two clocks per pixel. Low two bits of each pair carry the sync levels.
-+.program term_sync
+@@ -0,0 +1,54 @@
++; RGB332. A 32 bit word has two 8 bit colours, seven pixel selectors
++; and a last-pixel token. OUT PC addresses require this exact origin.
++.program term_rgb
++.origin 0
++jmp paper
++jmp ink
++jmp last
++jmp finish
++paper:
++mov pins, y [1]
++jmp pixel
++ink:
++mov pins, x [1]
++jmp pixel
++finish:
++mov pins, x [4]
++mov pins, null
++public start:
++wait 1 irq 4
 +.wrap_target
-+out pins, 2 [31]
-+out pins, 2 [30]
-+set x, 4
-+lowloop:
-+jmp x-- lowloop [31]
-+out pins, 2 [27]
-+set x, 1
-+backloop:
-+jmp x-- backloop [31]
-+irq 4
-+set x, 31
-+longloop:
-+jmp x-- longloop [31]
-+set x, 7
-+shortloop:
-+jmp x-- shortloop [31]
++out x, 8
++out y, 8
++pixel:
++out pc, 2
++last:
++mov pins, x
 +.wrap
 +
-+.program term_rgb
++; Five clocks per pixel. Bit 6 gates visible lines, bits 7..13 hold 99.
++.program term_sync
 +.wrap_target
-+wait 1 irq 4
-+mov x, isr
-+pixels:
-+out pins, 3
-+jmp x-- pixels
-+set pins, 0
++out pins, 2 [15]
++set x, 1 [31]
++front:
++jmp x-- front [15]
++out pins, 2 [30]
++set x, 13
++pulse:
++jmp x-- pulse [31]
++out pins, 2 [6]
++set x, 6
++back:
++jmp x-- back [31]
++out x, 1
++jmp !x blank
++irq 4
++jmp active
++blank:
++nop [1]
++active:
++out x, 7 [3]
++body:
++jmp x-- body [31]
 +.wrap
 diff --git a/PICO/firmware/wifi/vga.c b/PICO/firmware/wifi/vga.c
 new file mode 100644
-index 0000000..8eb4bf7
+index 0000000..694c224
 --- /dev/null
 +++ b/PICO/firmware/wifi/vga.c
-@@ -0,0 +1,207 @@
+@@ -0,0 +1,211 @@
 +#include "vga.h"
 +#include "font_vt100.h"
 +#include <string.h>
-+static uint32_t pixels[525][64],syncs[525];
++static uint32_t pixels[480][80],syncs[525];
 +static uint32_t previous[2400];
 +static unsigned mode;
 +static int last_live;
@@ -2085,31 +2057,36 @@ index 0000000..8eb4bf7
 +    return font_vt100[g][y];
 +}
 +#include "ansi_pixels.h"
-+// Ten pixels per word. The last two bits are discarded by autopull.
++// One aligned DMA word per eight pixels. Every word must end with
++// token 2 (load next pair) or 3 (blank and wait for horizontal IRQ).
++static uint32_t encode8(unsigned col,unsigned mask,unsigned ink,unsigned paper){
++    if(!(mask&128)){
++        unsigned tmp=ink;ink=paper;paper=tmp;mask^=255;
++    }
++    unsigned bits=mask&127;
++    bits=(bits|(bits<<4))&0x0f0f;
++    bits=(bits|(bits<<2))&0x3333;
++    bits=(bits|(bits<<1))&0x5555;
++    return ink|(paper<<8)|(bits<<16)|(col==79?0xc0000000u:0x80000000u);
++}
++static void blank_frame(void){
++    for(unsigned i=0;i<480;i++)for(unsigned j=0;j<80;j++)
++        pixels[i][j]=encode8(j,0,0,0);
++}
 +static void cell(unsigned r,unsigned col,uint8_t code,unsigned attr){
 +    unsigned g=code&127;
-+    unsigned start=col*8,shift=(start%10)*3;
-+    unsigned a=shade((attr&7)|((attr>>5)&120),attr);
-+    unsigned b=shade(((attr>>3)&7)|((attr>>9)&120),0);
++    unsigned a=attr&DIRECT?attr&255:rgb_pin(attr&7);
++    unsigned b=attr&DIRECT?(attr>>8)&255:rgb_pin((attr>>3)&7);
++    if(attr&FAINT)a=(a>>1)&0x5b;
 +    for(unsigned i=0;i<16;i++){
 +        unsigned bits=attr&PC_GRAPHIC?pc_row(g+128,i):glyph(g,i);
 +        if(!(attr&PC_GRAPHIC)){
 +            if(attr&BOLD)bits|=(bits<<1)&255;
 +            if((attr&ITALIC)&&i<7)bits=(bits<<1)&255;
 +        }
-+        if(((attr&64)&&i==14)||((attr&STRIKE)&&i==8))bits=255;
++        if(((attr&DIRECT?attr&ATTR_UNDERLINE:attr&(64|ATTR_UNDERLINE))&&i==14)||((attr&STRIKE)&&i==8))bits=255;
 +        if(code&128)bits^=255;
-+        uint32_t packed=0;
-+        for(unsigned k=0;k<8;k++){
-+            unsigned shift2=((i&1)*2+(k&1))*4;
-+            packed|=((((bits>>k)&1?a:b)>>shift2)&7)<<(3*k);
-+        }
-+        uint32_t *p=&pixels[r*16+i][start/10];
-+        p[0]=(p[0]&~(0xffffffu<<shift))|(packed<<shift);
-+        if(shift>6){
-+            unsigned rem=30-shift;
-+            p[1]=(p[1]&~(0xffffffu>>rem))|(packed>>rem);
-+        }
++        pixels[r*16+i][col]=encode8(col,bits,a,b);
 +    }
 +}
 +static void line(unsigned row,unsigned rgb,const char *s,bool reverse){
@@ -2118,7 +2095,7 @@ index 0000000..8eb4bf7
 +        cell(row,i,(c-32)|(reverse?128:0),rgb);
 +    }
 +}
-+// Draw only the two local banners at double width. Pack five pairs per word.
++// Draw only the two local banners at double width. Use two words per glyph.
 +static void banner_coloured(unsigned row,const char *left,const char *right,unsigned fg,unsigned bg){
 +    char text[40];
 +    memset(text,' ',sizeof text);
@@ -2127,21 +2104,27 @@ index 0000000..8eb4bf7
 +    memcpy(text+1,left,a);
 +    memcpy(text+39-b,right,b);
 +    for(unsigned y=0;y<16;y++){
-+        uint32_t *dst=pixels[16*row+y],word=0;
-+        unsigned shift=0;
 +        for(unsigned col=0;col<40;col++){
 +            unsigned bits=glyph((unsigned char)text[col]-32,y);
-+            for(unsigned k=0;k<8;k++){
-+                unsigned c=bits&(1u<<k)?fg:bg;
-+                word|=(c|(c<<3))<<shift;
-+                shift+=6;
-+                if(shift==30){*dst++=word;word=0;shift=0;}
++            for(unsigned half=0;half<2;half++){
++                unsigned mask=0,x=col*2+half;
++                for(unsigned k=0;k<4;k++)if(bits&(1u<<(4*half+k)))mask|=3u<<(2*k);
++                pixels[16*row+y][x]=encode8(x,mask,rgb_pin(fg),rgb_pin(bg));
 +            }
 +        }
 +    }
 +}
 +static void banner(unsigned row,const char *left,const char *right){banner_coloured(row,left,right,7,0); }
 +static void pattern(void){
++    if(mode==30){
++        line(3,7,"        RGB332    /    256 SOLID COLOURS    /    HIGH NIBBLE DOWN",false);
++        for(unsigned i=0;i<256;i++){
++            unsigned left=8+4*(i%16),row=5+i/16;
++            for(unsigned j=0;j<4;j++)cell(row,left+j,0,DIRECT|(i<<8));
++        }
++        line(23,7,"        GP6-8 RED     GP9-11 GREEN     GP12-13 BLUE",false);
++        return;
++    }
 +    line(4,7,"  VGA CHECK     640 x 480     /     60 Hz",false);
 +    line(6,7,"  1234567890   ABCDEFGHIJKLMNOPQRSTUVWXYZ   abcdefghijklmnopqrstuvwxyz   0O 1Il",false);
 +    line(8,7,"  !@#$%^&*() []{} <> /? +-= _ | : ; , .",false);
@@ -2152,26 +2135,25 @@ index 0000000..8eb4bf7
 +    line(25,7,"  HSYNC GP15    VSYNC GP14",false);
 +}
 +void vga_render(const uint8_t *cells,const uint32_t *attrs,unsigned cursor,bool live){
-+    bool full=live&&(mode==23||mode==24);
++    bool full=live&&(mode==23);
 +    if(last_live!=(int)live){
 +        last_live=live;
 +        memset(previous,255,sizeof previous);
-+        memset(pixels,0,sizeof pixels);
++        blank_frame();
 +        if(!full){
-+            bool test=mode==25||mode==26;
-+            bool serial=mode==22||mode==24||mode==29;
-+            banner(0,test?"PICO / VGA TEST":mode>=28?"PICO / ANSI80":serial?"PICO / SERIAL":"PICO / TERM80",
-+                   test?"640 x 480":(mode==23||mode==24)?"80 x 30":"80 x 25");
-+            line(1,6,test?"  VIDEO DIAGNOSTICS":serial?"  SERIAL     9600 8N1":"  TELNET     Wi-Fi",false);
++            bool test=mode==25||mode==26||mode==30;
++            banner(0,test?"PICO / VGA TEST":mode>=28?"PICO / ANSI80":"PICO / TERM80",
++                   test?"640 x 480":(mode==23)?"80 x 30":"80 x 25");
++            line(1,6,test?"  VIDEO DIAGNOSTICS":"  TELNET     Wi-Fi",false);
 +            line(28,live?2:3,live?"  ONLINE":test?"  LOCAL COLOUR TEST":"  READY     /     Connect from the Sony CRT",false);
-+            banner(29,"SELECT  Exit to BW-DOS","PICO 2 W 0.7.36");
++            banner(29,"SELECT  Exit to BW-DOS","PICO 2 W 0.7.37");
 +        }
 +        if(!live)pattern();
 +    }
 +    if(!live)return;
 +    for(unsigned i=0;i<(full?2400:2000);i++){
 +        unsigned c=cells[i],attr=attrs[i];
-+        if((attr&128)&&!blink_phase){c&=128;attr&=~(64u|STRIKE|PC_GRAPHIC);}
++        if((attr&ATTR_BLINK)&&!blink_phase){c&=128;attr&=~(ATTR_UNDERLINE|STRIKE|PC_GRAPHIC);}
 +        c^=(reverse_screen?128:0)^(i==cursor?128:0);
 +        unsigned v=c|(attr<<8);
 +        if(previous[i]!=v){cell((full?0:2)+i/80,i%80,c,attr);previous[i]=v;}
@@ -2184,9 +2166,9 @@ index 0000000..8eb4bf7
 +        unsigned vs=(y==490||y==491)?0:1;
 +        unsigned idle=2|vs;
 +        unsigned low=vs;
-+        syncs[y]=idle|(low<<2)|(idle<<4);
++        syncs[y]=idle|(low<<2)|(idle<<4)|((y<480?1u:0u)<<6)|(99u<<7);
 +    }
-+    if(cmd!=27)vga_render(NULL,NULL,2400,false);else memset(pixels,0,sizeof pixels);
++    if(cmd!=27)vga_render(NULL,NULL,2400,false);else blank_frame();
 +}
 +#ifndef HOST_VIDEO
 +#include "pico/stdlib.h"
@@ -2216,9 +2198,8 @@ index 0000000..8eb4bf7
 +    dma_channel_configure(reload,&b,&dma_hw->ch[data].al3_read_addr_trig,&first[i],1,false);
 +}
 +bool vga_start(unsigned cmd){
-+    if(active||clock_get_hz(clk_sys)<50350000)return false;
-+    for(unsigned p=10;p<=syncbase+1;p++){
-+        if(p==13)continue;
++    if(active||clock_get_hz(clk_sys)<125875000)return false;
++    for(unsigned p=6;p<=syncbase+1;p++){
 +        gpio_function_t f=gpio_get_function(p);
 +        if(f!=GPIO_FUNC_NULL&&(f!=GPIO_FUNC_SIO||gpio_is_dir_out(p)))return false;
 +    }
@@ -2234,26 +2215,22 @@ index 0000000..8eb4bf7
 +    init_frame(cmd);
 +    pio_interrupt_clear(pio2,4);
 +    for(unsigned i=0;i<2;i++){
-+        unsigned base=i?10:syncbase,n=i?3:2;
++        unsigned base=i?6:syncbase,n=i?8:2;
 +        pio_sm_config cfg=i?term_rgb_program_get_default_config(off[i]):term_sync_program_get_default_config(off[i]);
 +        sm_config_set_out_pins(&cfg,base,n);
-+        sm_config_set_set_pins(&cfg,base,n);
++        if(!i)sm_config_set_set_pins(&cfg,base,n);
 +        sm_config_set_fifo_join(&cfg,PIO_FIFO_JOIN_TX);
-+        sm_config_set_out_shift(&cfg,true,true,i?30:6);
-+        sm_config_set_clkdiv(&cfg,(float)clock_get_hz(clk_sys)/50350000.0f);
-+        pio_sm_init(pio2,sm[i],off[i],&cfg);
++        sm_config_set_out_shift(&cfg,true,true,i?32:14);
++        sm_config_set_clkdiv(&cfg,(float)clock_get_hz(clk_sys)/125875000.0f);
++        pio_sm_init(pio2,sm[i],off[i]+(i?term_rgb_offset_start:0),&cfg);
 +        pio_sm_set_consecutive_pindirs(pio2,sm[i],base,n,true);
-+        pio_sm_exec(pio2,sm[i],pio_encode_set(pio_pins,i?0:3));
++        pio_sm_exec(pio2,sm[i],i?pio_encode_mov(pio_pins,pio_null):pio_encode_set(pio_pins,3));
 +        for(unsigned p=base;p<base+n;p++){
 +            pio_gpio_init(pio2,p);
-+            gpio_set_drive_strength(p,i?GPIO_DRIVE_STRENGTH_12MA:GPIO_DRIVE_STRENGTH_4MA);
++            gpio_set_drive_strength(p,i?GPIO_DRIVE_STRENGTH_8MA:GPIO_DRIVE_STRENGTH_4MA);
 +        }
 +    }
-+    // Capture the constant loop count in ISR before DMA owns the FIFO.
-+    pio_sm_put(pio2,sm[1],639);
-+    pio_sm_exec(pio2,sm[1],pio_encode_pull(false,true));
-+    pio_sm_exec(pio2,sm[1],pio_encode_out(pio_isr,32));
-+    stream(0,525);stream(1,525*64);
++    stream(0,525);stream(1,480*80);
 +    dma_start_channel_mask((1u<<ch[0])|(1u<<ch[2]));
 +    pio_enable_sm_mask_in_sync(pio2,(1u<<sm[0])|(1u<<sm[1]));
 +    active=true;
@@ -2267,8 +2244,7 @@ index 0000000..8eb4bf7
 +    for(int i=0;i<4;i++)hw_clear_bits(&dma_hw->ch[ch[i]].ctrl_trig,DMA_CH0_CTRL_TRIG_EN_BITS);
 +    for(int i=0;i<4;i++)dma_channel_abort(ch[i]);
 +    for(int i=0;i<4;i++)dma_channel_cleanup(ch[i]);
-+    for(unsigned p=10;p<=syncbase+1;p++){
-+        if(p==13)continue;
++    for(unsigned p=6;p<=syncbase+1;p++){
 +        gpio_deinit(p);gpio_set_drive_strength(p,GPIO_DRIVE_STRENGTH_4MA);
 +    }
 +    pio_interrupt_clear(pio2,4);
@@ -2301,7 +2277,7 @@ index 0000000..5db855c
 +
 +void vg_sc55_setup(unsigned state);
 diff --git a/PICO/firmware/wifi/wifi.c b/PICO/firmware/wifi/wifi.c
-index a8a79a3..c9793a1 100644
+index a8a79a3..c1fa373 100644
 --- a/PICO/firmware/wifi/wifi.c
 +++ b/PICO/firmware/wifi/wifi.c
 @@ -1,6 +1,7 @@
@@ -2312,15 +2288,7 @@ index a8a79a3..c9793a1 100644
  #include "pico/cyw43_arch.h"
  #include "pico/rand.h"
  #include "lwip/dns.h"
-@@ -61,6 +62,7 @@ static void drop(const char *msg){
- }
- static void lost(void *a,err_t err){client=NULL;drop("LINK CLOSED");}
- void telnet_out(const uint8_t *data,unsigned n){
-+    if(serial80){uart_write_blocking(uart1,data,n);return;}
-     if(client&&connected&&tcp_write(client,data,n,TCP_WRITE_FLAG_COPY)!=ERR_OK)tx_error=true;
- }
- static err_t receive(void *a,struct tcp_pcb *p,struct pbuf *b,err_t err){
-@@ -68,11 +70,13 @@ static err_t receive(void *a,struct tcp_pcb *p,struct pbuf *b,err_t err){
+@@ -68,11 +69,13 @@ static err_t receive(void *a,struct tcp_pcb *p,struct pbuf *b,err_t err){
      if(wide)wide_receive(b->tot_len);
      for(struct pbuf *q=b;q;q=q->next)
          for(unsigned i=0;i<q->len;i++)console_feed(((uint8_t*)q->payload)[i]);
@@ -2336,7 +2304,7 @@ index a8a79a3..c9793a1 100644
      return ERR_OK;
  }
  static unsigned port;
-@@ -155,6 +159,7 @@ bool wifi_active;
+@@ -155,6 +158,7 @@ bool wifi_active;
  static bool serve;
  static uint64_t lease;
  void wifi_stop(void){
@@ -2344,36 +2312,35 @@ index a8a79a3..c9793a1 100644
      echo_cancel();
      ftp_stop();
      wifi_files(false,false,false);
-@@ -198,7 +203,8 @@ void wifi_poll(bool allowed){
+@@ -198,6 +202,7 @@ void wifi_poll(bool allowed){
          wifi_stop();
          return;
      }
--    if(!ready)return;
 +    if(video)poll80(connected);
-+    if(serial80||!ready)return;
+     if(!ready)return;
      cyw43_arch_poll();
      uint64_t now=time_us_64();
-     int link=cyw43_tcpip_link_status(&cyw43_state,CYW43_ITF_STA);
-@@ -222,9 +228,13 @@ void wifi_poll(bool allowed){
+@@ -222,9 +227,13 @@ void wifi_poll(bool allowed){
  }
  static void key(uint8_t c){
      if(connected){
 -        if(c==155)telnet_out((uint8_t[]){13,10},2);
 +        if(video)console_key(c);
-+        else if(c==155)telnet_out((uint8_t[]){13,10},serial80?1:2);
++        else if(c==155)telnet_out((uint8_t[]){13,10},2);
          else if(c>=28&&c<=31)telnet_out((uint8_t[]){27,'[',"ABDC"[c-28]},3);
          else{if(c==126)c=8;if(c==127)c=9;if(c<128)telnet_out(&c,1);}
 +        // Flush once per translated VGA Telnet key, including multi-byte arrows.
 +        // The stack owns queued data even if output is temporarily blocked.
-+        if(video && !serial80 && client && !tx_error)(void)tcp_output(client);
++        if(video && client && !tx_error)(void)tcp_output(client);
          return;
      }
      if(c==27){drop("RETURN CONNECT");editing=false;length=0;endpoint[0]=0;return;}
-@@ -249,12 +259,17 @@ bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
+@@ -249,12 +258,18 @@ bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
          for(unsigned i=0;line[i];i++)out[8+i]=(uint8_t)(line[i]-32);
          return true;
      }
-+    bool launch=!(tag&2)&&((arg>=21&&arg<=26)||arg==28||arg==29);
++    if(!(tag&2)&&(arg==22||arg==24||arg==29))return false;
++    bool launch=!(tag&2)&&(arg==21||arg==23||arg==25||arg==26||arg==28||arg==30);
 +    if(wifi_active && video && !(tag&2) && arg && arg!=display_cmd)return false;
 +    if(launch&&wifi_active&&(!video||display_cmd!=arg))return false;
      if(!wifi_active){
@@ -2384,7 +2351,7 @@ index a8a79a3..c9793a1 100644
          if(diag_pre||sample716(PRE))return false;
 -        wifi_start();wifi_active=true;last_tag=0;
 +        if(launch&&!begin80(arg))return false;
-+        if(!serial80&&!diagnostic80)wifi_start();
++        if(!diagnostic80)wifi_start();
 +        wifi_active=true;last_tag=0;
      }
      if(!(tag&2)&&((arg>=4&&arg<=6)||arg==11)){
@@ -2403,11 +2370,11 @@ index a8a79a3..c9793a1 100644
      else if(arg==6){mode=2;waiting_for_time=false;ntp_due=0;}
      else if(arg==3&&mode==2){want=true;cfg.sync=true;waiting_for_time=true;ntp_due=0;}
 -    else if(arg==4||arg==11){wide=arg==11;drop("RETURN CONNECT");mode=1;editing=false;length=0;endpoint[0]=0;}
-+    else if(launch||arg==4||arg==11){wide=launch||arg==11;drop("RETURN CONNECT");connected=serial80||diagnostic80;mode=1;editing=false;length=0;endpoint[0]=0;}
++    else if(launch||arg==4||arg==11){wide=launch||arg==11;drop("RETURN CONNECT");connected=diagnostic80;mode=1;editing=false;length=0;endpoint[0]=0;}
      else if(arg==5){mode=0;}
      if(!(tag&2)&&online&&!serve&&!mode&&diag_on==255&&(arg==0||arg==5))diag_on=sample716(ONLINE);
      out[3]=online;out[4]=connected;
-@@ -300,7 +315,16 @@ bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
+@@ -300,7 +315,15 @@ bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
          if(connected && !(tag&2) && arg==12)packed80=true;
          if(connected && !packed80)out[6]=console_scrolls();
      }
@@ -2417,7 +2384,6 @@ index a8a79a3..c9793a1 100644
 +        out[5]=8;
 +        char msg[41];
 +        if(diagnostic80)snprintf(msg,sizeof msg,"  HSYNC       GP%u",15u);
-+        else if(serial80)snprintf(msg,sizeof msg,"  SERIAL 9600 8N1     RX DROPS %u",rx_drops);
 +        else snprintf(msg,sizeof msg,"  TELNET  %.29s",*endpoint?endpoint:cfg.host);
 +        for(unsigned i=0;msg[i]&&i<40;i++)out[8+i]=msg[i]<96?msg[i]-32:msg[i];
 +    }

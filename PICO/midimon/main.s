@@ -3,7 +3,7 @@
 ; Upstream: https://github.com/ivop/midimuse/tree/c97d6200f2e80d2ec6dfe625739e0fe65f08b509/software/midimon
 ; Pico SIO transport and packet dispatch adaptation, December 2026.
 ; Original display list, character set, CIO macros, formatting routines and
-; lookup tables retained. No M: handler or direct POKEY serial access.
+; lookup tables retained. Uses the Pico MIDI interface.
 ;
     icl "cio.s"
 
@@ -130,7 +130,7 @@ packetloop
     jmp poll
 
 ; The Pico provides complete USB-MIDI packets. Dispatch per packet rather
-; than reconstructing a serial stream: no running-status ambiguity, no
+; than reconstructing a MIDI stream: no running-status ambiguity, no
 ; padding bytes, and real-time messages cannot split a channel event.
 packet
     ldx offset

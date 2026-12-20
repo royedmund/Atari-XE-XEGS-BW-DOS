@@ -19,7 +19,6 @@ flowchart TB
     P <--> S["SD · FatFs /TRANSFER"]
     P <--> N["TCP/IP · Telnet, FTP, time, ping"]
     P <--> V["VGA · music and terminal displays"]
-    P <--> U["UART · serial terminal"]
     P <--> M["USB MIDI · player, live input, sequencer, GAIA"]
     P --> R["RT1 · capabilities, ownership, clock, peaks"]
     R --> D
@@ -61,48 +60,75 @@ that playback, connection, patch capture or file creation has finished.
 | 42–46 | Recorder and sequencer | Transport requires active AXIOM mode |
 | 47–53 | GAIA jobs, profiles and instrument details | GAIA-capable firmware and suitable hardware |
 | 60–70, 77 | Network session, commands, keys and output | Wi-Fi build. Configure WIFI.CFG first |
-| 71–76 | VGA Telnet, serial terminals and tests | VGA build only |
+| 71, 73, 75–76 | VGA Telnet and tests | VGA build only |
 | 78 | Set and verify the BW-DOS clock | [TIMESYNC.COM](#timesynccom) owns WF1 until close |
 | 80–85 | VGA player screens, selection, VU and routing | VGA music build only |
-| 86–87 | ANSI colour Telnet and serial | [VGA 0.7.36](#ansi80-and-ansiser) |
+| 86, 88 | ANSI Telnet and RGB332 palette | [VGA terminal](#ansi80-and-vga256) |
 | 90–91 | Firmware preflight and status | [PICOUPD.COM](#picoupdcom) requires exclusive maintenance access |
 
 Start from idle. Use ID 2 for discovery. Byte 36 bits 0–3 advertise combined
 player, RX, Wi-Fi and GAIA respectively. Byte 37 bits 0–2 indicate MIDI active,
 Wi-Fi/session active and maintenance busy. The session bit also covers a VGA
-serial session. An unset bit means the operation cannot be assumed available.
+display session. An unset bit means the operation cannot be assumed available.
 The current mask does **not** identify every optional device or the VGA build.
 Use the installed build profile, check each response and handle rejection.
 On older firmware probe only at idle. A legacy dispatcher may close a session
 on an unknown command. ID 1 returns version bytes 4, 5 and 7. Use this for
 identification because some VGA screens retain an earlier hard-coded version.
 
-### ANSI80 and ANSISER
+### ANSI80 and VGA256
 
-VGA firmware 0.7.36 adds two exclusive WF1 launches using the same terminal
-lease and keyboard protocol as TERM80. No changes to IDs 71–77 are required.
+Use [RGB332 wiring](../experimental/VGA/wiring.md) for VGA 0.7.37.
+ID 86 retains the 0.7.36 WF1 interface. ID 88 is a local diagnostic
+requiring 0.7.37. IDs 72, 74 and 87 are retired and permanently reserved.
+Their old WF1 launches (22, 24, 29) return an error. Key bytes are unaffected.
 
 | ID | Binding | AUX1 | Transport |
 |---|---|---|---|
 | 86 | ansi_telnet | 28 | ANSI80.COM, Telnet with TTYPE ANSI and NAWS 80 × 25 |
-| 87 | ansi_serial | 29 | ANSISER.COM, UART1 GP4/GP5 at 9600 8N1 |
+| 88 | vga_palette | 30 | VGA256.COM, local 16 × 16 hardware chart |
 
 1. Start idle. Check the VGA build and version with ID 1. RT1 has no ANSI
    capability bit. Send one launch to $6D, command $71, AUX2 $58. The
    response is a 48-byte WF1 read. On rejection or missing mode 86 at byte
-   7, close with 62 and report unavailable. Older releases can use 71/72.
+   7, close with 62 and report unavailable. Older releases can use 71/73.
 2. The Pico owns parsing, font lookup, colour conversion, alternate screen,
    device replies and VGA scanout. The Atari sends host input and keys (77)
    and polls (60) inside the three-second lease. Alternate tag parity on
    every new request, including keys. Reuse the same tag for an OS retry.
    Check success and WF1 on each call. Byte 4 signals connection, byte 5
    selects the Atari status row (0–23) and bytes 8–47 carry its 40 cells.
-   UART can be connected without Wi-Fi. The VGA text never travels over SIO.
+   The VGA text never travels over SIO.
 3. On SELECT or failure, close with 62 and restore the Atari screen. After
    a timeout, return to idle before reconnecting. Never replay typed keys.
    There is no persistent terminal state.
 
-Native clients can bind `api.bind(a, 0x6000, 48, 'ansi_telnet', 'ansi_serial',
+ID 88 requires no network connection. The Pico checks D1 and claims the
+display, then draws all 256 codes. Byte 4 means the local session is ready.
+Poll 60 to maintain the lease. Close with 62 on exit, including error paths.
+Neither the screen nor the palette persists after close. The chart is
+read-only. No raw pixel data travels over SIO.
+
+The SDK helper `rgb332(r,g,b)` in pico_protocol.py takes unsigned byte
+components. The hardware code is `R | G<<3 | B<<6` after nearest rounding
+to 7, 7, 3 maxima respectively. Use SGR 38;2 or 48;2 on the Telnet host
+for RGB. Indexed SGR 38;5 and 48;5 use xterm indices, a different ordering.
+
+BASIC chart test with the SDK listing loaded. Hold SELECT to finish.
+
+```basic
+10 GOSUB 8000
+20 OP=88:GOSUB 8500
+30 IF ST<>1 THEN GOTO 80
+40 IF PEEK(B+7)<>86 THEN GOTO 80
+50 IF INT(PEEK(53279)/2)-2*INT(PEEK(53279)/4)=0 THEN GOTO 80
+60 OP=60:GOSUB 8500
+70 GOTO 30
+80 OP=62:GOSUB 8500
+90 END
+```
+
+Native clients can bind `api.bind(a, 0x6000, 48, 'ansi_telnet', 'vga_palette',
 'net_poll', 'terminal_key', 'net_close')`. The
 [6502 clients](../tools/build_term80.py) show the live keyboard loop.
 This BASIC probe opens and closes ANSI80 without logging in. Run it only
@@ -238,7 +264,7 @@ These are native FatFs calls. Existing BW-DOS volumes retain their own
 disk SIO device IDs and write protections. Arbitrary FAT paths, raw sectors
 and overwriting existing files are outside this application API.
 
-### Network, serial and VGA
+### Network and VGA
 
 Start with 65 for network status, 64 for Telnet, 70 for wide Telnet,
 66 for network time, 67 for FTP or 69 for ping. Use 61 for a join request,
@@ -255,11 +281,10 @@ with the same alternating low bit. Reuse a tag for an OS retry. The firmware
 caches the last tag/argument pair. BASIC toggles TG automatically. Native
 callers supply the low bit in X for each new request.
 
-71/73 start 80×25/30 VGA Telnet. 72/74 start the corresponding UART terminal
-at 9600 8N1. 75/76 start diagnostic screens. Verify byte 7 equals 86 on a VGA
+71/73 start 80×25/30 VGA Telnet. 75/76 start diagnostic screens. Verify byte 7 equals 86 on a VGA
 session. These are managed terminal sessions. The available TCP/IP operations
-do not expose arbitrary socket handles, and there is no transparent binary
-UART stream or arbitrary VGA framebuffer in this ABI. See the [terminal
+do not expose arbitrary socket handles, and there is no arbitrary
+VGA framebuffer in this ABI. See the [terminal
 guide](../experimental/VGA/terminal.md) and [Wi-Fi guide](wifi.md).
 
 80 opens the VGA music screen. 81 opens VGAMULTI and can send SC-55 setup
@@ -362,7 +387,7 @@ prepare the buffer before calling. Select only the routines you need.
    `python PICO/tests/test_realtime.py`. Test both firmware variants
    and verify a previous client against the new firmware before release.
 
-The CI contract locks the initial 60 descriptors and checks generated files,
+The CI contract locks the 58 surviving original descriptors and checks generated files,
 6502 calls and BASIC bridge bytes. It cannot certify every firmware handler
 or replace testing on an XEGS. Future revisions should retain historical
 fixtures and add new compatibility cases with each feature.

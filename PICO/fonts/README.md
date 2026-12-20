@@ -2,7 +2,7 @@
 
 The Pico 2 W uses `font_vt100.h` for text in all new VGA applications,
 beginning with the VGA728 firmware. The bitmap is shared by both terminal
-geometries, wired serial, VGA diagnostics, banners and the VGAPLAY/VGAMUSIC
+geometries, VGA diagnostics, banners and the VGAPLAY/VGAMUSIC
 music console. Atari composite graphics and fonts are unaffected.
 
 The original project glyphs in `vt100_7x9.txt` are drawn on a 7 by 9 matrix
@@ -16,8 +16,8 @@ and a separate underline scanline. DEC graphics have separately generated
 full-cell strokes so boxes join across the pixel boundaries.
 
 At 640 × 480, eight by sixteen cells give 80 × 30 without changing Pico
-video timings, PIO programs or framebuffer allocation. TERM80/SER80 retain
-their 80 × 25 terminal region and local banners; TERM30/SER30 use 80 × 30.
+video timings, PIO programs or framebuffer allocation. TERM80 and ANSI80 retain
+their 80 × 25 terminal region and local banners; TERM30 uses 80 × 30.
 
 ASCII 0x20–0x7E occupies indices 0–94; the DEC Special Graphics set for
 0x5F–0x7E occupies indices 95–126. Index 127 is a safe question mark.

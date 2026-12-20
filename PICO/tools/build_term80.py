@@ -6,10 +6,8 @@ import pico_protocol as api
 import pico_ui as ui
 from asm6502 import ASM,seg
 BASE,BUF,SCREEN,DL,CH,SHFLOK=0x4000,0x6000,0x8000,0x8400,0x2fc,0x2be
-CLIENTS=dict(zip(('TERM80','SER80','TERM30','SER30','VGATEST','VGAALT','ANSI80','ANSISER'),
-                 (71,72,73,74,75,76,86,87)))
+CLIENTS={'TERM80':71,'TERM30':73,'VGATEST':75,'VGAALT':76,'ANSI80':86,'VGA256':88}
 def build(name):
-    serial=name.startswith('SER') or name=='ANSISER'
     ansi=name.startswith('ANSI')
     diag=name.startswith('VGA')
     cmd=api.OPS[CLIENTS[name]][2]
@@ -64,7 +62,7 @@ def build(name):
     I(0xa2,39);L('copy');A(0xbd,BUF+8)
     L('store');A(0x9d,SCREEN);E(0xca);R(0x10,'copy');j('loop')
     L('error');js('close');js('clear')
-    panel.text(8,2,'ANSI NEEDS VGA FIRMWARE 0.7.36' if ansi else 'VGA UNAVAILABLE / CHECK FW 0.7.22')
+    panel.text(8,2,'VGA256 NEEDS RGB332 FW 0.7.37' if cmd==30 else 'ANSI NEEDS VGA FIRMWARE 0.7.36' if ansi else 'VGA UNAVAILABLE / CHECK FW 0.7.22')
     panel.text(10,2,'CHECK PINS AND FREE PIO / DMA')
     panel.text(15,2,'PRESS ANY KEY TO EXIT')
     put(CH,255);L('wait');A(0xad,CH);I(0xc9,255);R(0xf0,'wait');j('restore')
@@ -76,12 +74,11 @@ def build(name):
     L('clear');I(0xa2,0);I(0xa9,0);L('blank')
     for i in range(4):A(0x9d,SCREEN+256*i)
     E(0xe8);R(0xd0,'blank')
-    panel.text(0,0,ui.title(name+'  /  VGA','0.7.36' if ansi else '0.7.23'))
+    panel.text(0,0,ui.title(name+'  /  VGA','0.7.37' if cmd==30 else '0.7.36' if ansi else '0.7.23'))
     for row in (2,18):panel.text(row,0,bytes([128]*40))
     E(0x60)
     L('menu');js('clear')
     if diag:panel.text(5,2,"STARTING DISPLAY TEST")
-    elif serial:panel.text(5,2,'STARTING SERIAL  /  9600 8N1')
     else:
         panel.text(11,0,'HOST:PORT   /   RETURN FOR DEFAULT')
         panel.text(20,0,ui.options('ESC CLEAR    RETURN CONNECT'))
@@ -89,12 +86,12 @@ def build(name):
     E(0x60)
     L('dashboard');js('clear')
     panel.text(4,2,'SESSION     ONLINE')
-    panel.text(6,2,'DISPLAY     VGA PANEL   80 X '+('30' if cmd in (23,24) else '25'))
+    panel.text(6,2,'DISPLAY     VGA PANEL   80 X '+('30' if cmd==23 else '25'))
     if ansi:
         panel.text(10,2,'TERMINAL    ANSI COLOUR / PC BOXES')
         panel.text(16,2,'FONT        TERM80  8 X 16')
-    panel.text(12,2,'CHECK SYNC AND COLOUR BARS' if diag else 'KEYBOARD    ATARI XEGS')
-    panel.text(14,2,'VSYNC       GP14' if diag else 'RETURN      CR' if serial else 'RETURN      CR + LF')
+    panel.text(12,2,'CHECK 16 X 16 RGB332 COLOURS' if cmd==30 else 'CHECK SYNC AND COLOUR BARS' if diag else 'KEYBOARD    ATARI XEGS')
+    panel.text(14,2,'VSYNC       GP14' if diag else 'RETURN      CR + LF')
     panel.text(20,2,ui.options('SELECT DISCONNECT AND EXIT'))
     panel.text(22,2,'SONY CRT  /  SESSION CONTROL')
     E(0x60);panel.frame(0x14)

@@ -1,5 +1,6 @@
 #define HOST_VIDEO
 #include "vga.c"
+#include "decode_rgb.h"
 #include "console.h"
 #include <assert.h>
 #include <stdio.h>
@@ -7,7 +8,7 @@ bool vga_start(unsigned cmd){init_frame(cmd);return true;}
 void vga_stop(void){}
 void telnet_out(const uint8_t *p,unsigned n){(void)p;(void)n;}
 static unsigned pixel(unsigned x,unsigned y){
-    return (pixels[y][x/10]>>(3*(x%10)))&7;
+    return base_pixel(x,y);
 }
 static void feed(const char *s){while(*s)console_raw((uint8_t)*s++);}
 static void draw(void){
@@ -26,8 +27,8 @@ static void ppm(const char *path){
     FILE *f=fopen(path,"wb");assert(f);
     fprintf(f,"P6\n640 480\n255\n");
     for(unsigned y=0;y<480;y++)for(unsigned x=0;x<640;x++){
-        unsigned c=pixel(x,y);
-        uint8_t rgb[]={c&1?255:0,c&2?255:0,c&4?255:0};
+        unsigned c=raw_pixel(x,y);
+        uint8_t rgb[]={(c&7)*255/7,((c>>3)&7)*255/7,(c>>6)*85};
         assert(fwrite(rgb,1,sizeof rgb,f)==sizeof rgb);
     }
     assert(!fclose(f));
@@ -56,7 +57,7 @@ int main(int argc,char **argv){
         cell(3,col,g|128,2|(4<<3)|64);bitmap(3,col,g,2,4,true,true);
     }
     cell(29,79,'Z'-32,7);bitmap(29,79,'Z'-32,7,0,false,false);
-    for(unsigned y=480;y<525;y++)for(unsigned i=0;i<64;i++)assert(!pixels[y][i]);
+    for(unsigned y=480;y<525;y++)assert(!(syncs[y]&64));
     /* DEC graphics: verify exact joins across both cell axes. */
     for(unsigned i=0;i<80;i++)cell(1,i,95+'q'-'_',7);
     for(unsigned x=0;x<640;x++)assert(pixel(x,23)==7&&pixel(x,24)==7);
@@ -77,7 +78,7 @@ int main(int argc,char **argv){
     bitmap(2,2,'y'-32,2,0,false,false);
     bitmap(2,3,'P'-32,2,0,false,true);
     bitmap(2,4,95+'q'-'_',7,0,false,false);
-    for(unsigned mode=22;mode<=24;mode++){
+    for(unsigned mode=21;mode<=23;mode+=2){
         console_size80(mode>=23);init_frame(mode);
         feed("\033[?25l\033[36mQgy");
         draw();

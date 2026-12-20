@@ -42,7 +42,7 @@ Register new builders and regression scripts in build_pico_suite.py. Check scree
 | GAIAVIEW, GAIAEDIT, GAIALIB, GAIASTUD | `GraphicPanel` with standard font and heading band, original dual envelope/keyboard rasters |
 | PIANOTUT, SONGTUT, CHORDTUT | `GraphicPanel`, common font and rules, specialist keyboard/staff glyphs preserved |
 | PCSYNC, WIFISYNC, PICOUPD, WIFI/IPCONFIG/PING/FTP/NETTIME | Shared full-screen panels and common SIO service calls |
-| TELNET/TELNET80, TERM80/30, SER80/30, VGA diagnostics | Common title/control styling, preserve terminal screen codes and ROM font for text interoperability |
+| TELNET/TELNET80, TERM80/30, ANSI80, VGA diagnostics | Common title/control styling, preserve terminal screen codes and ROM font for text interoperability |
 | IMPORT2, IMPNEW, EXPORT2, XFERSYNC, TIMESYNC | BW-DOS console variant, retains E: editor and existing prompts |
 | RMTMIDI | Independent offline tracker with the shared font, inverse title/table header; does not yet send MIDI |
 | DARK, REBOOT, KALEIDO | Purpose-built palette toggle, reboot and graphics demo; no unnecessary panel |

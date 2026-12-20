@@ -34,7 +34,7 @@ MIDIMON.XEX. Rename it only after physical commissioning.
 ## What changed
 
 - The original M: handler at $6000, CIO concurrent mode and byte-by-byte
-  reads are removed. No legacy serial handler is installed.
+  reads are removed.
 - sio.s talks to the existing RXM! v1 protocol (device $6D, command $52,
   64-byte reply; AUX1 0 discovery, 1 polling, 2 discard/stop).
   Firmware 0.4.2 introduced this protocol; later compatible versions can
@@ -42,7 +42,7 @@ MIDIMON.XEX. Rename it only after physical commissioning.
 - Each USB-MIDI event has a CIN and up to three actual bytes. Dispatch
   complete packets, not padding or guessed running status. Note On with
   zero velocity is presented as OFF. System exclusive data are shown in
-  packet-sized hexadecimal groups rather than an unbounded serial line.
+  packet-sized hexadecimal groups rather than an unbounded line.
   Active sensing and clock toggle the original indicators without scrolling.
 - ESC stops capture and returns via RTS after restoring a standard E:
   screen, font and colour settings. R discards queued events. A lost or
