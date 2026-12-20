@@ -1,5 +1,7 @@
 # PICO real-time bus (RT1) — development firmware
 
+[Atari ↔ Pico programming guide and BASIC SDK](protocol.md)
+
 The Atari remains the user interface and SIO bus master. MIDI timing, USB MIDI
 transport, SMF parsing/streaming, program and drum routing, velocity sampling,
 live receive buffering, MIDI thru, sequence recording/replay and GAIA SysEx

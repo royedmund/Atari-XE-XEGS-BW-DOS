@@ -1,5 +1,7 @@
 # Pico 2 W for BW-DOS
 
+[Atari ↔ Pico programming guide and BASIC SDK](docs/protocol.md)
+
 [Build and install](../README.md#build-a-clean-pico-2-w-release) · [Wiring](docs/hardware-wiring.md) · [Wi-Fi and Telnet](docs/wifi.md) · [Windows transfers](docs/windows-transfer.md) · [Update firmware](docs/pcsync-update.md)
 
 The Atari uses SIO for disks and coprocessor commands. The Pico handles microSD storage, USB-MIDI and network traffic. Windows connects only over Wi-Fi. Keep the physical card and offline image manager available for recovery.

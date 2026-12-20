@@ -7,9 +7,18 @@ class Wire(NamedTuple):
     length: int
     magic: bytes
     timeout: int = 2
+    direction: int = 0x40
 
 
 WIRES = {
+    'sd_status': Wire(0x60,8,b'XFER\x01\x80',5),
+    'sd_open_read': Wire(0x61,13,b'',5,0x80),
+    'sd_read': Wire(0x62,130,b'',5),
+    'sd_create': Wire(0x63,13,b'',5,0x80),
+    'sd_write': Wire(0x64,130,b'',5,0x80),
+    'sd_finish': Wire(0x65,8,b'XFER\x01\x80',5),
+    'sd_list': Wire(0x67,18,b'',5),
+    'vu16': Wire(0x56,24,b'VU16',4),
     'fw_check': Wire(0x46,16,b'FWUP\x01',5),
     'fw_write': Wire(0x47,16,b'FWUP\x01',5),
     'fw_status': Wire(0x48,16,b'FWUP\x01',5),
@@ -94,12 +103,13 @@ def emit(a, label, service, dst, low=None, high=0, state=None, transport=None):
         I(0xa9,0)
         E(0x60)
         L(label+'_ok')
+    if transport and wire.direction!=0x40:raise ValueError("shared transport is read-only")
     if transport:
         put(0x302,wire.command)
         put(0x308,wire.length)
         A(0x20,transport)
     else:
-        for off,v in enumerate((0x6d,1,wire.command,0x40,dst&255,dst>>8,
+        for off,v in enumerate((0x6d,1,wire.command,wire.direction,dst&255,dst>>8,
                                 wire.timeout,0,wire.length,0)):
             put(0x300+off,v)
         A(0x20,0xe459)
@@ -110,7 +120,11 @@ def emit(a, label, service, dst, low=None, high=0, state=None, transport=None):
         R(branch,bad)
     check(0x303,1)
     for i,v in enumerate(wire.magic):check(dst+i,v)
-    if service=='midi':
+    if service=='sd_read':
+        check(dst,129,0xb0)
+        check(dst+1,0)
+    elif service=='sd_list':check(dst,3,0xb0)
+    elif service=='midi':
         check(dst+6,7,0xb0)
         check(dst+7,129,0xb0)
     elif service=='realtime':

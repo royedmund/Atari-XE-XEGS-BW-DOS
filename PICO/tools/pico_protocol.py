@@ -1,0 +1,170 @@
+"""PICO Bus application ABI 1. Stable IDs also select Atari BASIC calls."""
+from pathlib import Path
+import argparse
+import json
+from asm6502 import ASM
+import pico_bus as bus
+
+ROOT=Path(__file__).resolve().parents[1]
+# id, public name, wire, AUX1, AUX2. A/X are caller bytes. Tags use X bit 0.
+OPS={}
+def add(i,name,wire,lo=0,hi=0):
+    if i in OPS or any(row[0]==name for row in OPS.values()):raise ValueError(name)
+    OPS[i]=(name,wire,lo,hi)
+
+for i,name in [(1,'identify'),(2,'rt_discover'),(3,'usb_status'),
+               (30,'midi_input'),(31,'midi_poll'),(32,'midi_release'),
+               (33,'midi_piano'),(34,'midi_axiom'),(35,'midi_directory'),
+               (36,'midi_select'),(37,'midi_play'),(38,'midi_stop'),
+               (39,'midi_status'),(40,'midi_peaks'),(41,'midi_play_no_drums'),
+               (42,'seq_status'),(43,'seq_stop'),(44,'seq_play'),
+               (45,'seq_loop'),(46,'seq_record'),(47,'gaia_poll'),
+               (48,'gaia_identify'),(49,'gaia_capture'),(50,'profile_current'),
+               (51,'gaia_version'),(52,'profile_select')]:
+    w,l,h=bus.CALLS[name]
+    add(i,name,w,'A' if l is None else l,'X' if h is None else h)
+add(4,'rt_player','realtime',1)
+for i,name in enumerate(('sd_status','sd_open_read','sd_read','sd_create','sd_write',
+                         'sd_abort','sd_commit','sd_list'),10):
+    block=i in (12,14,17)
+    add(i,name,'sd_finish' if i in (15,16) else name,'A' if block else int(i==16),'X' if block else 0)
+add(53,'channel_info','metadata','A')
+for i,(name,arg) in enumerate([('net_poll',0),('net_join',1),('net_close',2),
+        ('time_sync',3),('telnet',4),('net_status',5),('net_time',6),
+        ('ftp',8),('ftp_download',9),('ping',10),('telnet80',11),
+        ('vga_telnet25',21),('vga_serial25',22),('vga_telnet30',23),
+        ('vga_serial30',24),('vga_test',25),('vga_alt',26)],60):
+    add(i,name,'wifi',arg,'tag')
+add(77,'terminal_key','wifi','A','key')
+add(80,'vga_music','metadata',88,250)
+add(81,'vga_multi','metadata',91,250)
+add(82,'vga_close','metadata',0,251)
+add(83,'vga_select','metadata','A',252)
+add(84,'vga_meters','vu16',27)
+add(85,'vga_route','metadata','A',249)
+OPS=dict(sorted(OPS.items()))
+
+def registry():
+    rows=[]
+    for i,(name,w,l,h) in OPS.items():
+        wire=bus.WIRES[w]
+        rows.append(dict(id=i,name=name,command=wire.command,aux1=l,aux2=h,
+                         direction=wire.direction,length=wire.length,
+                         timeout=wire.timeout,magic=wire.magic.hex()))
+    return rows
+
+def bind(a,dst,capacity,*names):
+    """Emit selected JSR targets. A=low or data, X=high or WF1 parity."""
+    by_name={n:(w,l,h) for n,w,l,h in OPS.values()}
+    for name in names:
+        w,l,h=by_name[name]
+        if capacity<bus.WIRES[w].length:raise ValueError('short buffer: '+name)
+        label='api_'+name
+        if h in ('tag','key'):
+            a.label(label)
+            a.e(0x48,0x8a,0x29,1,0x09,90 if h=='key' else 88,0xaa,0x68)
+            label+='_wire'
+            h='X'
+        bus.emit(a,label,w,dst,None if l=='A' else l,None if h=='X' else h)
+
+def usr():
+    # USR(ADR(C$),ADR(B$),command,direction,length,timeout,aux16)
+    # Position-independent. No page 6 or private zero-page allocation.
+    a=ASM(0);E=a.e;I=a.i;A=a.a
+    E(0xd8,0x68);I(0xc9,6);a.r(0xf0,'ok')
+    E(0xaa);a.r(0xf0,'invalid')
+    a.label('drop');E(0x68,0x68,0xca);a.r(0xd0,'drop')
+    a.label('invalid');I(0xa9,0);a.r(0xf0,'result')
+    a.label('ok')
+    for offset,value in [(0,109),(1,1),(7,0),(9,0)]:
+        I(0xa9,value);A(0x8d,0x300+offset)
+    for high,low in [(5,4),(None,2),(None,3),(None,8),(None,6),(11,10)]:
+        E(0x68)
+        if high is not None:A(0x8d,0x300+high)
+        E(0x68);A(0x8d,0x300+low)
+    A(0x20,0xe459);E(0xd8);A(0xad,0x303)
+    a.label('result');E(0x85,0xd4,0xa9,0,0x85,0xd5,0x60)
+    return a.finish()
+
+def basic():
+    code=usr()
+    lines=['10 REM PICO BUS 1 - READ ONLY DEMO',
+        '20 GOSUB 8000','30 OP=1:GOSUB 8500','40 IF ST<>1 THEN PRINT "SIO ";ST:END',
+        '50 PRINT "FW ";PEEK(B+4);".";PEEK(B+5);".";PEEK(B+7)',
+        '60 OP=2:GOSUB 8500','70 IF ST<>1 THEN PRINT "RT1 UNAVAILABLE":END',
+        '80 PRINT "CAPS ";PEEK(B+36);" FLAGS ";PEEK(B+37)','90 END',
+        '8000 DIM C$('+str(len(code))+'),B$(130),D$('+str(14*(max(OPS)+1))+')',
+        '8010 RESTORE 9000:FOR J=1 TO '+str(len(code)),
+        '8020 READ V:C$(J)=CHR$(V):NEXT J',
+        '8030 B$(130)=CHR$(0):B=ADR(B$):FOR J=0 TO 129:POKE B+J,0:NEXT J',
+        '8032 D$('+str(14*(max(OPS)+1))+')=CHR$(0):DP=ADR(D$)',
+        '8033 FOR J=0 TO '+str(max(OPS))+':POKE DP+14*J,0:NEXT J',
+        '8034 RESTORE 10000','8036 READ ID:IF ID=0 THEN GOTO 8048',
+        '8038 P=DP+14*ID:FOR J=0 TO 6:READ V:POKE P+J,V:NEXT J',
+        '8040 ML=PEEK(P+6):IF ML=0 THEN GOTO 8036',
+        '8042 FOR J=1 TO ML:READ V:POKE P+6+J,V:NEXT J:GOTO 8036',
+        '8048 AL=0:AH=0:TG=0:RETURN',
+        '8500 ST=0:IF AL<0 OR AL>255 OR AH<0 OR AH>255 THEN RETURN',
+        '8502 IF INT(AL)<>AL OR INT(AH)<>AH THEN RETURN',
+        '8504 IF OP=36 AND AL=0 THEN RETURN',
+        '8506 IF (OP=35 OR OP=36) AND AL>64 THEN RETURN',
+        '8510 IF OP<1 OR OP>'+str(max(OPS))+' OR INT(OP)<>OP THEN RETURN',
+        '8512 P=DP+14*OP:CM=PEEK(P):IF CM=0 THEN RETURN',
+        '8514 DR=PEEK(P+1):NB=PEEK(P+2):TM=PEEK(P+3)',
+        '8516 LO=PEEK(P+4):HI=PEEK(P+5):ML=PEEK(P+6)',
+        '8540 IF LO=255 THEN LO=AL','8542 IF HI=255 AND CM<>113 THEN HI=AH',
+        '8544 IF HI=254 AND CM=113 THEN HI=88+TG',
+        '8546 IF HI=253 AND CM=113 THEN HI=90+TG',
+        '8550 ST=USR(ADR(C$),B,CM,DR,NB,TM,LO+256*HI)',
+        '8552 IF CM=113 THEN TG=1-TG','8554 IF ST<>1 THEN RETURN','8556 IF ML=0 THEN GOTO 8582',
+        '8560 FOR J=0 TO ML-1:IF PEEK(B+J)<>PEEK(P+7+J) THEN ST=0',
+        '8570 NEXT J:IF ST<>1 THEN RETURN',
+        '8580 IF CM=115 AND PEEK(B+38)<>LO THEN ST=0',
+        '8582 IF CM=98 AND (PEEK(B)>128 OR PEEK(B+1)<>0) THEN ST=0',
+        '8584 IF CM=82 AND (PEEK(B+6)>6 OR PEEK(B+7)>128) THEN ST=0',
+        '8586 IF CM=115 AND PEEK(B+34)>20 THEN ST=0',
+        '8588 IF CM=103 AND PEEK(B)>2 THEN ST=0',
+        '8590 RETURN']
+    def data(no,values):lines.append(str(no)+' DATA '+','.join(map(str,values)))
+    for i in range(0,len(code),12):data(9000+i,code[i:i+12])
+    for r in registry():
+        sig=bytes.fromhex(r['magic'])
+        if len(sig)>7 or r['aux1']==255 or r['aux2']==255 or (r['command']==113 and r['aux2'] in (253,254)):
+            raise ValueError('BASIC descriptor overflow')
+        data(10000+10*r['id'],[r['id'],r['command'],r['direction'],r['length'],r['timeout'],
+            255 if r['aux1']=='A' else r['aux1'],{'X':255,'tag':254,'key':253}.get(r['aux2'],r['aux2']),len(sig),*sig])
+    data(19990,[0]*8)
+    assert all(len(line)<110 for line in lines)
+    return '\n'.join(lines)+'\n'
+
+def reference():
+    lines=['# PICO Bus 1 operation catalogue','','Generated by `PICO/tools/pico_protocol.py`. See the [programming guide](protocol.md) for usage, ownership and payload layouts.','','| ID | Name | CMD | AUX1 | AUX2 | SIO | Bytes | Timeout | Prefix (hex) |','|---:|---|---|---|---|---|---:|---:|---|']
+    for r in registry():
+        lines.append('| {id} | `{name}` | `${command:02X}` | {aux1} | {aux2} | {rw} | {length} | {timeout} | {sig} |'.format(**r,rw='read' if r['direction']==64 else 'write',sig=r['magic'] or '—'))
+    return '\n'.join(lines)+'\n'
+
+def generate(check=False,out=None):
+    listing=basic()
+    files={'docs/protocol-calls.md':reference().encode(),
+           'sdk/bus-v1.json':(json.dumps(registry(),indent=2)+'\n').encode(),
+           'sdk/PICOBUS.LST':listing.replace('\n','\x9b').encode('latin1'),
+           'sdk/picobus.bas.txt':listing.encode()}
+    if out is not None:
+        base='https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/blob/main/PICO/'
+        for doc in ('protocol.md','pico-bus.md','realtime-bus.md'):
+            text=(ROOT/'docs'/doc).read_text(encoding='utf-8')
+            text=text.replace('](../sdk/','](').replace('](../',']('+base)
+            for name in ('wifi.md',):
+                text=text.replace(']('+name+')',']('+base+'docs/'+name+')')
+            files['docs/'+doc]=text.encode()
+    for n,data in files.items():
+        path=ROOT/n if out is None else out/Path(n).name
+        if check:
+            actual=path.read_bytes()
+            if not n.endswith('.LST'):actual=actual.replace(b'\r\n',b'\n')
+            if actual!=data:raise ValueError('Regenerate '+n)
+        else:
+            path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(data)
+if __name__=='__main__':
+    p=argparse.ArgumentParser();p.add_argument('--check',action='store_true')
+    p.add_argument('--out',type=Path);args=p.parse_args();generate(args.check,args.out)

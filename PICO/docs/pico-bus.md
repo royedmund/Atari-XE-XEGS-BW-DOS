@@ -1,5 +1,7 @@
 # PICO Bus 1.1
 
+[Atari ↔ Pico programming guide and BASIC SDK](protocol.md)
+
 The additive [RT1 protocol](realtime-bus.md) combines player clock and meters and exposes non-intrusive service discovery. Legacy operation layouts below remain unchanged.
 
 PICO Bus generates 6502 subroutines for the Pico 2 W. Link only the calls your program uses.

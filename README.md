@@ -28,6 +28,16 @@ An Atari SIO coprocessor for BW-DOS storage, USB-MIDI, Wi-Fi file transfer and d
 
 Back up your SD card and PICOHD.IMG. Choose the build matching your hardware and applications. Install a newer ATARISIO.UPD from the physical SD card's /UPDATE directory using D2:>TOOLS>PICOUPD. Keep your existing image and settings. [Update and recovery procedure](PICO/docs/pcsync-update.md).
 
+## Atari ↔ Pico development interface
+
+[Programming guide and protocol diagram](PICO/docs/protocol.md) · [60 operation IDs](PICO/docs/protocol-calls.md) · [Atari BASIC demo](PICO/sdk/PICOBUS.LST) · [JSON registry](PICO/sdk/bus-v1.json)
+
+Native 6502 and Atari BASIC clients share the PICO Bus v1 application interface.
+The Atari initiates SIO calls and the Pico performs the requested work. The
+SDK covers native SD transfers, network services, VGA and serial terminals,
+MIDI input and playback, sequence control and GAIA jobs. The native UI
+workflow packages the BASIC listing and catalogue in the SDK directory.
+
 ## Common Atari application design and Pico real-time bus
 
 The JUKEBOX interface is the reference for the native Atari applications:

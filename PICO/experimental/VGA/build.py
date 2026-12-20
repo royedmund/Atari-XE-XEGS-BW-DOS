@@ -7,7 +7,6 @@ from asm6502 import ASM,seg
 from vgaplay import STATES
 from midi_profiles import load,record
 BUF,DL,BARS,FONT,CH,RTC=0x7000,0x7300,0x7400,0x8800,0x2fc,20
-bus.WIRES['vu16']=bus.Wire(0x56,24,b'VU16',4)
 COLS=[5*(c//2)+2*(c%2) for c in range(16)]
 
 def display():
