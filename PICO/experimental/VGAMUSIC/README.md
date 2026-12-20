@@ -1,5 +1,8 @@
 # VGAMUSIC.COM · Pico 2 W trial 0.7.27
 
+**0.7.30:** [Global random playback kit](../VGARANDOM/README.md) selects folders and tracks across the SD MIDI tree; use its matched clients and firmware.
+
+
 **0.7.29 update:** the [combined VGAMULTI kit](../VGAMULTI/README.md)
 adds the white-on-blue status bars and blue headings to VGAMUSIC.
 Use its matching firmware; the VGAMUSIC.COM client remains unchanged.

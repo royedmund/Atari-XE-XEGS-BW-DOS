@@ -1,5 +1,8 @@
 # VGAMULTI.COM — multi-module VGA player (Pico 2 W trial 0.7.29)
 
+**0.7.30:** [Global random playback kit](../VGARANDOM/README.md) selects folders and tracks across the SD MIDI tree; use its matched clients and firmware.
+
+
 [Build and download the matched firmware and clients](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vga-multi.yml).
 
 VGAMULTI adds a live source-channel routing table to the VGAMUSIC dual-screen

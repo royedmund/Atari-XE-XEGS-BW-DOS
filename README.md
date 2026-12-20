@@ -81,6 +81,12 @@ writes. Use the backed-up image if recovery is required.
 
 The [shared font source](PICO/fonts/README.md) uses original VT100-style 7 × 9 dot-matrix artwork and a simulated dot stretcher adapted to 8 × 16 VGA cells. New VGA applications share this bitmap. 0.7.28 preserves the 0.7.27 music and VT102 features, screen geometry and existing Atari clients.
 
+### Global random play · VGAMUSIC and VGAMULTI (0.7.30 trial)
+
+[Random playback, installation and test instructions](PICO/experimental/VGARANDOM/README.md) · [Build and download the matched kit](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vga-random.yml)
+
+With R enabled, Play and automatic advance choose a random nonempty folder anywhere in the supported SD MIDI tree, then a random track within that folder. Root and nested MIDI paths are included. The Pico performs an incremental search, avoiding the immediately previous track when another exists. Random runs until Stop; disable R for ordinary sequential playback.
+
 ### VGAMULTI · multi-module VGA MIDI jukebox (0.7.29 trial)
 
 [VGAMULTI.COM, routing controls and wiring](PICO/experimental/VGAMULTI/README.md) · [Build and download](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vga-multi.yml)

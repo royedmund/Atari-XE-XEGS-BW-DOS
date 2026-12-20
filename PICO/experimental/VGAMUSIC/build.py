@@ -36,7 +36,7 @@ def display():
         font[8*i:8*i+8]=bytes([0]+[bits]*6+[0])
     return seg(DL,dl)+seg(BARS,bytes(920)+labels)+seg(FONT,font)
 
-def build(multi=False):
+def build(multi=False,tree_random=False):
     a=ASM(0x4000)
     L,E,A,I=a.label,a.e,a.a,a.i
     def ld(v):A(0xad,v)
@@ -63,7 +63,7 @@ def build(multi=False):
     for i,v in enumerate(regs):ld(v);A(0x8d,'saved',i)
     call('levels');I(0xc9,1);ne('upgrade')
     ld(BUF+7);case(2,'busy');ld(BUF+4);case(3,'busy');case(1,'busy')
-    I(0xa9,87 if multi else 86);I(0xa2,250);call('vga');I(0xc9,1);ne('upgrade')
+    I(0xa9,(89 if multi else 88) if tree_random else (87 if multi else 86));I(0xa2,250);call('vga');I(0xc9,1);ne('upgrade')
     put(0x22f,0);call('frame')
     for v,n in [(0x230,0),(0x231,DL>>8),(0x2f3,2),(0x2f4,FONT>>8),
                 (0x2c4,0xca),(0x2c5,0x1e),(0x2c6,0),(0x2c7,0x38),(0x2c8,0),(CH,255)]:
@@ -78,11 +78,17 @@ def build(multi=False):
     L('folders');put('view',1);cmd(3);go('read')
     L('tracks');put('view',0);cmd(2)
     L('read');ld(BUF+5);st('count');ld(BUF+7);I(0x29,2);st('child')
-    put('idx',0);put('pos',0);put('errors',0)
+    put('idx',0);put('pos',0)
+    if tree_random:ld('phase');case(5,'fetch')
+    put('errors',0)
     L('fetch');ld('idx');A(0xcd,'count');eq('loaded');E(0x18);I(0x69,1);call('catalog');checkdir()
     A(0xae,'idx');E(0x8a);A(0x9d,'order');inc('idx');go('fetch')
-    L('loaded');ld('count');eq('empty')
-    ld('view');ne('pick');ld('random');eq('ready');call('mix')
+    L('loaded')
+    if tree_random:
+        ld('phase');case(5,'random_ready')
+    ld('count');eq('empty')
+    ld('view');ne('pick')
+    if not tree_random:ld('random');eq('ready');call('mix')
     L('ready');status('READY');go('draw')
     L('pick');status('CHOOSE FOLDER');go('draw')
     L('empty');status('NO MIDI FILES');ld('view');eq('draw');status('NO FOLDERS')
@@ -102,6 +108,7 @@ def build(multi=False):
     else:
         for k,n in zip([31,30,26,24,29],[1,2,3,4,8]):case(k,'dev'+str(n))
     L('poll');ld('phase');eq('main');case(4,'wait')
+    if tree_random:case(5,'random_poll');case(6,'choose_track')
     call('levels');require();ld('phase');case(1,'choose');case(2,'launch')
 
     ld(BUF+4);case(6,'bad');case(4,'done');I(0xc9,3);ne('stop')
@@ -109,16 +116,35 @@ def build(multi=False):
     L('browse');ld('phase');ne('poll');ld('child');ne('parent');ld('view');ne('tracks');go('folders')
     L('up');ld('phase');ne('poll');ld('child');eq('main')
     L('parent');cmd(5);go('folders')
-    L('prev');ld('count');eq('main');ld('pos');ne('back');ld('count');st('pos')
+    L('prev')
+    if tree_random:ld('phase');case(5,'poll');case(6,'poll')
+    ld('count');eq('main');ld('pos');ne('back');ld('count');st('pos')
     L('back');A(0xce,'pos');go('change')
-    L('next');ld('count');eq('main');inc('pos');ld('pos');A(0xcd,'count');ne('change');put('pos',0)
+    L('next')
+    if tree_random:ld('phase');case(5,'poll');case(6,'poll')
+    ld('count');eq('main');inc('pos');ld('pos');A(0xcd,'count');ne('change');put('pos',0)
     L('change');put('errors',0);ld('phase');ne('request');go('draw')
-    L('play');ld('count');eq('main');ld('phase');ne('poll');ld('view');eq('begin')
+    L('play')
+    if tree_random:ld('phase');ne('poll');ld('random');ne('begin')
+    ld('count');eq('main');ld('phase');ne('poll');ld('view');eq('begin')
     put('op',4);ld('selected');E(0x18);I(0x69,1);call('catalog');checkdir();go('tracks')
     L('begin');put('errors',0)
     L('request');call('pico_midi_stop');require();call('clear');put('phase',1);status('LOADING');go('draw')
     L('choose');ld(BUF+7);case(2,'main');ld(BUF+4);case(1,'main');case(3,'main')
+    if tree_random:
+        ld('random');ne('random_start')
+        L('choose_track')
     ld('selected');E(0x18);I(0x69,1);call('select');require();put('phase',2);go('main')
+    if tree_random:
+        # D/6 start and short polling batches. Key loop remains responsive.
+        L('random_start');put('phase',5);put('state_v',14);put('op',6);I(0xa9,0);call('catalog');require();go('random_reply')
+        L('random_poll');put('op',6);I(0xa9,1);call('catalog');require()
+        L('random_reply');ld(BUF+4);case(6,'main');case(7,'random_empty');I(0xc9,0);ne('random_error')
+        ld(BUF+6);eq('random_error');E(0x38);I(0xe9,1);A(0xcd,BUF+5);br(0xb0,'random_error');st('random_pos')
+        go('tracks')
+        L('random_ready');ld('random_pos');st('pos');put('phase',6);status('LOADING');go('draw')
+        L('random_empty');put('phase',0);status('NO MIDI FILES');go('main')
+        L('random_error');put('phase',0);put('count',0);status('FILE ERROR');go('main')
     L('launch');ld(BUF+4);case(6,'bad');I(0xc9,2);ne('main');ld(BUF+7);case(1,'send');case(3,'send');status('WAITING FOR USB');go('main')
     if multi:
         L('send');ld('route_mode');A(0x0d,'mute');I(0x09,84);call('routed')
@@ -130,30 +156,41 @@ def build(multi=False):
 
     go('main')
     L('done');call('clear');ld(BUF+7);I(0xc9,3);ne('main');status('FINISHED')
-    L('advance');inc('pos');ld('pos');A(0xcd,'count');br(0x90,'request');ld('loop');ne('wrap')
+    L('advance')
+    if tree_random:ld('random');ne('request')
+    inc('pos');ld('pos');A(0xcd,'count');br(0x90,'request');ld('loop');ne('wrap')
     A(0xce,'pos');put('phase',0);go('main')
     L('wrap');put('pos',0);go('request')
     L('bad');call('clear');put('phase',0);ld(BUF+5);case(4,'usb');case(1,'file');case(2,'size')
     status('MIDI FORMAT ERR');go('maybe')
     L('file');status('FILE ERROR');go('maybe')
     L('size');status('SIZE ERROR')
-    L('maybe');ld('skip');eq('main');inc('errors');ld('errors');A(0xcd,'count');br(0xb0,'main')
+    L('maybe');ld('skip');eq('main');inc('errors')
+    if tree_random:
+        ld('random');eq('local_limit');ld('errors');I(0xc9,8);br(0xb0,'main');go('delay')
+        L('local_limit')
+    ld('errors');A(0xcd,'count');br(0xb0,'main')
+    if tree_random:L('delay')
     put('phase',4);ld(0x62);eq('ntsc');I(0xa9,250);go('deadline')
     L('ntsc');I(0xa9,44)
     L('deadline');E(0x18);A(0x6d,RTC);st('lo');ld(0x62);E(0x49,1);I(0x29,1);A(0x6d,RTC-1);st('hi');go('main')
     L('wait');ld(RTC);E(0x38);A(0xed,'lo');ld(RTC-1);A(0xed,'hi');br(0x30,'main');go('advance')
     L('usb');status('USB ERROR');go('main')
     L('stop');ld('phase');eq('main');call('pico_midi_stop');require();put('phase',0);status('STOPPED');call('clear');go('main')
-    # The play order is a permutation. Toggle random without losing the current item.
-    L('randkey');ld('view');ne('poll');ld('count');eq('poll');toggle('random');eq('sorted')
-    call('mix');go('poll')
-    L('sorted');ld('selected');st('pos');I(0xa2,63);L('linear');E(0x8a);A(0x9d,'order');E(0xca);a.r(0x10,'linear');go('poll')
-    L('mix');A(0xae,'pos');ld('order');E(0x48);A(0xbd,'order');st('order');E(0x68);A(0x9d,'order');put('pos',0)
-    A(0xae,'count');E(0xca);L('shuffle');I(0xe0,2);br(0x90,'mixed')
-    ld(0xd20a);I(0x29,63);A(0x8e,'limit')
-    L('mod');A(0xcd,'limit');a.r(0x90,'swap');A(0xed,'limit');go('mod')
-    L('swap');E(0xa8,0xc8);A(0xbd,'order');E(0x48);A(0xb9,'order');A(0x9d,'order');E(0x68);A(0x99,'order');E(0xca);go('shuffle')
-    L('mixed');ret()
+    if tree_random:
+        L('randkey');ld('phase');case(5,'poll');case(6,'poll')
+        toggle('random');go('poll')
+    else:
+        # The play order is a permutation. Toggle random without losing the current item.
+        L('randkey');ld('view');ne('poll');ld('count');eq('poll');toggle('random');eq('sorted')
+        call('mix');go('poll')
+        L('sorted');ld('selected');st('pos');I(0xa2,63);L('linear');E(0x8a);A(0x9d,'order');E(0xca);a.r(0x10,'linear');go('poll')
+        L('mix');A(0xae,'pos');ld('order');E(0x48);A(0xbd,'order');st('order');E(0x68);A(0x9d,'order');put('pos',0)
+        A(0xae,'count');E(0xca);L('shuffle');I(0xe0,2);br(0x90,'mixed')
+        ld(0xd20a);I(0x29,63);A(0x8e,'limit')
+        L('mod');A(0xcd,'limit');a.r(0x90,'swap');A(0xed,'limit');go('mod')
+        L('swap');E(0xa8,0xc8);A(0xbd,'order');E(0x48);A(0xb9,'order');A(0x9d,'order');E(0x68);A(0x99,'order');E(0xca);go('shuffle')
+        L('mixed');ret()
     L('loopkey');toggle('loop');go('poll')
     L('skipkey');toggle('skip');eq('nos');go('poll')
     L('nos');ld('phase');case(4,'stop');go('poll')
@@ -227,6 +264,7 @@ def build(multi=False):
     L('saved');E(*bytes(len(regs)));L('order');E(*range(64))
     for v in 'view child count pos idx selected errors phase mute lo hi op loop random skip limit state_v index'.split():
         L(v);E(int(v=='skip'))
+    if tree_random:L('random_pos');E(0)
     if multi:
         L('route_mode');E(0);L('route_cursor');E(0)
     L('previous_v');E(255)
@@ -246,6 +284,6 @@ def build(multi=False):
 
 if __name__=='__main__':
     multi='--multi' in sys.argv
-    data,_=build(multi=multi)
+    data,_=build(multi=multi,tree_random="--tree-random" in sys.argv)
     Path(sys.argv[1]).write_bytes(data)
     print('VGAMULTI' if multi else 'VGAMUSIC',len(data))
