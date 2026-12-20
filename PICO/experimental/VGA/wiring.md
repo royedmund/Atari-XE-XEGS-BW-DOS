@@ -41,11 +41,13 @@ White may look dim and slightly warm. If the board shunts are absent
 the same estimates are 0.69 V and 0.61 V. Verify the fitted circuit.
 Do not bypass the ladder, add 5 V or remove parts to increase brightness.
 
+GFX1 graphics firmware 0.7.38 uses exactly the same wiring.
+
 ## Commissioning
 
 1. Back up the card and existing image. With both devices off, wire the
    new header. Do not launch VGA with a mismatched build. Use Atari
-   composite and PICOUPD to install the matching 0.7.37 ATARISIO.UPD
+   composite and PICOUPD to install the matching RGB332 ATARISIO.UPD (0.7.37 or newer)
    on a compatible earlier A/B installation. Check the firmware ID.
 2. Copy VGA256.COM and ANSI80.COM to D2:>COMMS or use the clean image on
    a spare card. Never overwrite an image containing your work.

@@ -724,10 +724,10 @@ index 504aba5..b03989d 100644
 +
 +void mp_random_reply(unsigned op,uint8_t r[40]);
 diff --git a/PICO/firmware/sio_update_main.c b/PICO/firmware/sio_update_main.c
-index 330a298..d3016a0 100644
+index 330a298..ed19d32 100644
 --- a/PICO/firmware/sio_update_main.c
 +++ b/PICO/firmware/sio_update_main.c
-@@ -21,6 +21,10 @@
+@@ -21,6 +21,11 @@
  #endif
  #ifdef ATARI_SD_PLAYER
  #include "sd_player.h"
@@ -735,10 +735,11 @@ index 330a298..d3016a0 100644
 +static MusicMeters music;
 +static uint64_t clock_due;
 +#include "vga.h"
++#include "hardware/structs/uart.h"
  #endif
  #endif
  #ifdef ATARI_USB_SCALE
-@@ -75,6 +79,14 @@ static void command_reject(bool sent){send_byte(sent?0x45:0x4e);}
+@@ -75,6 +80,14 @@ static void command_reject(bool sent){send_byte(sent?0x45:0x4e);}
   * to Atari SIO during enumeration and the entire scale. */
  enum { USB_WAIT=0, USB_READY=1, USB_PLAYING=2, USB_DONE=3, USB_ERROR=4 };
  static atomic_uint usb_state = ATOMIC_VAR_INIT(USB_WAIT);
@@ -753,7 +754,7 @@ index 330a298..d3016a0 100644
  #ifdef ATARI_MIDIMON
  static midi_rx_queue rxq;
  static atomic_bool rx_requested,rx_available,rx_fault;
-@@ -230,6 +242,9 @@ static void usb_set(unsigned s) {
+@@ -230,6 +243,9 @@ static void usb_set(unsigned s) {
      atomic_store_explicit(&usb_state, s, memory_order_release);
  }
  static unsigned request_scale(void) {
@@ -763,7 +764,7 @@ index 330a298..d3016a0 100644
      unsigned s = usb_status();
      if (s == USB_READY || s == USB_DONE) {
          if (atomic_compare_exchange_strong_explicit(&usb_state, &s,
-@@ -260,6 +275,9 @@ static void midi_idle_check(void) {
+@@ -260,6 +276,9 @@ static void midi_idle_check(void) {
      if(gaia_foreground)return;
      if(!midi_running() || time_us_64()<midi_deadline)return;
      if(usb_status()==USB_PLAYING
@@ -773,7 +774,7 @@ index 330a298..d3016a0 100644
  #ifdef ATARI_MIDIMON
         || piano_busy() || rx_lease()
  #endif
-@@ -295,6 +313,9 @@ static void usb_worker(void) {
+@@ -295,6 +314,9 @@ static void usb_worker(void) {
          }
  #endif
          usb_set(USB_WAIT);
@@ -783,7 +784,7 @@ index 330a298..d3016a0 100644
  #ifdef ATARI_MIDIMON
          atomic_store(&rx_available,false);atomic_store(&rx_fault,false);
  #endif
-@@ -316,6 +337,14 @@ static void usb_worker(void) {
+@@ -316,6 +338,14 @@ static void usb_worker(void) {
              usb_set(USB_READY);
              while (midi_running() && hcd_port_speed()==HCD_SPEED_FULL) {
                  fw_core1_checkpoint();
@@ -798,18 +799,61 @@ index 330a298..d3016a0 100644
                  if (usb_status()==USB_PLAYING) {
  #ifdef ATARI_MIDIMON
                      atomic_store(&live_requested,LIVE_NONE);live_cleanup();
-@@ -420,6 +449,7 @@ int main(void)
+@@ -366,6 +396,10 @@ static void usb_worker(void) {
+ }
+ #endif
+ 
++#if defined(ATARI_WIFI) && defined(ATARI_SD_PLAYER)
++#include "wifi/gfx_service.h"
++#endif
++
+ int main(void)
+ {
+     uint8_t frame[5];
+@@ -420,6 +454,10 @@ int main(void)
  #ifdef ATARI_SD_PLAYER
              mp_service();
              if(!gpio_get(CMD_PIN))break;
 +            vg_sc55_setup(atomic_load(&sc55_state));
++#ifdef ATARI_WIFI
++            if(gfx_active && time_us_64()>=gfx_deadline)gfx_close();
++#endif
  #endif
              if (uart_is_readable(PORT)) (void)uart_getc(PORT);
  #ifdef ATARI_WIFI
-@@ -502,6 +532,12 @@ int main(void)
+@@ -471,7 +509,13 @@ int main(void)
+             static uint8_t seq;
+             uint8_t reply[RT_BYTES],caps=RT_CAP_WIFI;
+             bool busy=fw_busy()||sio_xfer_active()||pc_files_busy();
++#ifdef ATARI_SD_PLAYER
++            caps|=RT_CAP_GFX; // RT1 GFX1 capability
++#endif
+             uint8_t flags=(midi_running()?RT_MIDI_ACTIVE:0)|
++#ifdef ATARI_SD_PLAYER
++                          (gfx_active?RT_WIFI_ACTIVE:0)|
++#endif
+                           (wifi_active?RT_WIFI_ACTIVE:0)|(busy?RT_MAINTENANCE:0);
+ #if defined(ATARI_SD_PLAYER) && defined(ATARI_TRACKER)
+             caps|=RT_CAP_PLAYER;
+@@ -502,6 +546,27 @@ int main(void)
          }
  #endif
  #ifdef ATARI_WIFI
++#ifdef ATARI_SD_PLAYER
++        // GFX discovery is passive, even while a different display owns VGA.
++        if(frame[0]==MIDI_DEVICE&&(frame[1]==0x74||frame[1]==0x75)){
++            bool allowed=!fw_busy()&&!sio_xfer_active()&&!pc_files_busy()&&
++                !wifi_active&&usb_status()!=USB_PLAYING&&!sc55_busy(atomic_load(&sc55_state))&&
++                mp_state()!=MP_PLAYING&&mp_state()!=MP_LOADING;
++#ifdef ATARI_MIDIMON
++            allowed=allowed&&!piano_busy()&&!rx_lease();
++#endif
++            sleep_us(1000);
++            if(gpio_get(CMD_PIN))gfx_command(frame[1],frame[2],frame[3],allowed);
++            continue;
++        }
++        if(gfx_active)gfx_close();
++#endif
 +        if(frame[0]!=MIDI_DEVICE || !midi_command(frame[1])){
 +#ifdef ATARI_SD_PLAYER
 +            atomic_store(&sc55_state,SC55_NONE);
@@ -819,7 +863,7 @@ index 330a298..d3016a0 100644
          /* Explicit PC upload maintenance session: do not start SIO operations
           * (including MIDI/flash) while the staging file is open. */
          /* PCSYNC's single private command remains available while ordinary
-@@ -606,7 +642,11 @@ int main(void)
+@@ -606,7 +671,11 @@ int main(void)
                  if(frame[3]||fw_busy()){command_reject(early_ack);continue;}
                  gaia_session_reply(&gs,reply);
              }else{
@@ -832,7 +876,7 @@ index 330a298..d3016a0 100644
                      (atomic_load(&rx_fault)?GG_FAULT:0)|(usb_status()==USB_PLAYING?GG_PLAY:0)|
                      (rx_lease()?GG_LEASE:0)|
                      ((atomic_load(&live_requested)||atomic_load(&live_active))?GG_LIVE:0);
-@@ -647,7 +687,11 @@ int main(void)
+@@ -647,7 +716,11 @@ int main(void)
          if (frame[1]==0x46 || frame[1]==0x47 || frame[1]==0x48 || frame[1]==0x4a) {
              uint8_t fw[16];
              uint16_t aux=(uint16_t)(frame[2]|((uint16_t)frame[3]<<8));
@@ -845,18 +889,18 @@ index 330a298..d3016a0 100644
              command_ack(early_ack); sleep_us(1000); send_byte(0x43); sleep_us(1000);
              send_bytes(fw,sizeof fw); send_byte(checksum(fw,sizeof fw));
              fw_tick(); continue;
-@@ -692,6 +736,10 @@ int main(void)
+@@ -692,6 +765,10 @@ int main(void)
              uint8_t reply[RX_REPLY];
              unsigned op=frame[2];
              if(frame[3]||op>4||fw_busy()||(op>=3 && (usb_status()==USB_PLAYING ||
 +#ifdef ATARI_SD_PLAYER
 +                sc55_busy(atomic_load(&sc55_state))||
 +#endif
-+                
++
                  !atomic_load(&rx_available)||atomic_load(&rx_fault)))){command_reject(early_ack);continue;}
              if(op==1||op==3||op==4){
                  atomic_store_explicit(&rx_last_poll,rx_ms(),memory_order_release);
-@@ -715,11 +763,88 @@ int main(void)
+@@ -715,11 +792,88 @@ int main(void)
  #ifdef ATARI_TRACKER
          if(frame[1]==0x4d){ /* M: counter and selected GM instrument */
              uint8_t reply[40];
@@ -945,7 +989,7 @@ index 330a298..d3016a0 100644
          if(frame[1]==0x54 || frame[1]==0x56) { /* T: legacy snapshot; V: interval peaks */
              uint8_t reply[56];
              if(frame[2]||frame[3]) {command_reject(early_ack);continue;}
-@@ -733,11 +858,17 @@ int main(void)
+@@ -733,11 +887,17 @@ int main(void)
          if(frame[1]==0x44) { /* D: refresh or read directory snapshot */
              unsigned index=frame[2],op=frame[3];
              uint8_t reply[40];
@@ -964,7 +1008,7 @@ index 330a298..d3016a0 100644
              else{
                  if(!index)mp_directory_refresh();
                  mp_directory_reply(index,reply);
-@@ -751,7 +882,7 @@ int main(void)
+@@ -751,7 +911,7 @@ int main(void)
              uint8_t reply[8];
              if ((frame[1]==0x4c && (aux<1||aux>9)) ||
                  (frame[1]==0x4e && (frame[2]<1||frame[2]>64||frame[3]>1)) ||
@@ -973,7 +1017,7 @@ index 330a298..d3016a0 100644
                  (fw_busy() && frame[1]!=0x51)) { command_reject(early_ack); continue; }
              if(frame[1]==0x4c) {
                  if(usb_status()!=USB_PLAYING) mp_select(aux);
-@@ -759,7 +890,10 @@ int main(void)
+@@ -759,7 +919,10 @@ int main(void)
                  if(usb_status()==USB_PLAYING||!(frame[3]?mp_browser_select(frame[2]):mp_select_entry(frame[2]))) {command_reject(early_ack);continue;}
              } else if(frame[1]==0x50) {
                  unsigned expected=usb_status();
@@ -1687,6 +1731,156 @@ index 0000000..dfdd861
 +        redraw_at=now+16667;
 +    }
 +}
+diff --git a/PICO/firmware/wifi/gfx.inc b/PICO/firmware/wifi/gfx.inc
+new file mode 100644
+index 0000000..d49a917
+--- /dev/null
++++ b/PICO/firmware/wifi/gfx.inc
+@@ -0,0 +1,92 @@
++// GFX1: draw into the existing DMA framebuffer; never allocate another frame.
++// Eight adjacent pixels share two RGB332 colours. A third colour replaces
++// the less-used colour outside the incoming mask (ties replace ink).
++static void gfx_word(unsigned row,unsigned col,unsigned mask,unsigned colour){
++    if(!mask)return;
++    if(mask==255){pixels[row][col]=encode8(col,255,colour,colour);return;}
++    uint32_t w=pixels[row][col];
++    unsigned ink=w&255,paper=(w>>8)&255,old=128;
++    for(unsigned i=0;i<7;i++)if(w&(1u<<(16+2*i)))old|=1u<<i;
++    if(colour==ink)old|=mask;
++    else if(colour==paper)old&=~mask;
++    else {
++        unsigned ni=__builtin_popcount(old&~mask&255);
++        unsigned np=__builtin_popcount(~old&~mask&255);
++        if(ni<=np){ink=colour;old|=mask;}
++        else{paper=colour;old&=~mask;}
++    }
++    pixels[row][col]=encode8(col,old,ink,paper);
++}
++static void gfx_span(int x,int end,int y,unsigned colour){
++    if(y<0||y>=480||end<0||x>=640)return;
++    if(x<0)x=0;
++    if(end>=640)end=639;
++    if(x>end)return;
++    unsigned first=(unsigned)x/8,last=(unsigned)end/8;
++    for(unsigned col=first;col<=last;col++){
++        unsigned mask=(col==first?(255u<<(x&7)):255u)&
++                      (col==last?(255u>>(7-(end&7))):255u);
++        gfx_word((unsigned)y,col,mask,colour);
++    }
++}
++static void gfx_line(int x,int y,int x2,int y2,unsigned c){
++    int dx=x2>x?x2-x:x-x2,dy=y2>y?y-y2:y2-y;
++    int sx=x<x2?1:-1,sy=y<y2?1:-1,err=dx+dy;
++    for(;;){
++        gfx_span(x,x,y,c);
++        if(x==x2&&y==y2)break;
++        int e=2*err;
++        if(e>=dy){err+=dy;x+=sx;}
++        if(e<=dx){err+=dx;y+=sy;}
++    }
++}
++static void gfx_circle(int cx,int cy,int r,unsigned c,bool fill){
++    int x=r,y=0,err=1-r;
++    while(x>=y){
++        for(int v=-1;v<=1;v+=2){
++            if(fill){gfx_span(cx-x,cx+x,cy+v*y,c);gfx_span(cx-y,cx+y,cy+v*x,c);}
++            else for(int u=-1;u<=1;u+=2){
++                gfx_span(cx+u*x,cx+u*x,cy+v*y,c);
++                gfx_span(cx+u*y,cx+u*y,cy+v*x,c);
++            }
++        }
++        ++y;if(err<0)err+=2*y+1;else{--x;err+=2*(y-x)+1;}
++    }
++}
++static unsigned gfx_u16(const uint8_t *p){return p[0]|(unsigned)p[1]<<8;}
++// All validation precedes any visible change. Calls contain absolute colour
++// and coordinates, making retries of identical operations safe.
++bool vga_gfx_draw(unsigned op,const uint8_t p[84]){
++    if(op==7){
++        unsigned y=gfx_u16(p),h=p[2];
++        if(p[3]||!h||y>=480||h>480-y)return false;
++        for(unsigned r=y;r<y+h;r++)for(unsigned col=0;col<80;col++)
++            pixels[r][col]=encode8(col,255,p[4+col],p[4+col]);
++        return true;
++    }
++    if(op>6)return false;
++    for(unsigned i=9;i<84;i++)if(p[i])return false;
++    unsigned x=gfx_u16(p),y=gfx_u16(p+2),xx=gfx_u16(p+4),yy=gfx_u16(p+6),c=p[8];
++    if(op==0){
++        if(x||y||xx||yy)return false;
++        for(int r=0;r<480;r++)gfx_span(0,639,r,c);
++        return true;
++    }
++    if(x>=640||y>=480)return false;
++    if(op==1){if(xx||yy)return false;gfx_span(x,x,y,c);}
++    else if(op>=5){
++        if(xx>639||yy)return false;
++        gfx_circle(x,y,xx,c,op==6);
++    }else{
++        if(xx>=640||yy>=480)return false;
++        if(op==2)gfx_line(x,y,xx,yy,c);
++        else {
++            if(x>xx||y>yy)return false;
++            for(unsigned r=y;r<=yy;r++){
++                if(op==4||r==y||r==yy)gfx_span(x,xx,r,c);
++                else{gfx_span(x,x,r,c);gfx_span(xx,xx,r,c);}
++            }
++        }
++    }
++    return true;
++}
+diff --git a/PICO/firmware/wifi/gfx_service.h b/PICO/firmware/wifi/gfx_service.h
+new file mode 100644
+index 0000000..efa992b
+--- /dev/null
++++ b/PICO/firmware/wifi/gfx_service.h
+@@ -0,0 +1,46 @@
++// Core 0, included by the VGA SIO dispatcher. No second framebuffer or FAT writes.
++static bool gfx_active;
++static uint64_t gfx_deadline;
++static void gfx_close(void){
++    if(gfx_active){gfx_active=false;vga_stop();}
++}
++static void gfx_renew(void){gfx_deadline=time_us_64()+120000000ull;}
++static bool gfx_receive(uint8_t p[84]){
++    uint64_t end=time_us_64()+250000;
++    for(unsigned i=0;i<=84;i++){
++        while(!uart_is_readable(PORT)){
++            if(!gpio_get(CMD_PIN)||time_us_64()>=end)return false;
++            tight_loop_contents();
++        }
++        if(!gpio_get(CMD_PIN)||time_us_64()>=end)return false;
++        uint32_t b=uart_get_hw(PORT)->dr;
++        if(b&0xf00u){uart_get_hw(PORT)->rsr=0;return false;}
++        if(i==84)return (uint8_t)b==checksum(p,84);
++        p[i]=(uint8_t)b;
++    }
++    return false;
++}
++static void gfx_command(unsigned cmd,unsigned op,unsigned reserved,bool allowed){
++    if(reserved){send_byte(0x4e);return;}
++    if(cmd==0x74){
++        // 0 = probe/keepalive, 1 = acquire without clearing on retry, 2 = close.
++        if(op>2||(op==1&&!allowed)){send_byte(0x4e);return;}
++        send_byte(0x41);sleep_us(1000);
++        if(op==1&&!gfx_active){
++            if(!vga_start(31)){send_byte(0x45);return;}
++            gfx_active=true;
++        }else if(op==2)gfx_close();
++        if(gfx_active)gfx_renew();
++        const uint8_t r[12]={'G','F','X','1',1,gfx_active,0x80,2,0xe0,1,8,84};
++        send_byte(0x43);sleep_us(1000);send_bytes(r,sizeof r);send_byte(checksum(r,sizeof r));
++        return;
++    }
++    if(op>7||!gfx_active||!allowed){send_byte(0x4e);return;}
++    uint8_t p[84];
++    send_byte(0x41);
++    if(!gfx_receive(p)){sleep_us(1000);if(gpio_get(CMD_PIN))send_byte(0x4e);return;}
++    sleep_us(1000);send_byte(0x41);
++    bool ok=vga_gfx_draw(op,p);
++    if(ok)gfx_renew();
++    sleep_us(1000);send_byte(ok?0x43:0x45);
++}
 diff --git a/PICO/firmware/wifi/multi_view.inc b/PICO/firmware/wifi/multi_view.inc
 new file mode 100644
 index 0000000..754ac35
@@ -1927,7 +2121,7 @@ index 0000000..6de1dbf
 +        text_v(21,55,1,7,"/");
 +        line(26,MUSIC_BLUE,"   P / RETURN  Play or open     SPACE  Stop     - / =  Previous / next",false);
 +        line(27,7,"   F  Tracks / folders          U  Parent       ESC    Exit to BW-DOS",false);
-+        line(29,MUSIC_STATUS,"   ATARI  /  16-channel MIDI activity                         PICO 2 W  0.7.37",false);
++        line(29,MUSIC_STATUS,"   ATARI  /  16-channel MIDI activity                         PICO 2 W  0.7.38",false);
 +        if(multi_view)multi_layout();
 +        if(tree_view)text_v(27,2,75,7," F Tracks / folders   U Parent   R Random all MIDI folders   ESC Exit");
 +        return true;
@@ -2036,10 +2230,10 @@ index 0000000..4d9d905
 +.wrap
 diff --git a/PICO/firmware/wifi/vga.c b/PICO/firmware/wifi/vga.c
 new file mode 100644
-index 0000000..694c224
+index 0000000..0c91d65
 --- /dev/null
 +++ b/PICO/firmware/wifi/vga.c
-@@ -0,0 +1,211 @@
+@@ -0,0 +1,212 @@
 +#include "vga.h"
 +#include "font_vt100.h"
 +#include <string.h>
@@ -2069,6 +2263,7 @@ index 0000000..694c224
 +    bits=(bits|(bits<<1))&0x5555;
 +    return ink|(paper<<8)|(bits<<16)|(col==79?0xc0000000u:0x80000000u);
 +}
++#include "gfx.inc"
 +static void blank_frame(void){
 +    for(unsigned i=0;i<480;i++)for(unsigned j=0;j<80;j++)
 +        pixels[i][j]=encode8(j,0,0,0);
@@ -2146,7 +2341,7 @@ index 0000000..694c224
 +                   test?"640 x 480":(mode==23)?"80 x 30":"80 x 25");
 +            line(1,6,test?"  VIDEO DIAGNOSTICS":"  TELNET     Wi-Fi",false);
 +            line(28,live?2:3,live?"  ONLINE":test?"  LOCAL COLOUR TEST":"  READY     /     Connect from the Sony CRT",false);
-+            banner(29,"SELECT  Exit to BW-DOS","PICO 2 W 0.7.37");
++            banner(29,"SELECT  Exit to BW-DOS","PICO 2 W 0.7.38");
 +        }
 +        if(!live)pattern();
 +    }
@@ -2168,7 +2363,7 @@ index 0000000..694c224
 +        unsigned low=vs;
 +        syncs[y]=idle|(low<<2)|(idle<<4)|((y<480?1u:0u)<<6)|(99u<<7);
 +    }
-+    if(cmd!=27)vga_render(NULL,NULL,2400,false);else blank_frame();
++    if(cmd!=27&&cmd!=31)vga_render(NULL,NULL,2400,false);else blank_frame();
 +}
 +#ifndef HOST_VIDEO
 +#include "pico/stdlib.h"
@@ -2253,10 +2448,10 @@ index 0000000..694c224
 +#endif
 diff --git a/PICO/firmware/wifi/vga.h b/PICO/firmware/wifi/vga.h
 new file mode 100644
-index 0000000..5db855c
+index 0000000..d972c7f
 --- /dev/null
 +++ b/PICO/firmware/wifi/vga.h
-@@ -0,0 +1,19 @@
+@@ -0,0 +1,22 @@
 +#pragma once
 +#include <stdbool.h>
 +#include <stdint.h>
@@ -2276,6 +2471,9 @@ index 0000000..5db855c
 +bool vg_tree_active(void);
 +
 +void vg_sc55_setup(unsigned state);
++
++// GFX1, caller owns the display and validates the packet length.
++bool vga_gfx_draw(unsigned op,const uint8_t p[84]);
 diff --git a/PICO/firmware/wifi/wifi.c b/PICO/firmware/wifi/wifi.c
 index a8a79a3..c1fa373 100644
 --- a/PICO/firmware/wifi/wifi.c

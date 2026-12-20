@@ -48,6 +48,12 @@ add(86,'ansi_telnet','wifi',28,'tag')
 add(88,'vga_palette','wifi',30,'tag')
 add(90,'fw_check','fw_check')
 add(91,'fw_status','fw_status')
+# GFX1: control reads, followed by fully specified absolute draw writes.
+for i,name in enumerate(('vga_gfx_probe','vga_gfx_open','vga_gfx_close'),100):
+    add(i,name,'gfx_control',i-100)
+for i,name in enumerate(('vga_clear','vga_point','vga_line','vga_box','vga_fillbox',
+                         'vga_circle','vga_fillcircle','vga_tile_row'),103):
+    add(i,name,'gfx_draw',i-103)
 OPS=dict(sorted(OPS.items()))
 
 # Only the interactive RAM-resident updater emits these guarded commands.
@@ -216,7 +222,7 @@ def generate(check=False,out=None):
         files['sdk/TIMESYNC.COM']=build_timesync.build()
         files['sdk/PICOUPD.COM']=build_picoupd.build()[0]
         base='https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/blob/main/PICO/'
-        for doc in ('protocol.md','pico-bus.md','realtime-bus.md'):
+        for doc in ('protocol.md','pico-bus.md','realtime-bus.md','vga-gfx.md'):
             text=(ROOT/'docs'/doc).read_text(encoding='utf-8')
             text=text.replace('](../sdk/','](').replace('](../',']('+base)
             for name in ('wifi.md','pcsync-update.md'):

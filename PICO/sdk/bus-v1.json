@@ -701,5 +701,126 @@
     "length": 16,
     "timeout": 5,
     "magic": "4657555001"
+  },
+  {
+    "id": 100,
+    "name": "vga_gfx_probe",
+    "command": 116,
+    "aux1": 0,
+    "aux2": 0,
+    "direction": 64,
+    "length": 12,
+    "timeout": 2,
+    "magic": "4746583101"
+  },
+  {
+    "id": 101,
+    "name": "vga_gfx_open",
+    "command": 116,
+    "aux1": 1,
+    "aux2": 0,
+    "direction": 64,
+    "length": 12,
+    "timeout": 2,
+    "magic": "4746583101"
+  },
+  {
+    "id": 102,
+    "name": "vga_gfx_close",
+    "command": 116,
+    "aux1": 2,
+    "aux2": 0,
+    "direction": 64,
+    "length": 12,
+    "timeout": 2,
+    "magic": "4746583101"
+  },
+  {
+    "id": 103,
+    "name": "vga_clear",
+    "command": 117,
+    "aux1": 0,
+    "aux2": 0,
+    "direction": 128,
+    "length": 84,
+    "timeout": 2,
+    "magic": ""
+  },
+  {
+    "id": 104,
+    "name": "vga_point",
+    "command": 117,
+    "aux1": 1,
+    "aux2": 0,
+    "direction": 128,
+    "length": 84,
+    "timeout": 2,
+    "magic": ""
+  },
+  {
+    "id": 105,
+    "name": "vga_line",
+    "command": 117,
+    "aux1": 2,
+    "aux2": 0,
+    "direction": 128,
+    "length": 84,
+    "timeout": 2,
+    "magic": ""
+  },
+  {
+    "id": 106,
+    "name": "vga_box",
+    "command": 117,
+    "aux1": 3,
+    "aux2": 0,
+    "direction": 128,
+    "length": 84,
+    "timeout": 2,
+    "magic": ""
+  },
+  {
+    "id": 107,
+    "name": "vga_fillbox",
+    "command": 117,
+    "aux1": 4,
+    "aux2": 0,
+    "direction": 128,
+    "length": 84,
+    "timeout": 2,
+    "magic": ""
+  },
+  {
+    "id": 108,
+    "name": "vga_circle",
+    "command": 117,
+    "aux1": 5,
+    "aux2": 0,
+    "direction": 128,
+    "length": 84,
+    "timeout": 2,
+    "magic": ""
+  },
+  {
+    "id": 109,
+    "name": "vga_fillcircle",
+    "command": 117,
+    "aux1": 6,
+    "aux2": 0,
+    "direction": 128,
+    "length": 84,
+    "timeout": 2,
+    "magic": ""
+  },
+  {
+    "id": 110,
+    "name": "vga_tile_row",
+    "command": 117,
+    "aux1": 7,
+    "aux2": 0,
+    "direction": 128,
+    "length": 84,
+    "timeout": 2,
+    "magic": ""
   }
 ]

@@ -23,6 +23,8 @@ WIRES = {
     'fw_write': Wire(0x47,16,b'FWUP\x01',5),
     'fw_status': Wire(0x48,16,b'FWUP\x01',5),
     'fw_restart': Wire(0x4a,16,b'FWUP\x01',5),
+    'gfx_control': Wire(0x74,12,b'GFX1\x01',2),
+    'gfx_draw': Wire(0x75,84,b'',2,0x80),
     'realtime': Wire(0x73,40,b'RT1!',1),
     'wifi': Wire(0x71,48,b'WF1',6),
     'id': Wire(0x49,8,b'MIDI'),

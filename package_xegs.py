@@ -10,7 +10,7 @@ import rebuild_2w as builder
 from rebuild_2w import hd, put
 from build_path_image import generate
 
-def build(dest):
+def build(dest, gfx=False):
     dest.mkdir(parents=True, exist_ok=False)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
@@ -30,8 +30,9 @@ def build(dest):
             'VGATEST','VGAALT','VGAPLAY','VGAMUSIC','VGAMULTI'
         }:
             raise ValueError('Check VGA client inventory')
-        for src in files+[hd.ROOT/'PICO/sdk/PICOBUS.LST']:
-            folder = 'TOOLS' if src.suffix=='.LST' else 'MUSIC' if src.stem in ('VGAMULTI','VGAMUSIC','VGAPLAY') else 'COMMS'
+        examples = [hd.ROOT/'PICO/atari/demos/mandelbrot'/n for n in ('MANDEL.COM','MANDEL.LST')] if gfx else []
+        for src in files+[hd.ROOT/'PICO/sdk/PICOBUS.LST']+examples:
+            folder = 'TOOLS' if src in examples or src.suffix=='.LST' else 'MUSIC' if src.stem in ('VGAMULTI','VGAMUSIC','VGAPLAY') else 'COMMS'
             data = src.read_bytes()
             if src.suffix=='.COM':
                 hd.xex(data)
@@ -69,4 +70,4 @@ if __name__=='__main__':
     # Normal File Manager edits retain their actual creation time.
     with patch('bwdos_write.datetime') as clock:
         clock.now.return_value = datetime(2026,12,20)
-        build(Path(sys.argv[1]).resolve())
+        build(Path(sys.argv[1]).resolve(),gfx="--gfx" in sys.argv[2:])

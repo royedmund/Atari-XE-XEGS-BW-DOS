@@ -44,8 +44,8 @@ its interval peaks. A new poll is a new sampling interval.
 | 29–33 | ASCII total MM:SS |
 | 34 | Progress in 20 steps (0–20) |
 | 35 | Reply sequence modulo 256, wraps through zero |
-| 36 | Capability bits: 0 combined player, 1 MIDI RX, 2 Wi-Fi, 3 GAIA |
-| 37 | Owner/status bits: 0 MIDI active, 1 Wi-Fi active, 2 maintenance busy |
+| 36 | Capability bits: 0 combined player, 1 MIDI RX, 2 Wi-Fi, 3 GAIA, 4 GFX1 (VGA 0.7.38+) |
+| 37 | Owner/status bits: 0 MIDI active, 1 Wi-Fi/display active (includes GFX1), 2 maintenance busy |
 | 38 | Operation echo |
 | 39 | Reserved, zero |
 

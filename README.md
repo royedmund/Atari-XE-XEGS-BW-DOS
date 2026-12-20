@@ -33,7 +33,7 @@ DARK
 
 | Build | Includes |
 | --- | --- |
-| **[Pico 2 W VGA trial 0.7.37](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vga-sc55.yml)** | VGAMULTI, VGAMUSIC, compatible VGAPLAY, ANSI80, TERM80/30, VGA256, diagnostics, FIRST.MID, DRUMS.MID and ATARISIO.UPD |
+| **[Pico 2 W VGA trial 0.7.38](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vga-sc55.yml)** | VGAMULTI, VGAMUSIC, compatible VGAPLAY, ANSI80, TERM80/30, VGA256, GFX1 graphics, MANDEL.COM and MANDEL.LST, diagnostics, FIRST.MID, DRUMS.MID and ATARISIO.UPD |
 | [Standard Pico 2 W firmware 0.7.20](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml) | BW-DOS storage, original MIDI player, USB-MIDI and Wi-Fi |
 | [Wi-Fi clients](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi-client.yml) | Windows File Manager 1.7, PCSYNC 1.3, Atari network commands |
 | [Native Atari UI suite](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/pico-ui.yml) | MIDI tools, tutors, GAIA workstation and PICO utilities |
@@ -102,6 +102,21 @@ VGAMULTI uses the Pico VGA output for track browsing, routing, instrument names,
 [Installation, routing tables, test MIDI files and developer guide](PICO/experimental/VGA/README.md). The real-hardware photo confirms the active routing display and playback. Separate audio-output verification of the split percussion remains to be completed.
 
 For the normal Atari display, retain [JUKEBOX.COM](PICO/docs/midi-jukebox.md) or [MULTI.COM](PICO/docs/multi-jukebox.md). These are the original single-screen clients.
+
+## VGA graphics and BASIC
+
+GFX1 in VGA development firmware 0.7.38 exposes 640 × 480 plotting
+through the shared Pico Bus SDK. Draw points, lines, rectangles and
+circles, fill rectangles and circles, or send colour tile rows. The
+existing RGB332 wires and two-colour-per-eight-pixel-group scanout are
+retained. The Pico renders while Atari BASIC or 6502 code calculates.
+
+![Expected 6502 Mandelbrot image at 640 × 480](PICO/atari/demos/mandelbrot/mandel.png)
+
+See [GFX1 graphics protocol](PICO/docs/vga-gfx.md) and
+[the Mandelbrot examples](PICO/atari/demos/mandelbrot/README.md).
+The current VGA kit installs both MANDEL.LST and MANDEL.COM under
+D2:>TOOLS. Host tests pass; hardware commissioning remains pending.
 
 ## VGA terminal and Wi-Fi
 

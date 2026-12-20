@@ -64,13 +64,14 @@ that playback, connection, patch capture or file creation has finished.
 | 78 | Set and verify the BW-DOS clock | [TIMESYNC.COM](#timesynccom) owns WF1 until close |
 | 80–85 | VGA player screens, selection, VU and routing | VGA music build only |
 | 86, 88 | ANSI Telnet and RGB332 palette | [VGA terminal](#ansi80-and-vga256) |
+| 100–110 | VGA graphics GFX1 | [640 × 480 plotting](vga-gfx.md), VGA 0.7.38+ only |
 | 90–91 | Firmware preflight and status | [PICOUPD.COM](#picoupdcom) requires exclusive maintenance access |
 
-Start from idle. Use ID 2 for discovery. Byte 36 bits 0–3 advertise combined
-player, RX, Wi-Fi and GAIA respectively. Byte 37 bits 0–2 indicate MIDI active,
+Start from idle. Use ID 2 for discovery. Byte 36 bits 0–4 advertise combined
+player, RX, Wi-Fi, GAIA and GFX1 (VGA 0.7.38+) respectively. Byte 37 bits 0–2 indicate MIDI active,
 Wi-Fi/session active and maintenance busy. The session bit also covers a VGA
 display session. An unset bit means the operation cannot be assumed available.
-The current mask does **not** identify every optional device or the VGA build.
+The mask does **not** identify every optional device or earlier VGA builds.
 Use the installed build profile, check each response and handle rejection.
 On older firmware probe only at idle. A legacy dispatcher may close a session
 on an unknown command. ID 1 returns version bytes 4, 5 and 7. Use this for
@@ -243,6 +244,12 @@ with AUX1=$5A and AUX2=$A5. Neither has a BASIC operation ID.
    then read D1 sector 1 before the Atari cold start. R retries verification
    only. A failed write stops automatic restart.
 
+### VGA graphics GFX1
+
+Use the [graphics programming reference](vga-gfx.md) for 640 × 480 plotting,
+primitive and tile-row packets, ownership, errors and examples in Atari
+BASIC and native 6502. This is a VGA 0.7.38 extension.
+
 ### Native SD example
 
 1. Call 10. Check byte 6 for idle (0), importing (1) or exporting (2).
@@ -284,7 +291,7 @@ callers supply the low bit in X for each new request.
 71/73 start 80×25/30 VGA Telnet. 75/76 start diagnostic screens. Verify byte 7 equals 86 on a VGA
 session. These are managed terminal sessions. The available TCP/IP operations
 do not expose arbitrary socket handles, and there is no arbitrary
-VGA framebuffer in this ABI. See the [terminal
+VGA framebuffer access. GFX1 adds separate plotting operations. See the [terminal
 guide](../experimental/VGA/terminal.md) and [Wi-Fi guide](wifi.md).
 
 80 opens the VGA music screen. 81 opens VGAMULTI and can send SC-55 setup

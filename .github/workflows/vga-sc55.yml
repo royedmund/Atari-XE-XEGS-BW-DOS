@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths:
       - 'PICO/experimental/VGA/**'
+      - 'PICO/atari/demos/mandelbrot/**'
+      - 'PICO/sdk/**'
+      - 'PICO/docs/**'
+      - 'package_xegs.py'
       - 'PICO/firmware/**'
       - 'PICO/fonts/**'
       - 'PICO/tools/**'
@@ -26,7 +30,13 @@ jobs:
           mkdir release
           python PICO/tests/test_protocol.py
           python PICO/tools/pico_protocol.py --out release/SDK
-          python package_xegs.py kit
+          python PICO/tools/build_mandel.py --check
+          python PICO/atari/demos/mandelbrot/test_mandel.py
+          cp PICO/atari/demos/mandelbrot/MANDEL.* release/
+          cp PICO/atari/demos/mandelbrot/mandel.bas.txt release/
+          cp PICO/atari/demos/mandelbrot/mandel.png release/
+          cp PICO/atari/demos/mandelbrot/README.md release/MANDEL.md
+          python package_xegs.py kit --gfx
           cp kit/PICOHD.IMG kit/MANIFEST.json release/
           cc -std=c11 -Wall -Wextra -Werror PICO/tests/test_update_stage.c -o /tmp/stage
           /tmp/stage
@@ -40,6 +50,10 @@ jobs:
           python PICO/tools/build_vt100_font.py --check
           git apply --check PICO/experimental/VGA/firmware.patch
           git apply PICO/experimental/VGA/firmware.patch
+          cc -std=c11 -Wall -Wextra -Werror -fsanitize=undefined PICO/experimental/VGA/test_gfx.c -o /tmp/gfx
+          /tmp/gfx
+          cc -std=c11 -Wall -Wextra -Werror -fsanitize=undefined PICO/experimental/VGA/test_gfx_service.c -o /tmp/gfx-service
+          /tmp/gfx-service
           python PICO/tools/build_term80.py release
           for client in TERM80 TERM30 VGATEST VGAALT ANSI80 VGA256; do
             cmp "release/$client.COM" "PICO/experimental/VGA/clients/$client.COM"
@@ -92,11 +106,11 @@ jobs:
       - name: Build current VGA trial update
         run: |
           export PICO_SDK_PATH="$RUNNER_TEMP/pico-sdk"
-          cmake -S PICO/firmware -B build-w -G Ninja -DPICO_BOARD=pico2_w -DPICO_FATFS_PATH="$RUNNER_TEMP/pico_fatfs" -DATARI_BUILD_UPDATER=ON -DATARI_UPDATE_FLASH=ON -DATARI_UPDATE_TBYB=ON -DATARI_DISK_WRITE=ON -DATARI_SD_PLAYER=ON -DATARI_TRACKER=ON -DATARI_FOUR_DRIVES=ON -DATARI_PICOHD=ON -DATARI_MIDIMON=ON -DATARI_GAIA_STUDIO=ON -DATARI_FILE_TRANSFER=ON -DATARI_FW_MAJOR=0 -DATARI_FW_MINOR=7 -DATARI_FW_PATCH=37 -DATARI_HD_EXPERIMENTAL_WRITE=ON -DATARI_HD_ROLLBACK_TEST=OFF -DATARI_SMF_RAW_SYSEX=OFF
+          cmake -S PICO/firmware -B build-w -G Ninja -DPICO_BOARD=pico2_w -DPICO_FATFS_PATH="$RUNNER_TEMP/pico_fatfs" -DATARI_BUILD_UPDATER=ON -DATARI_UPDATE_FLASH=ON -DATARI_UPDATE_TBYB=ON -DATARI_DISK_WRITE=ON -DATARI_SD_PLAYER=ON -DATARI_TRACKER=ON -DATARI_FOUR_DRIVES=ON -DATARI_PICOHD=ON -DATARI_MIDIMON=ON -DATARI_GAIA_STUDIO=ON -DATARI_FILE_TRANSFER=ON -DATARI_FW_MAJOR=0 -DATARI_FW_MINOR=7 -DATARI_FW_PATCH=38 -DATARI_HD_EXPERIMENTAL_WRITE=ON -DATARI_HD_ROLLBACK_TEST=OFF -DATARI_SMF_RAW_SYSEX=OFF
           cmake --build build-w --target atari_sio_updater
           arm-none-eabi-size build-w/atari_sio_updater.elf
           python3 PICO/tools/package_wifi.py build-w/atari_sio_updater.bin release/ATARISIO.UPD
-          python3 -c "from pathlib import Path; assert Path('release/ATARISIO.UPD').read_bytes()[:12]==b'ATUP2350\x00\x07\x25\x01'"
+          python3 -c "from pathlib import Path; assert Path('release/ATARISIO.UPD').read_bytes()[:12]==b'ATUP2350\x00\x07\x26\x01'"
           cp PICO/experimental/VGA/README.md release/
           cp PICO/experimental/VGA/DRUMS.MID release/
           cp PICO/experimental/VGA/preview.png release/
@@ -105,9 +119,9 @@ jobs:
           cp PICO/experimental/VGA/wiring.md release/
           cp PICO/docs/ANSI80.ANS release/
           cp PICO/fonts/README.md release/FONT.md
-          cd release && sha256sum *.COM *.MID PICOHD.IMG ATARISIO.UPD > SHA256SUMS
+          cd release && sha256sum *.COM *.LST *.MID PICOHD.IMG ATARISIO.UPD > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: PICO-VGA-RGB332-0737
+          name: PICO-VGA-GFX-0738
           path: release/
           if-no-files-found: error
