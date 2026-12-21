@@ -1,4 +1,7 @@
 
+; Atari Central I/O macros. Each channel has a 16-byte control block
+; starting at $0340. X selects it by byte offset. MVA moves one byte,
+; MWA moves a word. Check the OS result in Y after calling CIOV.
 CIOV    = $e456
 
 ICHID   = $0340
@@ -29,6 +32,8 @@ EOL     = $9b
 
 ; -----------------------------------------------------------------------------
 
+; Jump over the embedded filename so its characters never run as code.
+; The device handler reads through the ATASCII end-of-line marker.
 open .macro channel, aux1, aux2, filename
     jmp skip
 fname
@@ -52,6 +57,7 @@ close .macro channel
 
 ; -----------------------------------------------------------------------------
 
+; Write a text record through the end marker with a 127-byte limit.
 print .macro channel, label
     ldx #:channel*16
     mva #CPTXT ICCOM,x
@@ -70,6 +76,8 @@ skip
     print :channel, str
     .mend
 
+; Print without a line break. Subtracting the labels measures the exact
+; byte count, so the next instruction is outside the output buffer.
 printsn .macro channel, string
     jmp skip
 str
@@ -90,6 +98,8 @@ input .macro channel, buffer
 
 ; -----------------------------------------------------------------------------
 
+; Binary reads and writes use an explicit count. A $9B byte inside
+; the buffer is ordinary data here.
 bget .macro channel, length, buffer
     ldx #:channel*16
     mva #CGBIN ICCOM,x
@@ -110,6 +120,8 @@ bput .macro channel, length, buffer
 
 ; -----------------------------------------------------------------------------
 
+; Use the selected device command and its two auxiliary parameters.
+; As in open, the inline string is data and execution jumps over it.
 xio .macro command, channel, aux1, aux2, string
     jmp skip
 str

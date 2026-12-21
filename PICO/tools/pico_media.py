@@ -33,6 +33,8 @@ class Canvas:
             raise ValueError('end')
         if op in (106,107) and (x>x2 or y>y2):raise ValueError('box')
         if op in (108,109) and not(0<=x2<=639 and y2==0):raise ValueError('radius')
+        # Four little-endian words plus one colour occupy nine bytes. Zero
+        # the remaining 75 so every GFX1 draw packet is exactly 84 bytes.
         return struct.pack('<HHHHB',x,y,x2,y2,colour)+bytes(75)
 
     @staticmethod
@@ -48,6 +50,8 @@ class Canvas:
         values=bytes(colours)
         if len(values)!=80 or not(0<=y<480 and 1<=height<=255 and y+height<=480):
             raise ValueError('tile row')
+        # Operation 110 uses pixel units for y and height. After the reserved
+        # zero each colour covers eight pixels, so 80 entries span 640 pixels.
         return struct.pack('<HBB',y,height,0)+values
 
 @dataclass(frozen=True)
@@ -70,12 +74,17 @@ def clip_pages(events,duration,loop=False,generation=1):
     events=sorted(events,key=lambda e:e.time)
     if not(1<=len(events)<=MAX_EVENTS and 50<=duration<=60000 and 0<=generation<=255):
         raise ValueError('clip bounds')
+    # Each page repeats the same eight-byte header. The remaining 120
+    # bytes hold 24 five-byte events. Times are absolute milliseconds
+    # from clip start, even on the second and later pages.
     header=struct.pack('<BBHBxxx',len(events),int(bool(loop)),duration,generation)
     return [(header+b''.join(e.encode(duration) for e in events[i:i+PER_PAGE])).ljust(BLOCK,b'\0')
             for i in range(0,len(events),PER_PAGE)]
 
 def note_events(time,ch,note,length,velocity=96):
     if not(0<=ch<16 and 0<=note<128 and 1<=velocity<=127 and length>0):raise ValueError('note')
+    # MIDI uses channel numbers 0..15 in the low nibble. For example,
+    # ch=9 produces status $99 for note on and $89 for note off.
     return [Event(time,0x90|ch,note,velocity),Event(time+length,0x80|ch,note)]
 
 def note_number(name):

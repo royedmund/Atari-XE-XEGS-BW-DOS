@@ -48,3 +48,27 @@ dispatcher. If an existing description still applies, reference it.
 ## Navigation for all new and updated apps
 
 Follow the standard navigation section in PICO/docs/pico-ui.md and use PICO/tools/pico_ui.py. In navigation mode support Up (-), Down (=), Left (+), Right (*). Move former minus and plus actions to < and >, and separate equals and asterisk actions to Shift+= and Shift+*. Preserve text entry.
+
+## Write code that others can reuse
+
+Apply this to every new or changed example, shared routine, application,
+firmware module and build tool. Improve nearby explanations as code changes.
+
+- Explain what the routine does, where it runs, what the caller supplies,
+  what comes back and what can fail. Give one small example for a reusable
+  interface. Prefer meaningful names and explain the reason for a step.
+- For Atari BASIC put numbered REM lines in the listing itself. Identify
+  entry points, shared variables, units, buffer offsets, DATA blocks,
+  error handling and cleanup. Preserve line targets and ATASCII endings.
+  Put remarks in the generator when it owns the listing.
+- For 6502 assembly and Python that emits opcodes, document register inputs
+  and results, stack balance, scratch memory, side effects and OS calls.
+  Explain branches, flags and address arithmetic where they affect correctness.
+  Give readers a labelled route from BASIC USR to the machine instructions.
+- For Pico and host code explain ownership, byte order, timing, bounds and
+  retry behaviour where applicable. Link each end of a shared packet to
+  its counterpart. Maintain one authoritative protocol description.
+- For documentation-only changes regenerate affected outputs. Compare BASIC
+  after removing stand-alone REM lines, check DATA and executable bytes,
+  and run the affected tests. Report which checks still need hardware.
+  Preserve third-party sources and licences.

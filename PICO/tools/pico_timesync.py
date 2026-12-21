@@ -12,6 +12,8 @@ def routine(base, BUF, ops):
         I(0xa9, n)
         A(0x8d, addr)
 
+    # A relative branch can reach only -128..127 bytes. Invert its test
+    # to skip the three-byte absolute JMP when the condition is false.
     def jump_if(op, label):
         E(op ^ 0x20, 3)
         A(0x4c, label)
@@ -25,6 +27,8 @@ def routine(base, BUF, ops):
         jump_if(0xf0, 'transport')
 
     E(0xd8)
+    # Check the BW-DOS signature and driver vectors before touching the
+    # date buffer. A different DOS may use these addresses for other data.
     for addr, value in [(0x700, 83), (0x703, 66), (0x704, 87), (0x705, 0x15)]:
         A(0xad, addr)
         I(0xc9, value)
@@ -60,6 +64,8 @@ def routine(base, BUF, ops):
     call('close')
     A(0x4c, 'timeout')
 
+    # The reply contains Atari screen codes. Check separators before reading
+    # digit pairs so a status message cannot be mistaken for a timestamp.
     L('parse')
     for off, ch in [(1,'0'),(4,'-'),(7,'-'),(10,' '),(11,' '),(14,':'),(17,':')]:
         A(0xad, STAMP+off)
@@ -101,6 +107,8 @@ def routine(base, BUF, ops):
     put(DATE, 0)
     call('gettd')
     I(0xa2, 5)
+    # Compare all six bytes read back from DOS. Only then copy the date
+    # and time into the caller's reply area and report success.
     L('verify')
     A(0xbd, DATE)
     A(0xdd, 'local')

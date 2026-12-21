@@ -11,6 +11,9 @@ class Rows:
         a=self.a
         tag='packet'+str(len(self.packets))
         self.packets.append((tag,Canvas.text(y,0,s.ljust(80),fg,bg)))
+        # Emit LDX #83 followed by LDA/STA, DEX, BPL. This copies all 84
+        # bytes backwards including index zero. The caller can then replace
+        # selected characters at buf+4 before send() emits the SIO call.
         a.i(0xa2,83)
         a.label(tag+'copy')
         a.a(0xbd,tag)
@@ -23,6 +26,8 @@ class Rows:
         self.row(*args)
         self.send()
     def finish(self,*extra):
+        # Place row templates after the executable path. Each copy loop
+        # refers forward to its template by label until ASM.finish().
         for tag,p in self.packets:
             self.a.label(tag)
             self.a.e(*p)
@@ -38,7 +43,11 @@ def synth(a,screen,reply):
     def copy(row,start,n,col):
         tag='sc'+str(len(v.packets))
         I(0xa2,n-1);L(tag);A(0xbd,screen+row*40+start)
+        # Strip inverse video and convert the panel's 0..63 screen codes
+        # to printable ASCII. Leave the four-byte VGA header intact.
         I(0x29,63);E(0x18);I(0x69,32);A(0x9d,b+4+col);E(0xca);R(0x10,tag)
+    # Only a successful open with the active flag set gives us ownership.
+    # Do not close someone else's VGA session on an early exit.
     L('vclose');A(0xad,'owned');R(0xf0,'closed');js('api_vga_gfx_close');L('closed');E(0x60)
     L('vpaint')
     js('api_vga_gfx_open');R(0xd0,'openok');E(0x60)

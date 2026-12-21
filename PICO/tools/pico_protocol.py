@@ -134,24 +134,83 @@ def usr():
     # USR(ADR(C$),ADR(B$),command,direction,length,timeout,aux16)
     # Position-independent. No page 6 or private zero-page allocation.
     a=ASM(0);E=a.e;I=a.i;A=a.a
+    # CLD selects binary arithmetic. PLA takes the argument count off
+    # the hardware stack. A bad count still leaves two bytes per argument
+    # to discard before RTS can find BASIC's saved return address.
     E(0xd8,0x68);I(0xc9,6);a.r(0xf0,'ok')
     E(0xaa);a.r(0xf0,'invalid')
     a.label('drop');E(0x68,0x68,0xca);a.r(0xd0,'drop')
     a.label('invalid');I(0xa9,0);a.r(0xf0,'result')
     a.label('ok')
+    # The OS device control block starts at $0300. Select Pico $6D,
+    # unit 1 and clear the spare byte and length high byte.
     for offset,value in [(0,109),(1,1),(7,0),(9,0)]:
         I(0xa9,value);A(0x8d,0x300+offset)
+    # BASIC presents each word high byte first. Store both halves of
+    # the buffer address and AUX word. Consume the unused high byte
+    # of each one-byte argument so that the next PLA stays aligned.
     for high,low in [(5,4),(None,2),(None,3),(None,8),(None,6),(11,10)]:
         E(0x68)
         if high is not None:A(0x8d,0x300+high)
         E(0x68);A(0x8d,0x300+low)
+    # JSR SIOV. Read DSTATS after the call, then return that byte as
+    # a positive BASIC integer in $D4/$D5. A bad argument count returns 0.
     A(0x20,0xe459);E(0xd8);A(0xad,0x303)
     a.label('result');E(0x85,0xd4,0xa9,0,0x85,0xd5,0x60)
     return a.finish()
 
+# These numbered remarks are part of the Atari listing. Mandelbrot takes
+# the same library from 7950 onward and adds its own application notes.
+BASIC_REMARKS = '''12 REM ASK THE PICO FOR ITS VERSION AND LIVE STATUS.
+14 REM THE EXAMPLE ENDS AT 90. THE REST IS A TOOLKIT.
+16 REM FIRST SET UP THE BUFFER AND MACHINE CODE ONCE.
+22 REM OP IS A PUBLIC CALL NUMBER. 1 MEANS IDENTIFY.
+32 REM ONLY USE THE REPLY IF ST IS 1.
+42 REM B POINTS TO BYTE ZERO. THE FIRST FOUR BYTES IDENTIFY THE REPLY.
+44 REM SHOW MAJOR, MINOR AND PATCH IN DECIMAL.
+52 REM OP 2 ASKS WHICH REAL TIME FEATURES ARE AVAILABLE.
+54 REM THIS CALL REUSES B AND REPLACES THE PREVIOUS REPLY.
+72 REM CAPS AND FLAGS ARE SETS OF BITS. SEE THE RT1 GUIDE.
+82 REM TO TRY ANOTHER READ INSERT IT BEFORE LINE 90.
+84 REM END KEEPS EXECUTION OUT OF THE LIBRARY BELOW.
+7950 REM LIBRARY - COPY FROM HERE TO THE END FOR ANOTHER PROGRAM.
+7960 REM CALL 8000 ONCE. THEN SET OP AND CALL 8500 AS NEEDED.
+7970 REM C$ HOLDS 6502 CODE. B$ HOLDS REQUESTS AND REPLIES.
+7980 REM D$ IS A TABLE OF INSTRUCTIONS FOR EACH BUS OPERATION.
+8005 REM READ THE USR ROUTINE FROM DATA AND STORE ONE BYTE AT A TIME.
+8025 REM RESERVE 130 BYTES. SET B TO THEIR ADDRESS AND CLEAR THEM.
+8031 REM EACH OP HAS 14 BYTES AT DP+14*OP. ZERO MEANS UNUSED.
+8035 REM LOAD ONE RECORD PER ID. ID ZERO ENDS THE TABLE.
+8037 REM READ 7 FIXED FIELDS THEN ML EXPECTED REPLY BYTES.
+8044 REM THE FULL SDK ALSO LOADS A CLOCK ROUTINE FOR OP 78.
+8046 REM TC IS A PAGE BOUNDARY. 8052 ADJUSTS INTERNAL ADDRESSES.
+8053 REM AL AND AH ARE OPTIONAL ARGUMENTS. TG IS A NETWORK TAG.
+8400 REM BUS DISPATCH - ST STARTS AT ZERO TO FLAG INVALID INPUT.
+8511 REM FIND THE COMMAND FOR OP. RETURN IF ITS SLOT IS EMPTY.
+8513 REM DR IS DIRECTION. NB IS BYTE COUNT. TM IS TIMEOUT.
+8515 REM LO AND HI ARE AUXILIARY BYTES. ML IS THE SIGNATURE LENGTH.
+8520 REM REPLACE PLACEHOLDERS ONLY FOR CALLS THAT NEED ARGUMENTS.
+8548 REM USR CALLS THE 6502 CODE IN C$ WITH SIX NUMBERS.
+8549 REM IT FILLS THE ATARI DEVICE CONTROL BLOCK AND CALLS SIO.
+8553 REM THE OS RETURNS STATUS IN ST. ONLY 1 MEANS SUCCESS.
+8558 REM COMPARE THE REPLY PREFIX WITH THE TABLE AT P+7.
+8559 REM FOR GRAPHICS CONTROL THIS IS GFX1 AND VERSION 1.
+8600 REM CLOCK ONLY - OP 78 RUNS THE OPTIONAL TIME ROUTINE.
+8900 REM MACHINE CODE FOR USR. KEEP THESE BYTES IN ORDER.
+8910 REM THE ANNOTATED LISTING SHOWS HOW THE STACK IS READ.
+8920 REM THE FIRST 216 IS CLD. 104 IS PLA. THE LAST 96 IS RTS.
+9900 REM RECORDS - ID,COMMAND,DIRECTION,LENGTH,TIMEOUT,LO,HI,ML.
+9910 REM ML BYTES FOLLOW WHEN A REPLY SIGNATURE IS EXPECTED.
+10995 REM CONTROL - COMMAND 116 READS 12 BYTES FOR PROBE,OPEN,CLOSE.
+11095 REM TILE ROW - COMMAND 117 WITH AUX 7 WRITES 84 BYTES.
+19980 REM ZERO ID ENDS THE RECORDS. CLOCK MACHINE CODE FOLLOWS.'''
+
+
 def basic():
     code=usr()
     clock=basic_clock(0x1000)
+    # Assemble one page apart. Only high bytes of internal addresses
+    # change. Line 8052 adds the actual page difference at those offsets.
     reloc=[i for i,(a,b) in enumerate(zip(clock,basic_clock(0x1100))) if a!=b]
     lines=['10 REM PICO BUS 1 - READ ONLY DEMO',
         '20 GOSUB 8000','30 OP=1:GOSUB 8500','40 IF ST<>1 THEN PRINT "SIO ";ST:END',
@@ -208,6 +267,10 @@ def basic():
     data(19990,[0]*8)
     for i in range(0,len(clock),12):data(20000+i,clock[i:i+12])
     for i in range(0,len(reloc),12):data(22000+i,reloc[i:i+12])
+    lines.extend(BASIC_REMARKS.splitlines())
+    lines.sort(key=lambda line: int(line.split()[0]))
+    # ENTER would silently replace a line with a duplicate number.
+    assert len({int(line.split()[0]) for line in lines}) == len(lines)
     assert all(len(line)<110 for line in lines)
     return '\n'.join(lines)+'\n'
 

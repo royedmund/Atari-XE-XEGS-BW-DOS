@@ -17,6 +17,8 @@ rxquery
     mva #$6d DDEVIC
     mva #1 DUNIT
     mva #$52 DCOMND
+    ; Before SIO, $40 means read from the Pico into Atari RAM.
+    ; After SIO the same location holds the OS completion status.
     mva #$40 DSTATS
     mwa #rxreply DBUFLO
     mva #2 DTIMLO
@@ -28,6 +30,8 @@ rxquery
     lda DSTATS
     cmp #1
     bne rxerror
+    ; Check all five signature bytes backwards, including version 1.
+    ; Only interpret fields after both transport and signature pass.
     ldx #4
 rxcheck
     lda rxreply,x
@@ -35,6 +39,8 @@ rxcheck
     bne rxerror
     dex
     bpl rxcheck
+    ; A 16-byte header leaves 48 bytes for up to six eight-byte records.
+    ; Byte 7 counts events still queued, up to the ring capacity of 128.
     lda rxreply+6
     cmp #7
     bcs rxerror

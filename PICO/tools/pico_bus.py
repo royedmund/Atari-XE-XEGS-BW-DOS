@@ -88,6 +88,8 @@ def emit(a, label, service, dst, low=None, high=0, state=None, transport=None):
         A(0x8d,p)
     bad=label+'_invalid'
     L(label)
+    # Save caller arguments in DAUX1/2 before using A to build the rest
+    # of the device control block. A fixed field is emitted as LDA #n, STA.
     if low is None:A(0x8d,0x30a)
     else:put(0x30a,low)
     if high is None:A(0x8e,0x30b)
@@ -113,6 +115,8 @@ def emit(a, label, service, dst, low=None, high=0, state=None, transport=None):
         put(0x308,wire.length)
         A(0x20,transport)
     else:
+        # Fill $0300..$0309 in OS order. Device, unit, command, direction,
+        # buffer pointer, timeout, spare and length. Both words are little endian.
         for off,v in enumerate((0x6d,1,wire.command,wire.direction,dst&255,dst>>8,
                                 wire.timeout,0,wire.length,0)):
             put(0x300+off,v)
@@ -122,6 +126,9 @@ def emit(a, label, service, dst, low=None, high=0, state=None, transport=None):
         A(0xad,off)
         I(0xc9,limit)
         R(branch,bad)
+    # SIOV replaces direction with its result. Check it before inspecting
+    # the buffer, which can still contain the previous successful reply.
+    # BNE rejects a mismatched byte. BCS rejects values at or above a limit.
     check(0x303,1)
     for i,v in enumerate(wire.magic):check(dst+i,v)
     if service=='sd_read':

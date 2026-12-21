@@ -43,6 +43,9 @@ static inline bool mc_event_valid(const uint8_t *e,unsigned duration){
 }
 static inline bool mc_load(music_clip *m,unsigned page,const uint8_t p[MC_BLOCK]){
     if(mc_busy(m)||atomic_load(&m->state)==MC_ERROR)return false;
+    // The matching PC encoder is clip_pages in tools/pico_media.py.
+    // Validate the header, event order and zero padding before changing
+    // the current clip. Page zero establishes the upload generation.
     unsigned count=p[0],loop=p[1],duration=mc_u16(p+2),gen=p[4];
     if(!count||count>MC_MAX||loop>1||duration<50||duration>60000||
        p[5]||p[6]||p[7]||page>=mc_pages(count))return false;
@@ -73,6 +76,8 @@ static inline bool mc_arm(music_clip *m,unsigned generation){
     unsigned s=atomic_load(&m->state);
     if(generation!=m->gen||!m->count)return false;
     if(s==MC_QUEUED||s==MC_PLAYING||s==MC_DONE)return true; // duplicate only
+    // Bit n records receipt of page n. Check every page and then check
+    // event ordering across page boundaries before handing off to core 1.
     if(s!=MC_READY||m->mask!=(1u<<mc_pages(m->count))-1)return false;
     for(unsigned i=1;i<m->count;i++)
         if(mc_u16(m->data[i])<mc_u16(m->data[i-1]))return false;
@@ -83,6 +88,8 @@ static inline bool mc_arm(music_clip *m,unsigned generation){
 }
 static inline bool mc_release_notes(music_clip *m,mc_send send){
     bool ok=true;
+    // One bit per note keeps the cleanup list small. For note 60 use
+    // byte 7, bit 4. Restore pitch and modulation only on touched channels.
     for(unsigned ch=0;ch<16;ch++){
         for(unsigned note=0;note<128;note++)if(m->notes[ch][note>>3]&(1u<<(note&7))){
             if(!send(8,0x80|ch,note,0,false)){ok=false;goto done;}
@@ -124,6 +131,8 @@ static inline void mc_tick(music_clip *m,uint32_t now,mc_send send){
         m->pos=0;m->start=now;memset(m->notes,0,sizeof m->notes);m->bends=m->mods=0;
         atomic_store(&m->state,MC_PLAYING);
     }
+    // Unsigned subtraction keeps elapsed time correct across a timer wrap.
+    // Compare against the original start so scheduler delays do not add up.
     uint32_t elapsed=now-m->start;
     atomic_store(&m->elapsed,elapsed>m->duration?m->duration:elapsed);
     // Limit burst size and let USB/flash checkpoint run between batches.

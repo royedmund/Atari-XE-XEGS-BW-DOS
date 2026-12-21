@@ -28,8 +28,10 @@ for dst,size in [(0x6000,47),(0x4001,48),(0xfff0,48)]:
 listing=(root/'sdk/PICOBUS.LST').read_bytes().split(b'\x9b')
 assert listing[-1]==b'' and all(len(l)<=110 for l in listing)
 lines={int(l.split()[0]):l for l in listing if l}
+assert list(lines)==sorted(lines) and len(lines)==len(listing)-1
+assert lines[22].startswith(b'22 REM ') and lines[8548].startswith(b'8548 REM ')
 def values(line):return list(map(int,line.split(b' DATA ')[1].split(b',')))
-code=bytes(v for no,l in lines.items() if 9000<=no<10000 for v in values(l))
+code=bytes(v for no,l in lines.items() if 9000<=no<10000 and l.split()[1]==b'DATA' for v in values(l))
 assert code==api.usr()
 buf=0x61e3
 def execute(program,entry,args,expected,wire,status=1,corrupt=False):

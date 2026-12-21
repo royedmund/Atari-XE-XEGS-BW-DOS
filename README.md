@@ -4,6 +4,23 @@
 
 An Atari SIO coprocessor for BW-DOS storage, USB-MIDI, Wi-Fi file transfer and dual-screen VGA applications. The Atari handles its native keyboard, DOS and graphics while the Pico handles MIDI playback, storage and networking.
 
+## Build the current source on Windows
+
+With Ubuntu in WSL configured, run this from the repository root in PowerShell.
+
+```powershell
+.\Build-WSL.ps1 -Full
+```
+
+The [WSL build guide](PICO/docs/build-wsl.md) covers setup, individual
+build modes, output paths and troubleshooting. The full build produces
+Standard and eight-colour VGA8 firmware **0.7.41**, applications, SDK
+and a fresh BW-DOS image. It verifies the release without flashing hardware.
+
+To learn how the Atari talks to the Pico, start with the
+[annotated BASIC and 6502 Mandelbrot tutorial](PICO/atari/demos/mandelbrot/README.md)
+or [follow a single BASIC call](PICO/docs/protocol.md#follow-a-single-call-through-the-code).
+
 ## VGAMULTI · real hardware
 
 ![VGAMULTI running firmware 0.7.34 on the real XEGS setup](PICO/docs/images/vgamulti/vga.webp)
@@ -17,7 +34,7 @@ An Atari SIO coprocessor for BW-DOS storage, USB-MIDI, Wi-Fi file transfer and d
 
 [Watch the bench demonstration](PICO/docs/images/vgamulti/demo.mp4) — full 99-second hardware recording with audio, compressed for the repository.
 
-### Current downloads
+### Packaged 0.7.35 release and build workflows
 
 [**XEGS VGA 0.7.35 · Revision 2**](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/releases/tag/xegs-vga-0.7.35-r2) includes a fresh PICOHD.IMG, the VGA update, Wi-Fi File Manager 1.7 and optional SD extras.
 Back up your current image before replacing it. D3 and D4 start empty.
@@ -105,7 +122,7 @@ For the normal Atari display, retain [JUKEBOX.COM](PICO/docs/midi-jukebox.md) or
 
 ## VGA graphics and BASIC
 
-GFX1 in VGA development firmware 0.7.38 exposes 640 × 480 plotting
+GFX1 in VGA8 firmware 0.7.41 exposes 640 × 480 plotting
 through the shared Pico Bus SDK. Draw points, lines, rectangles and
 circles, fill rectangles and circles, or send colour tile rows. The
 original RGB111 wiring and two-colour-per-eight-pixel-group scanout are
@@ -216,7 +233,9 @@ flowchart TD
 
 ## Build a clean Pico 2 W release
 
-For the standard firmware and clean image, use PowerShell from D:\downloads\Atari-XE-XEGS-BW-DOS with the project toolchain installed.
+For both current firmware variants, follow the [WSL build guide](PICO/docs/build-wsl.md).
+
+For the older Windows-only standard build and clean image, use PowerShell from D:\downloads\Atari-XE-XEGS-BW-DOS with the project toolchain installed.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Rebuild-2W.ps1 -FromScratch

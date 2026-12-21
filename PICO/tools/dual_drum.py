@@ -19,6 +19,8 @@ def build(bank,voices,patterns,labels=False):
     def cio(cmd):put(0x352,cmd);I(0xa2,16);js(0xe456)
     regs=(0x22f,0x230,0x231,0x2f3,0x2f4,0x2c5,0x2c6,0x2c8,0x26f,0x2be)
     L('main');E(0xd8)
+    # IOCB 1 must be unused ($FF). Open K: for input before changing
+    # the screen so a keyboard error can return directly to DOS.
     A(0xad,0x350);I(0xc9,255);R(0xf0,'open_key');E(0x60)
     L('open_key')
     for i in range(2):a.lo(0xa9,'keyboard',bool(i));A(0x8d,0x354+i)
@@ -133,10 +135,14 @@ def build(bank,voices,patterns,labels=False):
     R(0xd0,'muted')
     L('audible');A(0xae,'index');A(0xbd,'grid');j('velocity')
     L('muted');I(0xa9,0)
+    # Keep the velocity actually sent for the display. On channel 10
+    # an empty or muted cell becomes $89 (note off), a hit $99 (note on).
     L('velocity');A(0xae,'index');A(0x9d,'playing');A(0x99,BUF+4);I(0xc9,0);R(0xf0,'offnote');I(0xa9,0x99);R(0xd0,'sendnote')
     L('offnote');I(0xa9,0x89)
     L('sendnote');A(0x99,BUF+2);A(0xee,'index');ld('index');I(0xc9,128);R(0xf0,'sendpage')
     E(0x98,0x18);I(0x69,5);st('off');I(0xc9,128);R(0x90,'cell')
+    # 128 cells use five full 24-event pages and eight events on page six.
+    # Start playback only after all six uploads have succeeded.
     L('sendpage');ld('page');call('music_load');A(0xee,'page');ld('page');I(0xc9,6);far(0x90,'upload')
     A(0xae,'gen');call('music_play');j('poll')
     # Abort callers of these two guards by discarding their JSR return address.
@@ -180,6 +186,8 @@ def build(bank,voices,patterns,labels=False):
     def diskio(cmd):
         put(0x362,cmd);I(0xa2,32);js(0xe456);E(0xd8)
     ld(0x360);I(0xc9,255);far(0xd0,'diskerr')
+    # Release Pico services before disk I/O. The RD61 record holds the
+    # 128 velocities followed by tempo, swing and selection, then a checksum.
     L('file');js('release');ld('mode');I(0xc9,8);R(0xd0,'openfile')
     I(0xa2,130);L('pack');A(0xbd,'grid');A(0x9d,'record',4);E(0xca);I(0xe0,255);R(0xd0,'pack')
     js('sum');st('check')
@@ -201,6 +209,8 @@ def build(bank,voices,patterns,labels=False):
     put('solo',8);I(0xa2,7);I(0xa9,0);L('resetmix');A(0x9d,'mute');E(0xca);R(0x10,'resetmix');j('acquire')
     L('sum');I(0xa2,134);I(0xa9,0);L('sumloop');E(0x18);A(0x7d,'record');E(0xca);I(0xe0,255);R(0xd0,'sumloop');ret()
     L('diskerr');js('release');panel.text(2,0,'D4 FILE ERROR / SELECT TO EXIT        ');j('wait_exit')
+    # Recover the stack saved before acquisition. A failed bus call may
+    # have jumped here from several nested subroutines.
     L('failure');A(0xae,'stack');E(0x9a);js('release');panel.text(2,0,'CHECK VGA 0.7.41 / USB / SELECT EXIT')
     L('wait_exit');ld(0xd01f);I(0x29,2);R(0xd0,'wait_exit');j('restore')
     L('exit');js('release')

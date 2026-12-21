@@ -1,0 +1,3 @@
+Build-XEGS.sh text eol=lf
+Build-WSL.ps1 text eol=crlf
+PICO/atari/demos/mandelbrot/MANDEL.LST binary

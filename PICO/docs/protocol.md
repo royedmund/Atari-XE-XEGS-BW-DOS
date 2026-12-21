@@ -346,7 +346,7 @@ RUN
 ```
 
 The demo reads firmware identity and RT1 status from an idle system. Keep
-lines 8000 onwards, replace lines 10–90 with your application and call
+lines 7950 onwards, replace lines 10–90 with your application and call
 GOSUB 8000 once. The dispatcher indexes a table in D$ and calls a relocatable
 6502 routine in C$. B$ reserves 130 bytes at B. Use PEEK(B+offset) and
 POKE B+offset,value. Keep the reserved variables in the listing separate
@@ -368,6 +368,28 @@ checks. ST=0 denotes local rejection or validation failure. Other values are
 OS status codes. Check service-specific state, counts and bounds separately.
 A following call can overwrite the buffer. BASIC is best suited to controls
 and status. Leave precisely timed music output to the Pico.
+
+### Follow a single call through the code
+
+Try `LIST 10,90` first. At line 30, BASIC asks for operation 1. Follow
+`GOSUB 8500` to 8512. The lookup address is `DP+14` because each entry
+occupies 14 bytes. The first seven bytes specify the request and the
+length of the expected reply signature. Up to seven more bytes hold
+that signature. Compare the entry with the DATA at 10010.
+
+Line 8550 passes six arguments to the code in `C$`. Read
+[part 1 of the annotated disassembly](../atari/demos/mandelbrot/MANDEL.6502.txt)
+beside [the USR generator](../tools/pico_protocol.py). The same 88 bytes
+serve both examples. Look for `JSR $E459` where the OS takes over.
+Back in BASIC, 8554 checks the OS result and 8560 compares the signature.
+Line 50 can now print the version. Save any values you need before line
+60 reuses the buffer.
+
+To write a native equivalent, follow `bind` in the generator to
+[`emit` in pico_bus.py](../tools/pico_bus.py). The
+[assembler helper](../tools/asm6502.py) includes a short loop you can
+work through by hand. For a larger example follow the
+[Mandelbrot tutorial](../atari/demos/mandelbrot/README.md).
 
 ## Native 6502 generator
 

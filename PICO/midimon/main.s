@@ -84,6 +84,8 @@ main
     jsr baseline
     prints 0, "Listening for MIDI input..."
 
+; CH holds a raw keyboard scan code. Save it before writing $FF to
+; acknowledge the key. ESC exits and the clear command discards queued data.
 poll
     lda CH
     cmp #$ff
@@ -102,6 +104,8 @@ poll
     jsr baseline
     prints 0, "Queue discarded"
 
+; AUX1=1 drains a batch and renews the receive lease. Bit 2 signals
+; a USB fault. When empty, wait one frame before another SIO request.
 receive
     lda #1
     jsr rxquery
@@ -117,6 +121,8 @@ receive
     jsr frame
     jmp poll
 
+; Skip the 16-byte reply header and the first four-byte timestamp.
+; Event bytes start at 20, 28, 36, 44, 52 and 60. Skip each timestamp.
 batch
     mva #20 offset
 packetloop
@@ -132,6 +138,8 @@ packetloop
 ; The Pico provides complete USB-MIDI packets. Dispatch per packet rather
 ; than reconstructing a MIDI stream: no running-status ambiguity, no
 ; padding bytes, and real-time messages cannot split a channel event.
+; The low nibble of byte zero is the Code Index Number (CIN).
+; Keep the status byte intact and mask channel data to seven bits.
 packet
     ldx offset
     lda rxreply,x
@@ -312,6 +320,8 @@ sysloop
 badsystem
     jmp badpacket
 
+; Wait for the low clock byte to change. Comparing for inequality
+; also handles the frame counter wrapping from $FF to zero.
 frame
     lda RTCLOK+2
 framewait
@@ -354,6 +364,8 @@ waitexit
     lda CH
     cmp #28
     bne waitexit
+; A session that reached discovery needs a final discard/stop request.
+; Restore the local editor even if the Pico no longer answers.
 exit
     lda session
     beq restore
@@ -385,6 +397,8 @@ printchannel
 
 ; -----------------------------------------------------------------------------
 
+; Each note name occupies four bytes. Two shifts multiply the index
+; by four. Carry supplies bit 8 for notes in the second half of the table.
 printnote
     lda midiaux1
     and #$7f

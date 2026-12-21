@@ -12,6 +12,8 @@ SOLID_SCREEN = 0x80  # inverse space in ANTIC 2 screen memory (ATASCII $A0)
 def codes(s):
     if any(not 32 <= ord(c) <= 95 for c in s):
         raise ValueError(s)
+    # ANTIC text memory uses screen codes. A space becomes zero and A
+    # becomes 33. Send the original text to CIO, which expects ATASCII.
     return bytes(ord(c)-32 for c in s)
 
 
@@ -33,6 +35,8 @@ def options(s):
 
 
 def display(screen, dl, bitmap=None, bottom=6, height=96):
+    # Load Memory Scan tells ANTIC where to start fetching the next block.
+    # A block cannot wrap across a 4 KiB boundary without a new address.
     def lms(mode, addr, lines):
         if lines < 1 or addr % 4096 + lines*40 > 4096:
             raise ValueError('ANTIC display memory crosses a 4 KiB boundary')
@@ -42,6 +46,7 @@ def display(screen, dl, bitmap=None, bottom=6, height=96):
         data += lms(2, screen, 24)
     else:
         data += lms(2, screen, 6) + lms(15, bitmap, height) + lms(2, screen+40*bottom, 6)
+    # Jump and wait for vertical blank, then repeat from dl next frame.
     data += [0x41, dl & 255, dl >> 8]
     if dl % 1024 + len(data) > 1024:
         raise ValueError('ANTIC list crosses a 1 KiB boundary')
@@ -51,6 +56,8 @@ def display(screen, dl, bitmap=None, bottom=6, height=96):
 def thresholds(width, maximum):
     if not 1 <= width <= maximum <= 255:
         raise ValueError('invalid meter range')
+    # Round up so no segment lights before its threshold. The final
+    # segment requires exactly maximum, even when steps are uneven.
     return bytes((i*maximum+width-1)//width for i in range(1,width+1))
 
 
