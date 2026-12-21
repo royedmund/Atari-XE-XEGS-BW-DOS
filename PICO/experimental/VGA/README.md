@@ -1,4 +1,4 @@
-# Pico 2 W VGA music, terminal and graphics · 0.7.40
+# Pico 2 W VGA music, terminal and graphics · 0.7.41
 
 [Download the current combined kit](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vga-sc55.yml).
 
@@ -6,7 +6,7 @@ This is the maintained VGA trial for the Atari XEGS / XL / XE and Pico 2 W. Use 
 
 ## Install
 
-**Use the [original eight-colour wiring](wiring.md).** Back up the card. Install the 0.7.40 VGA update only on a compatible Pico 2 W A/B installation using /UPDATE/ATARISIO.UPD and PICOUPD on composite. Verify the new version before launching VGA8. Preserve your working PICOHD.IMG. Copy individual applications or test the clean image on a spare card. Hardware verification is pending.
+**Use the [original eight-colour wiring](wiring.md).** Back up the card. Install the 0.7.41 VGA update only on a compatible Pico 2 W A/B installation using /UPDATE/ATARISIO.UPD and PICOUPD on composite. Verify the new version before launching VGA8. Preserve your working PICOHD.IMG. Copy individual applications or test the clean image on a spare card. Hardware verification is pending.
 
 | Location | Clients / files |
 |---|---|
@@ -92,3 +92,5 @@ The workflow rebuilds and compares the Atari clients byte for byte, exercises th
 References
 - [RD-6 Quick Start Guide, MIDI note table](https://mediadl.musictribe.com/media/PLM/data/docs/RD-6/RD-6_QSG_WW.pdf)
 - [Roland SC-55 Owner's Manual, MIDI implementation](https://cdn.roland.com/assets/media/pdf/SC-55_OM.pdf)
+
+For startup failures use [VGA8DIAG 1.1](../../docs/vga8diag.md). The 0.7.41 firmware uses two cycles per pixel, relocatable PIO programs and independent RGB111 pixels. Existing 0.7.40 applications remain compatible.

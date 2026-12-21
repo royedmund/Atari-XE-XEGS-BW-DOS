@@ -19,10 +19,10 @@ def program(part):
 _,a,b=src.split('.program ')
 rgb,rl=program(a)
 sync,sl=program(b)
-assert '.origin 0' in a and len(rgb)+len(sync)<=32
+assert '.origin' not in a and len(rgb)+len(sync)<=32
 for line in range(525):
     vs=int(line not in (490,491))
-    word=(vs|2)|(vs<<2)|((vs|2)<<4)|(int(line<480)<<6)|(99<<7)
+    word=(vs|2)|(vs<<2)|((vs|2)<<4)|(int(line<480)<<6)
     changes=[];irq=None;t=pc=x=0
     while True:
         op,d=sync[pc];pc+=1
@@ -37,33 +37,14 @@ for line in range(525):
         elif op[0]=='irq':irq=t
         else:assert op==['nop']
         t+=d
-        assert t<=4000
+        assert t<=1600
         if pc==len(sync):break
-    assert changes==[(0,vs|2),(80,vs),(560,vs|2)] and t==4000 and not word
-    assert irq==(794 if line<480 else None)
+    assert changes==[(0,vs|2),(32,vs),(224,vs|2)] and t==1600 and not word
+    assert irq==(317 if line<480 else None)
     if irq is None:continue
-    u=irq+1;pc=rl['start'];remaining=cell=0;active=[]
-    while True:
-        op,d=rgb[pc];pc+=1
-        if op[0]=='out':
-            if not remaining:
-                assert cell<80
-                word=0x0605|((line+cell)&0x1555)<<16|(3 if cell==79 else 2)<<30
-                remaining=32;cell+=1
-            n=int(op[2]);v=word&((1<<n)-1);word>>=n;remaining-=n
-            if op[1]=='pc':pc=v
-            elif op[1]=='x':x=v
-            else:y=v
-        elif op[0]=='jmp':pc=rl[op[1]]
-        elif op[0]=='mov':
-            if op[2]=='null':
-                assert u==4000 and pc==rl['start']
-                break
-            active.append(u)
-            assert (x if op[2]=='x' else y) in (5,6)
-        else:assert op==['wait','1','irq','4']
-        if pc==len(rgb):pc=rl['wrap']
-        u+=d
-        assert u<=4000
-    assert active==list(range(800,4000,5)) and cell==80 and remaining==0
-print('PASS 640x480 RGB111, 525 lines, 16/96/48 porch/sync/porch, fed FIFO model')
+    assert [op for op,d in rgb]==[['wait','1','irq','4'],['mov','x','isr'],['out','pins','3'],['jmp','x--','pixels'],['set','pins','0']]
+    assert rl['pixels']==2 and all(d==1 for op,d in rgb)
+    assert 'i?24:7' in c and 'sm[1],639' in c and 'stream(1,480*80)' in c
+    first=irq+1+2
+    assert first==320 and first+640*2==1600
+print('PASS RGB111 640x480, 525 lines, 16/96/48 pixel porch/sync/porch, fed FIFOs')

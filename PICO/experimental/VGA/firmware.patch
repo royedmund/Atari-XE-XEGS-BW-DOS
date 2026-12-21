@@ -1805,29 +1805,14 @@ index 0000000..1846e98
 +}
 diff --git a/PICO/firmware/wifi/gfx.inc b/PICO/firmware/wifi/gfx.inc
 new file mode 100644
-index 0000000..3b451b7
+index 0000000..66cfe89
 --- /dev/null
 +++ b/PICO/firmware/wifi/gfx.inc
-@@ -0,0 +1,106 @@
+@@ -0,0 +1,91 @@
 +// GFX1: draw into the existing DMA framebuffer; never allocate another frame.
-+// Eight adjacent pixels share two RGB111 colours. A third colour replaces
-+// the less-used colour outside the incoming mask (ties replace ink).
 +static void gfx_word(unsigned row,unsigned col,unsigned mask,unsigned colour){
-+    if(!mask)return;
-+    colour=rgb111(colour);
-+    if(mask==255){pixels[row][col]=encode8(col,255,colour,colour);return;}
-+    uint32_t w=pixels[row][col];
-+    unsigned ink=w&255,paper=(w>>8)&255,old=128;
-+    for(unsigned i=0;i<7;i++)if(w&(1u<<(16+2*i)))old|=1u<<i;
-+    if(colour==ink)old|=mask;
-+    else if(colour==paper)old&=~mask;
-+    else {
-+        unsigned ni=__builtin_popcount(old&~mask&255);
-+        unsigned np=__builtin_popcount(~old&~mask&255);
-+        if(ni<=np){ink=colour;old|=mask;}
-+        else{paper=colour;old&=~mask;}
-+    }
-+    pixels[row][col]=encode8(col,old,ink,paper);
++    unsigned bits=encode8(col,mask,7,0);
++    pixels[row][col]=(pixels[row][col]&~bits)|(rgb111(colour)*0x249249u&bits);
 +}
 +static void gfx_span(int x,int end,int y,unsigned colour){
 +    if(y<0||y>=480||end<0||x>=640)return;
@@ -2398,7 +2383,7 @@ index 0000000..c5cd6f4
 +        text_v(21,55,1,7,"/");
 +        line(26,MUSIC_BLUE,"   P / RETURN  Play or open     SPACE  Stop     - / =  Previous / next",false);
 +        line(27,7,"   F  Tracks / folders          U  Parent       ESC    Exit to BW-DOS",false);
-+        line(29,MUSIC_STATUS,"   ATARI  /  16-channel MIDI activity                         PICO 2 W  0.7.40",false);
++        line(29,MUSIC_STATUS,"   ATARI  /  16-channel MIDI activity                         PICO 2 W  0.7.41",false);
 +        if(multi_view)multi_layout();
 +        if(tree_view)text_v(27,2,75,7," F Tracks / folders   U Parent   R Random all MIDI folders   ESC Exit");
 +        return true;
@@ -2447,53 +2432,33 @@ index 0000000..c5cd6f4
 +}
 diff --git a/PICO/firmware/wifi/termvideo.pio b/PICO/firmware/wifi/termvideo.pio
 new file mode 100644
-index 0000000..dd67118
+index 0000000..94f4d76
 --- /dev/null
 +++ b/PICO/firmware/wifi/termvideo.pio
-@@ -0,0 +1,54 @@
-+; RGB111. A 32 bit word has two zero-padded 3 bit colours, seven pixel selectors
-+; and a last-pixel token. OUT PC addresses require this exact origin.
+@@ -0,0 +1,37 @@
++; One RGB111 pin group per pixel. Eight pixels per DMA word.
 +.program term_rgb
-+.origin 0
-+jmp paper
-+jmp ink
-+jmp last
-+jmp finish
-+paper:
-+mov pins, y [1]
-+jmp pixel
-+ink:
-+mov pins, x [1]
-+jmp pixel
-+finish:
-+mov pins, x [4]
-+mov pins, null
-+public start:
-+wait 1 irq 4
 +.wrap_target
-+out x, 8
-+out y, 8
-+pixel:
-+out pc, 2
-+last:
-+mov pins, x
++wait 1 irq 4
++mov x, isr
++pixels:
++out pins, 3
++jmp x-- pixels
++set pins, 0
 +.wrap
 +
-+; Five clocks per pixel. Bit 6 gates visible lines, bits 7..13 hold 99.
++; 50.35 MHz, 1600 cycles per line. Gate IRQ during vertical blank.
 +.program term_sync
 +.wrap_target
-+out pins, 2 [15]
-+set x, 1 [31]
-+front:
-+jmp x-- front [15]
++out pins, 2 [31]
 +out pins, 2 [30]
-+set x, 13
-+pulse:
-+jmp x-- pulse [31]
-+out pins, 2 [6]
-+set x, 6
-+back:
-+jmp x-- back [31]
++set x, 4
++lowloop:
++jmp x-- lowloop [31]
++out pins, 2 [25]
++set x, 1
++backloop:
++jmp x-- backloop [31]
 +out x, 1
 +jmp !x blank
 +irq 4
@@ -2501,16 +2466,19 @@ index 0000000..dd67118
 +blank:
 +nop [1]
 +active:
-+out x, 7 [3]
-+body:
-+jmp x-- body [31]
++set x, 31 [31]
++longloop:
++jmp x-- longloop [31]
++set x, 6
++shortloop:
++jmp x-- shortloop [31]
 +.wrap
 diff --git a/PICO/firmware/wifi/vga.c b/PICO/firmware/wifi/vga.c
 new file mode 100644
-index 0000000..cbe5554
+index 0000000..6d0ef40
 --- /dev/null
 +++ b/PICO/firmware/wifi/vga.c
-@@ -0,0 +1,213 @@
+@@ -0,0 +1,219 @@
 +#include "vga.h"
 +#include "font_vt100.h"
 +#include <string.h>
@@ -2528,21 +2496,15 @@ index 0000000..cbe5554
 +    return font_vt100[g][y];
 +}
 +#include "ansi_pixels.h"
-+// One aligned DMA word per eight pixels. Every word must end with
-+// token 2 (load next pair) or 3 (blank and wait for horizontal IRQ).
-+// Reduce the existing GFX1/ANSI byte to one bit per physical channel.
++// Eight independent RGB111 pixels per DMA word, LSB first.
 +static inline unsigned rgb111(unsigned c){
 +    return ((c>>2)&1u)|((c>>4)&2u)|((c>>5)&4u);
 +}
 +static uint32_t encode8(unsigned col,unsigned mask,unsigned ink,unsigned paper){
-+    if(!(mask&128)){
-+        unsigned tmp=ink;ink=paper;paper=tmp;mask^=255;
-+    }
-+    unsigned bits=mask&127;
-+    bits=(bits|(bits<<4))&0x0f0f;
-+    bits=(bits|(bits<<2))&0x3333;
-+    bits=(bits|(bits<<1))&0x5555;
-+    return ink|(paper<<8)|(bits<<16)|(col==79?0xc0000000u:0x80000000u);
++    (void)col;
++    uint32_t w=0;
++    for(unsigned i=0;i<8;i++)w|=((mask>>i)&1?ink:paper)<<(3*i);
++    return w;
 +}
 +#include "gfx.inc"
 +static void blank_frame(void){
@@ -2617,7 +2579,7 @@ index 0000000..cbe5554
 +                   test?"640 x 480":(mode==23)?"80 x 30":"80 x 25");
 +            line(1,6,test?"  VIDEO DIAGNOSTICS":"  TELNET     Wi-Fi",false);
 +            line(28,live?2:3,live?(mode==32?"  NETWORK CONSOLE":"  ONLINE"):test?"  LOCAL COLOUR TEST":"  READY     /     Connect from the Sony CRT",false);
-+            banner(29,"SELECT  Exit to BW-DOS","PICO 2 W 0.7.40");
++            banner(29,"SELECT  Exit to BW-DOS","PICO 2 W 0.7.41");
 +        }
 +        if(!live)pattern();
 +    }
@@ -2637,7 +2599,7 @@ index 0000000..cbe5554
 +        unsigned vs=(y==490||y==491)?0:1;
 +        unsigned idle=2|vs;
 +        unsigned low=vs;
-+        syncs[y]=idle|(low<<2)|(idle<<4)|((y<480?1u:0u)<<6)|(99u<<7);
++        syncs[y]=idle|(low<<2)|(idle<<4)|((y<480?1u:0u)<<6);
 +    }
 +    if(cmd!=27&&cmd!=31)vga_render(NULL,NULL,2400,false);else blank_frame();
 +}
@@ -2668,20 +2630,29 @@ index 0000000..cbe5554
 +    channel_config_set_read_increment(&b,false);
 +    dma_channel_configure(reload,&b,&dma_hw->ch[data].al3_read_addr_trig,&first[i],1,false);
 +}
++static unsigned failure;
++unsigned vga_failure(void){return failure;}
 +bool vga_start(unsigned cmd){
-+    if(active||clock_get_hz(clk_sys)<125875000)return false;
++    if(active){failure=1;return false;}
++    if(clock_get_hz(clk_sys)<50350000){failure=2;return false;}
 +    for(unsigned p=10;p<=syncbase+1;p++){
 +        if(p==13)continue;
 +        gpio_function_t f=gpio_get_function(p);
-+        if(f!=GPIO_FUNC_NULL&&(f!=GPIO_FUNC_SIO||gpio_is_dir_out(p)))return false;
++        if(f!=GPIO_FUNC_NULL&&(f!=GPIO_FUNC_SIO||gpio_is_dir_out(p))){failure=0x10+p;return false;}
 +    }
 +    off[0]=off[1]=-1;
 +    for(int i=0;i<2;i++)sm[i]=pio_claim_unused_sm(pio2,false);
 +    for(int i=0;i<4;i++)ch[i]=dma_claim_unused_channel(false);
-+    if(sm[0]<0||sm[1]<0||ch[0]<0||ch[1]<0||ch[2]<0||ch[3]<0)goto failed;
++    failure=3;
++    if(sm[0]<0||sm[1]<0)goto failed;
++    failure=4;
++    if(ch[0]<0||ch[1]<0||ch[2]<0||ch[3]<0)goto failed;
++    failure=5;
 +    if(!pio_can_add_program(pio2,&term_sync_program))goto failed;
 +    off[0]=pio_add_program(pio2,&term_sync_program);
-+    if(off[0]<0||!pio_can_add_program(pio2,&term_rgb_program))goto failed;
++    if(off[0]<0)goto failed;
++    failure=6;
++    if(!pio_can_add_program(pio2,&term_rgb_program))goto failed;
 +    off[1]=pio_add_program(pio2,&term_rgb_program);
 +    if(off[1]<0)goto failed;
 +    init_frame(cmd);
@@ -2690,22 +2661,25 @@ index 0000000..cbe5554
 +        unsigned base=i?10:syncbase,n=i?3:2;
 +        pio_sm_config cfg=i?term_rgb_program_get_default_config(off[i]):term_sync_program_get_default_config(off[i]);
 +        sm_config_set_out_pins(&cfg,base,n);
-+        if(!i)sm_config_set_set_pins(&cfg,base,n);
++        sm_config_set_set_pins(&cfg,base,n);
 +        sm_config_set_fifo_join(&cfg,PIO_FIFO_JOIN_TX);
-+        sm_config_set_out_shift(&cfg,true,true,i?32:14);
-+        sm_config_set_clkdiv(&cfg,(float)clock_get_hz(clk_sys)/125875000.0f);
-+        pio_sm_init(pio2,sm[i],off[i]+(i?term_rgb_offset_start:0),&cfg);
++        sm_config_set_out_shift(&cfg,true,true,i?24:7);
++        sm_config_set_clkdiv(&cfg,(float)clock_get_hz(clk_sys)/50350000.0f);
++        pio_sm_init(pio2,sm[i],off[i],&cfg);
 +        pio_sm_set_consecutive_pindirs(pio2,sm[i],base,n,true);
-+        pio_sm_exec(pio2,sm[i],i?pio_encode_mov(pio_pins,pio_null):pio_encode_set(pio_pins,3));
++        pio_sm_exec(pio2,sm[i],pio_encode_set(pio_pins,i?0:3));
 +        for(unsigned p=base;p<base+n;p++){
 +            pio_gpio_init(pio2,p);
 +            gpio_set_drive_strength(p,i?GPIO_DRIVE_STRENGTH_12MA:GPIO_DRIVE_STRENGTH_4MA);
 +        }
 +    }
++    pio_sm_put(pio2,sm[1],639);
++    pio_sm_exec(pio2,sm[1],pio_encode_pull(false,true));
++    pio_sm_exec(pio2,sm[1],pio_encode_out(pio_isr,32));
 +    stream(0,525);stream(1,480*80);
 +    dma_start_channel_mask((1u<<ch[0])|(1u<<ch[2]));
 +    pio_enable_sm_mask_in_sync(pio2,(1u<<sm[0])|(1u<<sm[1]));
-+    active=true;
++    failure=0;active=true;
 +    return true;
 +failed:
 +    release_claims();return false;
@@ -2726,14 +2700,15 @@ index 0000000..cbe5554
 +#endif
 diff --git a/PICO/firmware/wifi/vga.h b/PICO/firmware/wifi/vga.h
 new file mode 100644
-index 0000000..d972c7f
+index 0000000..d99123b
 --- /dev/null
 +++ b/PICO/firmware/wifi/vga.h
-@@ -0,0 +1,22 @@
+@@ -0,0 +1,23 @@
 +#pragma once
 +#include <stdbool.h>
 +#include <stdint.h>
 +bool vga_start(unsigned mode);
++unsigned vga_failure(void);
 +void vga_stop(void);
 +void vga_render(const uint8_t *cells,const uint32_t *attrs,unsigned cursor,bool live);
 +bool vg_control(unsigned op,unsigned value);
@@ -2753,7 +2728,7 @@ index 0000000..d972c7f
 +// GFX1, caller owns the display and validates the packet length.
 +bool vga_gfx_draw(unsigned op,const uint8_t p[84]);
 diff --git a/PICO/firmware/wifi/wifi.c b/PICO/firmware/wifi/wifi.c
-index a8a79a3..ea34938 100644
+index a8a79a3..9345aaa 100644
 --- a/PICO/firmware/wifi/wifi.c
 +++ b/PICO/firmware/wifi/wifi.c
 @@ -1,6 +1,7 @@
@@ -2829,7 +2804,14 @@ index a8a79a3..ea34938 100644
      if(c==27){drop("RETURN CONNECT");editing=false;length=0;endpoint[0]=0;return;}
      if(timeout)return;
      if(c==155){dial();return;}
-@@ -249,12 +261,18 @@ bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
+@@ -244,17 +256,23 @@ bool wifi_reply(uint8_t arg,uint8_t tag,uint8_t *out){
+         if(arg==2&&wifi_active){wifi_stop();diag_end=sample716(END);if(first716<NSTAGE)sample716(SLOW);}
+         memset(out,0,48);memcpy(out,"WF1",3);out[5]=16;out[7]=16;
+         char line[41];
+-        snprintf(line,sizeof line,"D1 PRE %02X ON %02X END %02X LAST %02X",
+-                 diag_pre,diag_on,diag_end,sio_disk_last_read_error());
++        snprintf(line,sizeof line,"D1 PRE %02X ON %02X END %02X LAST %02X V%02X",
++                 diag_pre,diag_on,diag_end,sio_disk_last_read_error(),vga_failure());
          for(unsigned i=0;line[i];i++)out[8+i]=(uint8_t)(line[i]-32);
          return true;
      }

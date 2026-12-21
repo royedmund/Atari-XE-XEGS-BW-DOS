@@ -30,8 +30,8 @@ int main(void){
     coords(0,0,639,0,7);assert(vga_gfx_draw(6,p)); // clipping to frame
     coords(0,0,0,0,0);assert(vga_gfx_draw(0,p));
     coords(0,0,0,0,7);assert(vga_gfx_draw(1,p));
-    coords(1,0,0,0,56);assert(vga_gfx_draw(1,p)); // third colour replaces minority
-    assert(raw_pixel(0,0)==2&&raw_pixel(1,0)==2&&raw_pixel(2,0)==0);
+    coords(1,0,0,0,56);assert(vga_gfx_draw(1,p)); // independent adjacent pixels
+    assert(raw_pixel(0,0)==1&&raw_pixel(1,0)==2&&raw_pixel(2,0)==0);
     uint32_t w=pixels[0][0];assert(vga_gfx_draw(1,p)&&pixels[0][0]==w);
     memset(p,0,sizeof p);p[0]=216;p[1]=1;p[2]=8; // y=472
     for(unsigned i=0;i<80;i++)p[4+i]=(uint8_t)(3*i);
@@ -46,8 +46,8 @@ int main(void){
     for(unsigned yy=0;yy<16;yy++)for(unsigned xx=0;xx<8;xx++)
         assert(raw_pixel(4*8+xx,3*16+yy)==((font_vt100['A'-32][yy]>>xx&1)?1:4));
     p[1]=79;p[5]='B';assert(!vga_gfx_draw(8,p));
-    // Every DMA word retains the correct terminal token (including last column).
+    // Each word contains 24 active bits.
     for(unsigned y=0;y<480;y++)for(unsigned col=0;col<80;col++)
-        assert((pixels[y][col]>>30)==(col==79?3:2));
-    puts("PASS GFX1 pixel/line/box/circle/row, clipping, colour sharing, rejection and DMA tokens");
+        assert((pixels[y][col]>>24)==0);
+    puts("PASS GFX1 pixel/line/box/circle/row, clipping, independent colours, rejection and DMA tokens");
 }

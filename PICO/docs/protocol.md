@@ -410,3 +410,5 @@ The CI contract locks the 58 surviving original descriptors and checks generated
 6502 calls and BASIC bridge bytes. It cannot certify every firmware handler
 or replace testing on an XEGS. Future revisions should retain historical
 fixtures and add new compatibility cases with each feature.
+
+[VGA8DIAG hardware test](vga8diag.md) covers WF1 startup and GFX1 fallback on VGA 0.7.41.

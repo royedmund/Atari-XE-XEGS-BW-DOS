@@ -80,7 +80,7 @@ static void ansi_test(void){
     const unsigned bars[]={7,3,6,2,5,1,4,0};
     for(unsigned n=0;n<640;n++)assert(raw_pixel(n,180)==bars[n/80]);
     for(unsigned y=0;y<480;y++)for(unsigned x=0;x<80;x++)
-        assert((pixels[y][x]>>30)==(x==79?3u:2u));
+        assert((pixels[y][x]>>24)==0);
     puts("PASS 256 input codes reduced to RGB111, palette, ANSI Telnet and alternate screen");
 }
 int main(void){
