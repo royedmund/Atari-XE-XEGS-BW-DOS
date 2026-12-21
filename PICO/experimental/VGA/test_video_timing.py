@@ -1,6 +1,10 @@
-"""Execute the RGB332 PIO source with fed FIFOs, including vertical blanking."""
+"""Execute the RGB111 PIO source with fed FIFOs, including vertical blanking."""
 from pathlib import Path
 src=(Path(__file__).resolve().parents[2]/'firmware/wifi/termvideo.pio').read_text()
+driver=Path(__file__).resolve().parents[2]/'firmware/wifi/vga.c'
+c=driver.read_text()
+assert 'base=i?10:syncbase,n=i?3:2' in c and 'syncbase=14' in c
+assert c.count('if(p==13)continue;')==2
 def program(part):
     ops=[];labels={}
     for raw in part.splitlines()[1:]:
@@ -44,7 +48,7 @@ for line in range(525):
         if op[0]=='out':
             if not remaining:
                 assert cell<80
-                word=0x5aa5|((line+cell)&0x1555)<<16|(3 if cell==79 else 2)<<30
+                word=0x0605|((line+cell)&0x1555)<<16|(3 if cell==79 else 2)<<30
                 remaining=32;cell+=1
             n=int(op[2]);v=word&((1<<n)-1);word>>=n;remaining-=n
             if op[1]=='pc':pc=v
@@ -56,10 +60,10 @@ for line in range(525):
                 assert u==4000 and pc==rl['start']
                 break
             active.append(u)
-            assert (x if op[2]=='x' else y) in (0xa5,0x5a)
+            assert (x if op[2]=='x' else y) in (5,6)
         else:assert op==['wait','1','irq','4']
         if pc==len(rgb):pc=rl['wrap']
         u+=d
         assert u<=4000
     assert active==list(range(800,4000,5)) and cell==80 and remaining==0
-print('PASS 640x480 RGB332, 525 lines, 16/96/48 porch/sync/porch, fed FIFO model')
+print('PASS 640x480 RGB111, 525 lines, 16/96/48 porch/sync/porch, fed FIFO model')

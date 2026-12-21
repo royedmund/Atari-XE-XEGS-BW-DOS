@@ -23,7 +23,7 @@ class Machine:
     def __init__(self,name,gfx=True,unsupported=False,fail_write=False):
         self.name=name
         self.cpu=MPU();self.m=self.cpu.memory
-        data,self.labels=b.build(name,True);i=2
+        data,self.labels=b.build_clip(name,True);i=2
         while i<len(data):
             start,end=struct.unpack_from('<HH',data,i);i+=4;n=end-start+1
             self.m[start:end+1]=data[i:i+n];i+=n
@@ -140,3 +140,8 @@ m=Machine('MIDISYN',unsupported=True);m.run('wait_exit');m.exit()
 m=Machine('MIDISYN',fail_write=True);m.run()
 m.key=ord('P');m.m[b.CH]=1;m.run('wait_exit');m.exit()
 print('PASS composite fallback, unsupported firmware and failed upload recovery')
+
+# Exercise the shipping dual-display replacements as well as the legacy demos.
+sys.path.insert(0,str(root/'tests'))
+from test_dual import test_pair
+test_pair()

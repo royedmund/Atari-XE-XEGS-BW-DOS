@@ -14,7 +14,7 @@ serial port, new pin assignments, DAC, ESP-IDF or PS/2 input is required.
 | SDK helpers | Canvas | Event, clip_pages, score, drum_pattern | Terminal |
 | Public SIO ABI | GFX1 | MUS1 | WF1 |
 | Pico service | Primitives, tile rows, fonts | Timestamped clip scheduler | ANSI parser, local shell, TCP and ICMP |
-| Existing drivers | VGA RGB332/PIO/DMA | USB MIDI, core 1 | CYW43/lwIP |
+| Existing drivers | VGA RGB111/PIO/DMA | USB MIDI, core 1 | CYW43/lwIP |
 
 [Native builders](../tools/pico_media.py) are original, portable Python
 helpers for generating packets and 6502 code. The shared operation
@@ -30,11 +30,11 @@ adaptation to MIDI instruments and the existing VGA/network stack.
 
 | Reference application | Atari equivalent | Initial scope |
 |---|---|---|
-| [Synth](https://www.fabglib.org/app__synth.html) | MIDISYN | Four GM patches, notes, chords and arpeggios |
+| [Synth](https://www.fabglib.org/app__synth.html) | MIDISYN | [GAIA three-tone temporary editor](dual-midi.md) using GSH and GFX1 |
 | [DrumMachine](https://www.fabglib.org/app__drum_machine.html) | MIDIDRUM | Eight editable RD-6 16-step lanes, three velocities, swing and individual voice check |
 | [Songs](https://www.fabglib.org/app__songs.html) | MIDISONG | Original text-score compiler and three playable melodies |
 | [SoundChipSimulator](https://www.fabglib.org/app__sound_chip_simulator.html) | MIDISFX | Four original MIDI effects |
-| [AnsiTerminal](https://www.fabglib.org/app__ansi_terminal.html) | ANSI80 | Existing 256-colour ANSI subset |
+| [AnsiTerminal](https://www.fabglib.org/app__ansi_terminal.html) | ANSI80 | ANSI colours mapped to eight outputs |
 | [NetworkTerminal](https://www.fabglib.org/app__network_terminal.html) | NETTERM | Local network console with ANSI Telnet |
 
 See [application controls](../atari/media/README.md). No software PCM
@@ -46,7 +46,7 @@ implemented by this initial media layer.
 
 See the [graphics service](vga-gfx.md) for operations 100–111, including
 the new printable text operation. Text uses the existing 8×16 terminal
-cell and font. The existing RGB332 two-colours-per-aligned-8-pixel
+cell and font. The existing RGB111 two-colours-per-aligned-8-pixel
 attribute limit still applies. GFX1 can coexist with MUS1; no other
 foreground service owns the same resources concurrently.
 
@@ -149,7 +149,7 @@ a repeated Note On releases the preceding note first.
 
 ### RD-6 sequencer client
 
-MIDIDRUM 1.1 uses all eight hardware voice keys from the
+MIDIDRUM 2.0 uses all eight hardware voice keys from the
 [RD-6 device profile](../devices/RD6.json). Its fixed receive channel
 10 matches this project's cabling. The SDK helper `rd6_grid(lanes,
 bpm, swing)` returns a 128-slot step-major editable grid, its MIDI

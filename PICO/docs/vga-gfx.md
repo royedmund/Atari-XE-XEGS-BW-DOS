@@ -1,6 +1,6 @@
 # GFX1 · 640 × 480 VGA plotting
 
-**VGA development firmware 0.7.38 or newer, Pico 2 W, RGB332 wiring.**
+**VGA development firmware 0.7.40, Pico 2 W, RGB111 wiring.**
 GFX1 is an additive PICO Bus 1.1 service. The standard non-VGA firmware
 does not implement it. No new pins or Atari display mode are required.
 The Atari supplies coordinates and colours, the Pico renders into its
@@ -8,8 +8,8 @@ existing PIO/DMA VGA framebuffer on core 0. Coordinates start at the
 top left, x=0–639 and y=0–479. The Atari composite display remains
 available for instructions, progress and keyboard input.
 
-This first implementation reuses the RGB332 scanout, so **each aligned
-eight-pixel horizontal group can hold only two of the 256 RGB332 colours**.
+GFX1 retains RGB332 input bytes for compatibility. Output uses the highest bit of each component on GP10–12. As before, **each aligned
+eight-pixel horizontal group can hold only two of the eight physical colours**.
 Points have one-pixel positioning. A third colour may change adjacent
 pixels in its group: the renderer replaces the lesser-used existing
 colour outside the drawing mask, breaking ties by replacing ink. Aligned
@@ -180,7 +180,7 @@ A caller may use its own assembler with the same documented DCB values.
 ## Complete examples
 
 [MANDEL.LST and MANDEL.COM](../atari/demos/mandelbrot/README.md) calculate
-a Mandelbrot set on the Atari, with the existing RGB332 palette and Pico
+a Mandelbrot set on the Atari, with the eight-colour palette and Pico
 hardware-rendered tile rows. The BASIC source is plain text and a
 self-contained ATASCII listing. The machine-code generator uses the
 common SDK and a signed Q6 square-table algorithm; the Atari calculates

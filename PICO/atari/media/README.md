@@ -1,29 +1,21 @@
-# Atari Media applications · 0.7.39 development kit
+# Atari Media applications · 0.7.40 development kit
 
 Based on the ideas of the FabGL example suite, but built from scratch
 for BW-DOS, the shared Atari UI and Pico 2 W USB-MIDI/VGA services.
 Install using the current VGA kit, or copy the four MID*.COM files to
-D2:>MUSIC and NETTERM.COM to D2:>COMMS. Requires VGA trial 0.7.39;
-the music clients also work with the Atari composite display alone
-when a GFX session cannot be opened. Keep earlier applications and
-firmware available during hardware commissioning.
+D2:>MUSIC and NETTERM.COM to D2:>COMMS. Requires VGA trial 0.7.40;
+MIDISYN and MIDIDRUM require VGA. See the [dual-display test guide](../../docs/dual-midi.md).
+MIDISONG and MIDISFX retain composite fallback.
 
 | Program | Controls and function |
 |---|---|
-| MIDISYN | N next patch; 1–8 audition individual notes; P plays a chord/arpeggio demo; L loop; X stop |
-| MIDIDRUM 1.1 | RD-6, eight 16-step lanes; N next preset; W/S choose lane, A/D choose step; SPACE cycles off/soft/normal/accent; P play once, L loop, X stop |
+| MIDISYN | GAIA SH-01 temporary patch editor. 1–3 tone, minus/equals field, less/greater edit, U undo, R revert |
+| MIDIDRUM 2.0 | RD-6 VGA grid. N preset, SPACE hit, W/S voice, A/D step, P play, L loop, X stop |
 | MIDISONG | N next original melody; P play, L loop, X stop |
 | MIDISFX | N next original effect; P audition, L loop, X stop |
 | NETTERM | HELP, INFO, JOIN, PING [HOST], TELNET HOST[:PORT], CLEAR; SELECT exit |
 
-The music clients use SELECT or ESC to exit. Stop before editing or
-changing presets. The shared scheduler stays on the Pico; no note
-timing is dependent on Atari redraws. Edits are in memory only, and
-choosing a different preset restores its original data.
-
-The synth, songs and effects use GM channel 2. MIDIDRUM 1.1 is
-specifically for the **Behringer RD-6**, not a General MIDI drum kit.
-No new firmware is required if VGA 0.7.39 is installed.
+Use ESC to exit. MIDISONG and MIDISFX use GM channel 2.
 
 ### RD-6 setup and voice grid
 
@@ -49,7 +41,7 @@ The application does not reconfigure the SC-55 or send SysEx.
 
 Source: [RD-6 Quick Start Guide, pp. 52–53](https://mediadl.musictribe.com/media/PLM/data/docs/RD-6/RD-6_QSG_WW.pdf).
 The snare is MIDI note **40**, not GM acoustic snare 38. All eight
-voices are individually editable on Atari composite and VGA. Four
+voices are editable on VGA. Composite shows trigger activity. Four
 rhythm presets plus VOICE CHECK (one isolated hit per voice) are
 included. The soft, normal and accent choices send MIDI velocities
 55, 92 and 120; actual accent behaviour and response depend on the
@@ -66,7 +58,7 @@ This is direct MIDI, not VGAMULTI automatic instrument routing.
 The sound effects use ordinary program, pitch-bend, modulation and
 note messages, so results vary by module.
 
-NETTERM reuses the RGB332 ANSI terminal and WIFI.CFG; no serial port.
+NETTERM reuses the eight-colour ANSI terminal and WIFI.CFG; no serial port.
 It is a Telnet client, not an encrypted transport.
 
 [SDK and full protocol](../../docs/media-sdk.md) ·

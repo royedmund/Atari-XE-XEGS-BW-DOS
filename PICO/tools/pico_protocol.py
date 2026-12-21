@@ -73,8 +73,13 @@ def bind_updater(a,dst,capacity):
 TIMESYNC = dict(id=78, name='timesync', kind='composite', steps=[66,63,60,62],
                 length=48, result=['day','month','year_2000','hour','minute','second','error'])
 
+def rgb111(index):
+    """GFX1 compatibility byte for RGB111 pins in R,G,B order."""
+    if index not in range(8):raise ValueError('RGB111 index')
+    return (7 if index&1 else 0)|(56 if index&2 else 0)|(192 if index&4 else 0)
+
 def rgb332(red,green,blue):
-    """Pack 8-bit components for GP6..13, least significant red first."""
+    """Pack 8-bit components for GFX1, least significant red first."""
     if not all(isinstance(n,int) and 0<=n<=255 for n in (red,green,blue)):
         raise ValueError('expected RGB bytes')
     return (red*7+127)//255 | ((green*7+127)//255)<<3 | ((blue*3+127)//255)<<6

@@ -33,7 +33,7 @@ DARK
 
 | Build | Includes |
 | --- | --- |
-| **[Pico 2 W VGA trial 0.7.39](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vga-sc55.yml)** | VGAMULTI, VGAMUSIC, compatible VGAPLAY, ANSI80, NETTERM, TERM80/30, VGA256, GFX1 graphics, MIDISYN/MIDIDRUM/MIDISONG/MIDISFX, MANDEL.COM and MANDEL.LST, diagnostics, FIRST.MID, DRUMS.MID and ATARISIO.UPD |
+| **[Pico 2 W VGA trial 0.7.40](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vga-sc55.yml)** | VGAMULTI, VGAMUSIC, compatible VGAPLAY, ANSI80, NETTERM, TERM80/30, VGA8, GFX1 graphics, MIDISYN/MIDIDRUM/MIDISONG/MIDISFX, MANDEL.COM and MANDEL.LST, diagnostics, FIRST.MID, DRUMS.MID and ATARISIO.UPD |
 | [Standard Pico 2 W firmware 0.7.20](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml) | BW-DOS storage, original MIDI player, USB-MIDI and Wi-Fi |
 | [Wi-Fi clients](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi-client.yml) | Windows File Manager 1.7, PCSYNC 1.3, Atari network commands |
 | [Native Atari UI suite](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/pico-ui.yml) | MIDI tools, tutors, GAIA workstation and PICO utilities |
@@ -108,7 +108,7 @@ For the normal Atari display, retain [JUKEBOX.COM](PICO/docs/midi-jukebox.md) or
 GFX1 in VGA development firmware 0.7.38 exposes 640 × 480 plotting
 through the shared Pico Bus SDK. Draw points, lines, rectangles and
 circles, fill rectangles and circles, or send colour tile rows. The
-existing RGB332 wires and two-colour-per-eight-pixel-group scanout are
+original RGB111 wiring and two-colour-per-eight-pixel-group scanout are
 retained. The Pico renders while Atari BASIC or 6502 code calculates.
 
 ![Expected 6502 Mandelbrot image at 640 × 480](PICO/atari/demos/mandelbrot/mandel.png)
@@ -128,7 +128,7 @@ application and user-interface host.
 
 [Media SDK and wire protocol](PICO/docs/media-sdk.md) ·
 [Native music and network applications](PICO/atari/media/README.md).
-The kit includes MIDISYN (patch auditions), MIDIDRUM 1.1 (eight-voice RD-6 step
+The kit includes [MIDISYN (GAIA SH-01 editor) and MIDIDRUM 2.0](PICO/docs/dual-midi.md) (eight-voice RD-6 step
 sequencer), MIDISONG (text-score songs), MIDISFX (MIDI effects) and
 NETTERM (local commands and ANSI Telnet). Uses existing VGA wiring
 and external MIDI instruments. The development kit requires hardware
@@ -136,7 +136,7 @@ commissioning.
 
 ## VGA terminal and Wi-Fi
 
-[VGA 0.7.37](PICO/experimental/VGA/wiring.md) uses eight colour GPIOs and the Waveshare board’s resistor ladders. **Rewire before using this firmware.** Run VGA256.COM to check the 256 solid colours, then ANSI80.COM for [colour Telnet](PICO/experimental/VGA/terminal.md). The earlier R2 release uses different wiring.
+[VGA 0.7.40](PICO/experimental/VGA/wiring.md) uses the original three colour GPIOs, GP10–12. Keep sync on GP14–15. Run VGA8.COM, then ANSI80.COM. RGB332 board support is deferred.
 
 ![ANSI80 colour palette, text styles and PC line drawing rendered by the VGA firmware](PICO/docs/images/ansi80.png)
 
@@ -157,7 +157,7 @@ Use the SD root WIFI.CFG with your SSID and password. Wi-Fi starts when needed a
 | WIFISYNC / PCSYNC | Authorise file sharing and display local IP |
 | IPCONFIG / PING | Network status and connectivity |
 | TELNET / TELNET80 | Single-screen text terminal |
-| ANSI80 / VGA256 | Colour Telnet and RGB332 test chart |
+| ANSI80 / VGA8 | Colour Telnet and eight-colour test chart |
 | TERM80 / TERM30 | Pico VGA Telnet terminal |
 | FTP | Download to SD TRANSFER |
 | NETTIME / TIMESYNC | Network time and BW-DOS clock |

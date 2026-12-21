@@ -36,9 +36,9 @@ static void ansi_test(void){
         unsigned counts[256]={0};
         for(unsigned i=0;i<16;i++)for(unsigned j=0;j<8;j++)
             counts[raw_pixel(col*8+j,32+i)]++;
-        if(!col)assert(counts[5]&&counts[128]&&!counts[0]);
-        if(col==1)assert(counts[7]&&counts[192]&&counts[7]+counts[192]==128);
-        if(col==2)assert(counts[255]&&counts[0]&&counts[255]+counts[0]==128);
+        if(!col)assert(counts[1]&&counts[4]&&!counts[0]);
+        if(col==1)assert(counts[1]&&counts[4]&&counts[1]+counts[4]==128);
+        if(col==2)assert(counts[7]&&counts[0]&&counts[7]+counts[0]==128);
     }
     feed("\033[38;5;196;48;2;0;0;255mD\033[38:2::255:0:0;48:5:21mE");
     assert(console_attrs()[3]==ansi_pack(ansi_rgb(255,0,0),ansi_rgb(0,0,255)));
@@ -74,13 +74,14 @@ static void ansi_test(void){
         char seq[64];
         snprintf(seq,sizeof seq,"\033[H\033[48;2;%u;%u;%um ",(n&7)*255/7,(n>>3&7)*255/7,(n>>6)*85);
         feed(seq);draw(true);
-        for(unsigned k=0;k<8;k++)assert(raw_pixel(k,32)==n);
+        for(unsigned k=0;k<8;k++)assert(raw_pixel(k,32)==((n&4?1:0)|(n&32?2:0)|(n&128?4:0)));
     }
     init_frame(30);
-    for(unsigned n=0;n<256;n++)assert(raw_pixel(64+32*(n%16),80+16*(n/16))==n);
+    const unsigned bars[]={7,3,6,2,5,1,4,0};
+    for(unsigned n=0;n<640;n++)assert(raw_pixel(n,180)==bars[n/80]);
     for(unsigned y=0;y<480;y++)for(unsigned x=0;x<80;x++)
         assert((pixels[y][x]>>30)==(x==79?3u:2u));
-    puts("PASS 256 distinct RGB332 codes, palette, ANSI Telnet and alternate screen");
+    puts("PASS 256 input codes reduced to RGB111, palette, ANSI Telnet and alternate screen");
 }
 int main(void){
     ansi_test();

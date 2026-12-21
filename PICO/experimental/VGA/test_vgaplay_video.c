@@ -20,7 +20,7 @@ int main(void){
     assert(strcmp(item_v(63),"TRACK64.MID")==0);
     assert(vg_control(253,15)&&vg_control(254,6)&&vg_control(255,2));
     memcpy(r+4,"01:2202:44",10);r[14]=10;vg_time(r);
-    assert((pixels[23*16][49]&255)==2*28);
+    assert((pixels[23*16][49]&255)==2);
     assert(vg_control(251,0)&&!jukebox);
     puts("PASS VGA paging, time and teardown");
 }

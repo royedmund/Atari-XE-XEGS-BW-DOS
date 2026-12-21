@@ -6,5 +6,5 @@ static inline unsigned raw_pixel(unsigned x,unsigned y){
 }
 static inline unsigned base_pixel(unsigned x,unsigned y){
     unsigned v=raw_pixel(x,y);
-    return !!(v&7)+2*!!(v&56)+4*!!(v&192);
+    return v;
 }

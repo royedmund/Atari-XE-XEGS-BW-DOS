@@ -2,10 +2,10 @@
 
 TERM80 uses 80 × 25 text with status bands. TERM30 uses all 30 rows. The Pico identifies as VT102 for Telnet. Use the current [combined kit](README.md).
 
-## ANSI colour terminal · VGA 0.7.37
+## ANSI colour terminal · VGA 0.7.40
 
 Copy ANSI80.COM to D2:>COMMS. Use the matching VGA firmware
-with the [RGB332 wiring](wiring.md). ANSI80 and TERM80 share the 8×16 bitmap,
+with the [eight-colour wiring](wiring.md). ANSI80 and TERM80 share the 8×16 bitmap,
 80 columns and 25 text rows. The Atari CRT handles connection and status.
 The Pico renders the host session on VGA. SELECT closes the session.
 
@@ -33,12 +33,7 @@ The normal page, its margins, cursor and rendition are restored on exit.
 | 38;5;n, 48;5;n | Indexed colour 0–255 |
 | 38;2;r;g;b, 48;2;r;g;b | RGB components 0–255 |
 
-The eight colour outputs provide 256 solid codes without dithering. ANSI
-indices 16–231 use the xterm cube and 232–255 use its grey ramp. The
-renderer rounds RGB components to 8 red, 8 green and 4 blue levels, so
-different xterm indices can coincide. Run VGA256.COM to see every distinct
-hardware code. For precise colours use the RGB form with component values
-rounded from 255 × level / maximum. The 8×16 font is unchanged.
+The 0.7.40 renderer maps indexed and RGB input onto eight physical colours. Bright and normal versions share a colour. Faint has no separate intensity. Distinct foreground and background bytes that map to the same colour get contrasting text. Run VGA8.COM for the eight-bar check.
 The ANSI profile also draws PC boxes, shades and blocks (CP437 bytes
 176–223). Unsupported high characters use a question mark. Use ASCII or
 PC line art. UTF-8, a full CP437 font, scrollback, printer controls,

@@ -26,7 +26,7 @@ def build(dest, gfx=False, media=False):
         vga = hd.ROOT/'PICO/experimental/VGA'
         files = sorted((vga/'clients').glob('*.COM'))
         if {src.stem for src in files} != {
-            'TERM80','TERM30','ANSI80','VGA256',
+            'TERM80','TERM30','ANSI80','VGA8',
             'VGATEST','VGAALT','VGAPLAY','VGAMUSIC','VGAMULTI'
         }:
             raise ValueError('Check VGA client inventory')

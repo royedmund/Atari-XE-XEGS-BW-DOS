@@ -1805,15 +1805,16 @@ index 0000000..1846e98
 +}
 diff --git a/PICO/firmware/wifi/gfx.inc b/PICO/firmware/wifi/gfx.inc
 new file mode 100644
-index 0000000..ad4b6b5
+index 0000000..3b451b7
 --- /dev/null
 +++ b/PICO/firmware/wifi/gfx.inc
-@@ -0,0 +1,105 @@
+@@ -0,0 +1,106 @@
 +// GFX1: draw into the existing DMA framebuffer; never allocate another frame.
-+// Eight adjacent pixels share two RGB332 colours. A third colour replaces
++// Eight adjacent pixels share two RGB111 colours. A third colour replaces
 +// the less-used colour outside the incoming mask (ties replace ink).
 +static void gfx_word(unsigned row,unsigned col,unsigned mask,unsigned colour){
 +    if(!mask)return;
++    colour=rgb111(colour);
 +    if(mask==255){pixels[row][col]=encode8(col,255,colour,colour);return;}
 +    uint32_t w=pixels[row][col];
 +    unsigned ink=w&255,paper=(w>>8)&255,old=128;
@@ -1885,7 +1886,7 @@ index 0000000..ad4b6b5
 +        unsigned y=gfx_u16(p),h=p[2];
 +        if(p[3]||!h||y>=480||h>480-y)return false;
 +        for(unsigned r=y;r<y+h;r++)for(unsigned col=0;col<80;col++)
-+            pixels[r][col]=encode8(col,255,p[4+col],p[4+col]);
++            pixels[r][col]=encode8(col,255,rgb111(p[4+col]),rgb111(p[4+col]));
 +        return true;
 +    }
 +    if(op>6)return false;
@@ -2270,7 +2271,7 @@ index 0000000..5429b6a
 +}
 diff --git a/PICO/firmware/wifi/player.inc b/PICO/firmware/wifi/player.inc
 new file mode 100644
-index 0000000..a525eec
+index 0000000..c5cd6f4
 --- /dev/null
 +++ b/PICO/firmware/wifi/player.inc
 @@ -0,0 +1,170 @@
@@ -2397,7 +2398,7 @@ index 0000000..a525eec
 +        text_v(21,55,1,7,"/");
 +        line(26,MUSIC_BLUE,"   P / RETURN  Play or open     SPACE  Stop     - / =  Previous / next",false);
 +        line(27,7,"   F  Tracks / folders          U  Parent       ESC    Exit to BW-DOS",false);
-+        line(29,MUSIC_STATUS,"   ATARI  /  16-channel MIDI activity                         PICO 2 W  0.7.39",false);
++        line(29,MUSIC_STATUS,"   ATARI  /  16-channel MIDI activity                         PICO 2 W  0.7.40",false);
 +        if(multi_view)multi_layout();
 +        if(tree_view)text_v(27,2,75,7," F Tracks / folders   U Parent   R Random all MIDI folders   ESC Exit");
 +        return true;
@@ -2446,11 +2447,11 @@ index 0000000..a525eec
 +}
 diff --git a/PICO/firmware/wifi/termvideo.pio b/PICO/firmware/wifi/termvideo.pio
 new file mode 100644
-index 0000000..4d9d905
+index 0000000..dd67118
 --- /dev/null
 +++ b/PICO/firmware/wifi/termvideo.pio
 @@ -0,0 +1,54 @@
-+; RGB332. A 32 bit word has two 8 bit colours, seven pixel selectors
++; RGB111. A 32 bit word has two zero-padded 3 bit colours, seven pixel selectors
 +; and a last-pixel token. OUT PC addresses require this exact origin.
 +.program term_rgb
 +.origin 0
@@ -2506,10 +2507,10 @@ index 0000000..4d9d905
 +.wrap
 diff --git a/PICO/firmware/wifi/vga.c b/PICO/firmware/wifi/vga.c
 new file mode 100644
-index 0000000..c83a640
+index 0000000..cbe5554
 --- /dev/null
 +++ b/PICO/firmware/wifi/vga.c
-@@ -0,0 +1,212 @@
+@@ -0,0 +1,213 @@
 +#include "vga.h"
 +#include "font_vt100.h"
 +#include <string.h>
@@ -2529,6 +2530,10 @@ index 0000000..c83a640
 +#include "ansi_pixels.h"
 +// One aligned DMA word per eight pixels. Every word must end with
 +// token 2 (load next pair) or 3 (blank and wait for horizontal IRQ).
++// Reduce the existing GFX1/ANSI byte to one bit per physical channel.
++static inline unsigned rgb111(unsigned c){
++    return ((c>>2)&1u)|((c>>4)&2u)|((c>>5)&4u);
++}
 +static uint32_t encode8(unsigned col,unsigned mask,unsigned ink,unsigned paper){
 +    if(!(mask&128)){
 +        unsigned tmp=ink;ink=paper;paper=tmp;mask^=255;
@@ -2548,7 +2553,9 @@ index 0000000..c83a640
 +    unsigned g=code&127;
 +    unsigned a=attr&DIRECT?attr&255:rgb_pin(attr&7);
 +    unsigned b=attr&DIRECT?(attr>>8)&255:rgb_pin((attr>>3)&7);
-+    if(attr&FAINT)a=(a>>1)&0x5b;
++    // No intensity bit. Keep faint text visible and separate colliding colours.
++    unsigned fg=rgb111(a),bg=rgb111(b);
++    if(fg==bg && a!=b)fg=bg==7?0:7;
 +    for(unsigned i=0;i<16;i++){
 +        unsigned bits=attr&PC_GRAPHIC?pc_row(g+128,i):glyph(g,i);
 +        if(!(attr&PC_GRAPHIC)){
@@ -2557,7 +2564,7 @@ index 0000000..c83a640
 +        }
 +        if(((attr&DIRECT?attr&ATTR_UNDERLINE:attr&(64|ATTR_UNDERLINE))&&i==14)||((attr&STRIKE)&&i==8))bits=255;
 +        if(code&128)bits^=255;
-+        pixels[r*16+i][col]=encode8(col,bits,a,b);
++        pixels[r*16+i][col]=encode8(col,bits,fg,bg);
 +    }
 +}
 +static void line(unsigned row,unsigned rgb,const char *s,bool reverse){
@@ -2580,22 +2587,15 @@ index 0000000..c83a640
 +            for(unsigned half=0;half<2;half++){
 +                unsigned mask=0,x=col*2+half;
 +                for(unsigned k=0;k<4;k++)if(bits&(1u<<(4*half+k)))mask|=3u<<(2*k);
-+                pixels[16*row+y][x]=encode8(x,mask,rgb_pin(fg),rgb_pin(bg));
++                pixels[16*row+y][x]=encode8(x,mask,fg&7,bg&7);
 +            }
 +        }
 +    }
 +}
 +static void banner(unsigned row,const char *left,const char *right){banner_coloured(row,left,right,7,0); }
 +static void pattern(void){
-+    if(mode==30){
-+        line(3,7,"        RGB332    /    256 SOLID COLOURS    /    HIGH NIBBLE DOWN",false);
-+        for(unsigned i=0;i<256;i++){
-+            unsigned left=8+4*(i%16),row=5+i/16;
-+            for(unsigned j=0;j<4;j++)cell(row,left+j,0,DIRECT|(i<<8));
-+        }
-+        line(23,7,"        GP6-8 RED     GP9-11 GREEN     GP12-13 BLUE",false);
-+        return;
-+    }
++    // The legacy palette command also shows the physical eight-colour bars.
++    if(mode==30)line(3,7,"  VGA8      R GP10     G GP11     B GP12",false);
 +    line(4,7,"  VGA CHECK     640 x 480     /     60 Hz",false);
 +    line(6,7,"  1234567890   ABCDEFGHIJKLMNOPQRSTUVWXYZ   abcdefghijklmnopqrstuvwxyz   0O 1Il",false);
 +    line(8,7,"  !@#$%^&*() []{} <> /? +-= _ | : ; , .",false);
@@ -2617,7 +2617,7 @@ index 0000000..c83a640
 +                   test?"640 x 480":(mode==23)?"80 x 30":"80 x 25");
 +            line(1,6,test?"  VIDEO DIAGNOSTICS":"  TELNET     Wi-Fi",false);
 +            line(28,live?2:3,live?(mode==32?"  NETWORK CONSOLE":"  ONLINE"):test?"  LOCAL COLOUR TEST":"  READY     /     Connect from the Sony CRT",false);
-+            banner(29,"SELECT  Exit to BW-DOS","PICO 2 W 0.7.39");
++            banner(29,"SELECT  Exit to BW-DOS","PICO 2 W 0.7.40");
 +        }
 +        if(!live)pattern();
 +    }
@@ -2670,7 +2670,8 @@ index 0000000..c83a640
 +}
 +bool vga_start(unsigned cmd){
 +    if(active||clock_get_hz(clk_sys)<125875000)return false;
-+    for(unsigned p=6;p<=syncbase+1;p++){
++    for(unsigned p=10;p<=syncbase+1;p++){
++        if(p==13)continue;
 +        gpio_function_t f=gpio_get_function(p);
 +        if(f!=GPIO_FUNC_NULL&&(f!=GPIO_FUNC_SIO||gpio_is_dir_out(p)))return false;
 +    }
@@ -2686,7 +2687,7 @@ index 0000000..c83a640
 +    init_frame(cmd);
 +    pio_interrupt_clear(pio2,4);
 +    for(unsigned i=0;i<2;i++){
-+        unsigned base=i?6:syncbase,n=i?8:2;
++        unsigned base=i?10:syncbase,n=i?3:2;
 +        pio_sm_config cfg=i?term_rgb_program_get_default_config(off[i]):term_sync_program_get_default_config(off[i]);
 +        sm_config_set_out_pins(&cfg,base,n);
 +        if(!i)sm_config_set_set_pins(&cfg,base,n);
@@ -2698,7 +2699,7 @@ index 0000000..c83a640
 +        pio_sm_exec(pio2,sm[i],i?pio_encode_mov(pio_pins,pio_null):pio_encode_set(pio_pins,3));
 +        for(unsigned p=base;p<base+n;p++){
 +            pio_gpio_init(pio2,p);
-+            gpio_set_drive_strength(p,i?GPIO_DRIVE_STRENGTH_8MA:GPIO_DRIVE_STRENGTH_4MA);
++            gpio_set_drive_strength(p,i?GPIO_DRIVE_STRENGTH_12MA:GPIO_DRIVE_STRENGTH_4MA);
 +        }
 +    }
 +    stream(0,525);stream(1,480*80);
@@ -2715,7 +2716,8 @@ index 0000000..c83a640
 +    for(int i=0;i<4;i++)hw_clear_bits(&dma_hw->ch[ch[i]].ctrl_trig,DMA_CH0_CTRL_TRIG_EN_BITS);
 +    for(int i=0;i<4;i++)dma_channel_abort(ch[i]);
 +    for(int i=0;i<4;i++)dma_channel_cleanup(ch[i]);
-+    for(unsigned p=6;p<=syncbase+1;p++){
++    for(unsigned p=10;p<=syncbase+1;p++){
++        if(p==13)continue;
 +        gpio_deinit(p);gpio_set_drive_strength(p,GPIO_DRIVE_STRENGTH_4MA);
 +    }
 +    pio_interrupt_clear(pio2,4);

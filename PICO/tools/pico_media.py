@@ -12,9 +12,9 @@ BLOCK=128
 PER_PAGE=24
 MAX_EVENTS=144
 WHITE=255
-BLUE=bus.rgb332(0,73,170)
-CYAN=bus.rgb332(0,219,255)
-GREEN=bus.rgb332(73,255,85)
+BLUE=bus.rgb111(4)
+CYAN=bus.rgb111(6)
+GREEN=bus.rgb111(2)
 BLACK=0
 
 class Canvas:

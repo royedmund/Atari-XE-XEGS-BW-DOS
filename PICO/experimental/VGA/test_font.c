@@ -28,7 +28,7 @@ static void ppm(const char *path){
     fprintf(f,"P6\n640 480\n255\n");
     for(unsigned y=0;y<480;y++)for(unsigned x=0;x<640;x++){
         unsigned c=raw_pixel(x,y);
-        uint8_t rgb[]={(c&7)*255/7,((c>>3)&7)*255/7,(c>>6)*85};
+        uint8_t rgb[]={(c&1)*255,(c>>1&1)*255,(c>>2&1)*255};
         assert(fwrite(rgb,1,sizeof rgb,f)==sizeof rgb);
     }
     assert(!fclose(f));

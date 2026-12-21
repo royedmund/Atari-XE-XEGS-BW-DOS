@@ -38,8 +38,8 @@ FIELDS=load_profiles()['GAIA']['fields']
 EDIT_NAMES=tuple(f['label'] for f in FIELDS)
 EDIT_OFFSETS=tuple(f['offset'] for f in FIELDS)
 
-def build(edit=False, library=False, studio=False):
-    library=library or studio
+def build(edit=False, library=False, studio=False, dual=False):
+    library=library or studio or dual
     edit=edit or library
     base=0x3000 if library or studio else BASE
     REPLY=EDIT_REPLY if edit else 0x6000
@@ -68,6 +68,10 @@ def build(edit=False, library=False, studio=False):
     for p in range(0,1024,256):A(0x9d,SCREEN+p)
     E(0xe8);R(0xd0,'clear');sb(CH,255);sb('tone',1);sb('cache',0)
     name, version = ('GAIASTUDIO','0.2') if studio else ('GAIALIB','0.2') if library else ('GAIA EDIT','0.5') if edit else ('GAIA PATCH VIEW','0.5')
+    if dual:
+        name,version='MIDISYN SH-01','1.0'
+        js('api_vga_gfx_probe');I(0xc9,1);far(0xd0,'nogfx')
+        ld(0x6e05);far(0xd0,'nogfx')
     text(0,0,ui.title(name,version))
     text(1,0,'PATCH: ');text(2,0,'TONE 1   WAVE:          1 2 3 SELECT')
     text(3,0,'CUT: ---  RES: ---  AMP: ---  LFO: ---')
@@ -83,9 +87,11 @@ def build(edit=False, library=False, studio=False):
     if edit:
         sb('field',1);sb('aux',0);sb('dirty',0)
         I(0xa9,14);js('query');I(0xc9,1);far(0xd0,'fw_required')
-        for addr,v in ((REPLY+5,3),(REPLY+7,14),(REPLY+8,4),(REPLY+10,0),(REPLY+11,6),(REPLY+13,1)):
+        for addr,v in ((REPLY+5,3),(REPLY+7,14),(REPLY+8,4),(REPLY+10,0),(REPLY+11,7 if dual else 6),(REPLY+13,1)):
             ld(addr);I(0xc9,v);far(0xd0,'fw_required')
-        ld(REPLY+12);I(0xc9,5);R(0xf0,'fw_ok');I(0xc9,6);R(0xf0,'fw_ok');I(0xc9,7);R(0xf0,'fw_ok');I(0xc9,8);far(0xd0,'fw_required');L('fw_ok')
+        if dual:
+            ld(REPLY+12);I(0xc9,39);far(0x90,'fw_required')
+        else:ld(REPLY+12);I(0xc9,5);R(0xf0,'fw_ok');I(0xc9,6);R(0xf0,'fw_ok');I(0xc9,7);R(0xf0,'fw_ok');I(0xc9,8);far(0xd0,'fw_required');L('fw_ok')
     text(8,0,'IDENTIFYING GAIA...                     ');request(1)
     text(8,0,'CAPTURING TEMPORARY PATCH...            ');request(6)
     ld('state');I(0xc9,3);far(0xf0,'capture_complete')
@@ -142,7 +148,7 @@ def build(edit=False, library=False, studio=False):
         L('clean');text(8,0,'RETURN READ / ESC EXIT / TEMP ONLY      ');jmp('key')
     else:text(8,0,'CACHED 25/25 BLOCKS / 1683 BYTES        ');jmp('key')
     if edit:
-        L('fw_required');text(8,0,'FW 0.6.5 TO 0.6.8 REQUIRED             ');jmp('key')
+        L('fw_required');text(8,0,'VGA 0.7.39 + GAIA REQUIRED / ESC EXIT   ' if dual else 'FW 0.6.5 TO 0.6.8 REQUIRED             ');jmp('key')
     L('partial');sb('cache',0);js('clear_values');text(8,0,'INCOMPLETE PATCH - RETURN TO RETRY      ');jmp('key')
     L('fatal');sb('cache',0);
     if edit:sb('dirty',0)
@@ -153,15 +159,21 @@ def build(edit=False, library=False, studio=False):
     text(1,0,'PATCH:                 ');text(1,23,ui.options('K 61 KEYS'));text(2,0,'TONE -   WAVE: ---      1 2 3 SELECT    ');text(3,0,'CUT: ---  RES: ---  AMP: ---  LFO: ---');text(7,0,'--- --- --- ---     --- --- --- ---     ');
     if edit:text(4,0,'TEMPORARY PATCH ONLY                    ')
     E(0x60)
-    L('key');ld(CH);I(0xc9,255);
+    L('key')
+    if dual:
+        js('vpaint');ld(0x13);st('heartbeat')
+        L('waitkey');ld(0x13);E(0x38);A(0xed,'heartbeat');I(0xc9,8);R(0x90,'readkey')
+        js('api_vga_gfx_probe');ld(0x13);st('heartbeat');ld(0x6e05);R(0xf0,'key')
+        L('readkey')
+    ld(CH);I(0xc9,255);
     if studio:
         R(0xd0,'got_key');js('studio_poll');I(0xc9,255);L('got_key')
-    R(0xf0,'key');E(0x48);sb(CH,255);E(0x68);
+    R(0xf0,'waitkey' if dual else 'key');E(0x48);sb(CH,255);E(0x68);
     if library:
         E(0x48);ld('lib_pending');R(0xf0,'lib_not_pending');E(0x68);jmp('lib_confirm');L('lib_not_pending');E(0x68)
         I(0xc9,0x15);far(0xf0,'lib_backup_prompt');I(0xc9,0x00);far(0xf0,'lib_load_prompt')
     I(0xc9,5);R(0xd0,'no_keys')
-    ld(0x230);I(0x49,128);st(0x230);jmp('key')
+    ld(0x230);I(0x49,128);st(0x230);jmp('waitkey' if dual else 'key')
     L('no_keys')
     if studio:I(0xc9,0x25);far(0xf0,'studio_toggle')
     I(0xc9,28);far(0xf0,'exit');I(0xc9,12);far(0xf0,'refresh_key' if edit else 'refresh')
@@ -176,7 +188,12 @@ def build(edit=False, library=False, studio=False):
         text(8,0,'RESTORE FIRST OR ESC LEAVES EDITS       ');jmp('key')
         L('next_field');ld('cache');I(0xc9,1);far(0xd0,'key');ld('field');E(0x18);I(0x69,1);I(0xc9,13);R(0x90,'set_field');I(0xa9,0);jmp('set_field')
         L('prev_field');ld('cache');I(0xc9,1);far(0xd0,'key');ld('field');R(0xd0,'prev_nonzero');I(0xa9,13);L('prev_nonzero');E(0x38);I(0xe9,1)
-        L('set_field');E(0x48);js('unhighlight');E(0x68);st('field');js('field_label');jmp('key')
+        L('set_field');E(0x48);js('unhighlight')
+        if dual:ld('field');st('idx')
+        E(0x68);st('field');js('field_label')
+        if dual:
+            js('paint_one');ld('field');st('idx');js('paint_one');jmp('waitkey')
+        else:jmp('key')
         L('field_label');ld('field');E(0x0a,0x0a,0x0a,0x0a,0xaa)
         for i in range(16):A(0xbd,'edit_names',i);I(0x09,128);st(SCREEN+4*40+6+i)
         text(4,0,'EDIT: ');text(4,22,'= ')
@@ -219,7 +236,12 @@ def build(edit=False, library=False, studio=False):
         from gaia_studio_input import emit_input
         emit_input(L,E,A,I,R,far,sb,ld,st,js,jmp,text)
     jmp('key')
-    L('exit');sb(0x22f,0);js('frame')
+    if dual:
+        L('nogfx');text(8,0,'VGA BUSY OR MISSING / ESC EXIT')
+        L('vwait');ld(CH);I(0xc9,28);R(0xd0,'vwait')
+    L('exit')
+    if dual:js('vclose')
+    sb(0x22f,0);js('frame')
     # Same CIO E: reset as SONGTUT: bitmap/template may overwrite old editor RAM.
     sb(0x342,12);I(0xa2,0);js(0xe456);E(0xd8)
     a.lo(0xa9,'editor');st(0x344);a.lo(0xa9,'editor',True);st(0x345)
@@ -289,6 +311,9 @@ def build(edit=False, library=False, studio=False):
         L('graph_previous');E(*([0]*8))
         for name in ('field','field_value','aux','dirty','edit_command','sent_aux','phase','graph_valid','panel_end','hilite','hl_len'):L(name);E(0)
     L('saved');E(*([0]*len(regs)))
+    if dual:
+        from dual_vga import synth
+        synth(a,SCREEN,REPLY)
     code=panel_ui.finish();assert base+len(code)<=min(REPLY,FONT)
     dl=ui.display(SCREEN, DL, BITMAP, 6, HEIGHT);bmp=grid_bitmap()
     # Both lists are in page $84. One low-byte store switches the OS

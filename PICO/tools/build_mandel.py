@@ -6,13 +6,8 @@ import argparse
 ROOT=Path(__file__).resolve().parents[1]
 DEMO=ROOT/'atari/demos/mandelbrot'
 BASE,BUF=0x4000,0x6000
-# Escape count 1..24; 0 is the interior. Hardware RGB332, not xterm indices.
-PALETTE=[0]+[api.rgb332(*rgb) for rgb in [
-    (0,0,85),(0,36,170),(0,73,255),(0,109,255),(0,146,255),
-    (0,182,255),(0,219,255),(0,255,255),(36,255,170),(73,255,85),
-    (109,255,0),(146,255,0),(182,255,0),(219,255,0),(255,255,0),
-    (255,219,0),(255,182,0),(255,146,0),(255,109,0),(255,73,0),
-    (255,36,0),(255,0,85),(255,73,170),(255,255,255)]]
+# Seven non-black colours, repeated for higher iteration counts.
+PALETTE=[0]+[api.rgb111(c) for c in (4,6,2,3,1,5,7,5)*3]
 
 def fractal(cx,cy):
     """Q6 reference, including the signed-byte escape and rounded-square cross term."""

@@ -64,6 +64,17 @@ def presets(name):
     return result
 
 def build(name,labels=False):
+    if name=='MIDISYN':
+        from build_gaia_view import build as studio
+        product=studio(dual=True)
+        return product if labels else product[0]
+    if name=='MIDIDRUM':
+        from dual_drum import build as workstation
+        return workstation(presets(name),RD6_VOICES,DRUMS,labels)
+    return build_clip(name,labels)
+
+def build_clip(name,labels=False):
+    # Retain the original MUS1 demos for legacy regression tests.
     drum=name=='MIDIDRUM';synth=name=='MIDISYN'
     preset_row=PRESET_ROW if drum else 6
     bank=presets(name);bundles=[clip_pages(e,d) for _,e,d,_ in bank]

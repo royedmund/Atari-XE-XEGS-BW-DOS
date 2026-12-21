@@ -63,7 +63,7 @@ that playback, connection, patch capture or file creation has finished.
 | 71, 73, 75–76 | VGA Telnet and tests | VGA build only |
 | 78 | Set and verify the BW-DOS clock | [TIMESYNC.COM](#timesynccom) owns WF1 until close |
 | 80–85 | VGA player screens, selection, VU and routing | VGA music build only |
-| 86, 88 | ANSI Telnet and RGB332 palette | [VGA terminal](#ansi80-and-vga256) |
+| 86, 88 | ANSI Telnet and eight-colour palette | [VGA terminal](#ansi80-and-vga8) |
 | 100–111 | VGA graphics GFX1 | [640 × 480 plotting](vga-gfx.md), VGA 0.7.38+; ID 111 needs 0.7.39 |
 | 120–125 | MUS1 clip scheduler | [Media SDK](media-sdk.md), VGA 0.7.39+ |
 | 130 | NETTERM local network console | [Media SDK](media-sdk.md), VGA 0.7.39+ |
@@ -79,9 +79,9 @@ On older firmware probe only at idle. A legacy dispatcher may close a session
 on an unknown command. ID 1 returns version bytes 4, 5 and 7. Use this for
 identification because some VGA screens retain an earlier hard-coded version.
 
-### ANSI80 and VGA256
+### ANSI80 and VGA8
 
-Use [RGB332 wiring](../experimental/VGA/wiring.md) for VGA 0.7.37.
+Use [RGB111 wiring](../experimental/VGA/wiring.md) for VGA 0.7.40.
 ID 86 retains the 0.7.36 WF1 interface. ID 88 is a local diagnostic
 requiring 0.7.37. IDs 72, 74 and 87 are retired and permanently reserved.
 Their old WF1 launches (22, 24, 29) return an error. Key bytes are unaffected.
@@ -89,7 +89,7 @@ Their old WF1 launches (22, 24, 29) return an error. Key bytes are unaffected.
 | ID | Binding | AUX1 | Transport |
 |---|---|---|---|
 | 86 | ansi_telnet | 28 | ANSI80.COM, Telnet with TTYPE ANSI and NAWS 80 × 25 |
-| 88 | vga_palette | 30 | VGA256.COM, local 16 × 16 hardware chart |
+| 88 | vga_palette | 30 | VGA8.COM, eight physical colour bars on 0.7.40 |
 
 1. Start idle. Check the VGA build and version with ID 1. RT1 has no ANSI
    capability bit. Send one launch to $6D, command $71, AUX2 $58. The
@@ -107,13 +107,15 @@ Their old WF1 launches (22, 24, 29) return an error. Key bytes are unaffected.
    There is no persistent terminal state.
 
 ID 88 requires no network connection. The Pico checks D1 and claims the
-display, then draws all 256 codes. Byte 4 means the local session is ready.
+display, then draws eight bars on 0.7.40 (256 codes on the earlier RGB332 build). Byte 4 means the local session is ready.
 Poll 60 to maintain the lease. Close with 62 on exit, including error paths.
 Neither the screen nor the palette persists after close. The chart is
 read-only. No raw pixel data travels over SIO.
 
+The SDK helper `rgb111(index)` accepts 0–7 with R=1, G=2 and B=4 and returns a compatible GFX1 byte. Firmware 0.7.40 takes bits 2, 5 and 7 of the packet colour for GP10, GP11 and GP12 respectively.
+
 The SDK helper `rgb332(r,g,b)` in pico_protocol.py takes unsigned byte
-components. The hardware code is `R | G<<3 | B<<6` after nearest rounding
+components. The GFX1 wire code is `R | G<<3 | B<<6` after nearest rounding
 to 7, 7, 3 maxima respectively. Use SGR 38;2 or 48;2 on the Telnet host
 for RGB. Indexed SGR 38;5 and 48;5 use xterm indices, a different ordering.
 
@@ -253,6 +255,8 @@ primitive and tile-row packets, ownership, errors and examples in Atari
 BASIC and native 6502. This is a VGA 0.7.38 extension, with text added in 0.7.39.
 
 ### Media SDK
+
+See [dual-screen MIDI clients](dual-midi.md) for GAIA and RD-6 ownership, display recovery and D4 snapshots.
 
 The [media service reference](media-sdk.md) documents the new MUS1 real-time clip engine,
 GFX1 canvas helpers and WF1 NETTERM network console, including BASIC and native bindings,

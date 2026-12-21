@@ -2,7 +2,7 @@ name: Pico 2 W VGA music and terminal
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, vga8-0740-test]
     paths:
       - 'PICO/experimental/VGA/**'
       - 'PICO/atari/demos/mandelbrot/**'
@@ -67,7 +67,7 @@ jobs:
           done
           python PICO/tools/build_term80.py release
           cmp release/NETTERM.COM PICO/atari/media/NETTERM.COM
-          for client in TERM80 TERM30 VGATEST VGAALT ANSI80 VGA256; do
+          for client in TERM80 TERM30 VGATEST VGAALT ANSI80 VGA8; do
             cmp "release/$client.COM" "PICO/experimental/VGA/clients/$client.COM"
           done
           cc -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -IPICO/firmware PICO/experimental/VGA/test_sc55.c -o /tmp/sc55
@@ -118,11 +118,11 @@ jobs:
       - name: Build current VGA trial update
         run: |
           export PICO_SDK_PATH="$RUNNER_TEMP/pico-sdk"
-          cmake -S PICO/firmware -B build-w -G Ninja -DPICO_BOARD=pico2_w -DPICO_FATFS_PATH="$RUNNER_TEMP/pico_fatfs" -DATARI_BUILD_UPDATER=ON -DATARI_UPDATE_FLASH=ON -DATARI_UPDATE_TBYB=ON -DATARI_DISK_WRITE=ON -DATARI_SD_PLAYER=ON -DATARI_TRACKER=ON -DATARI_FOUR_DRIVES=ON -DATARI_PICOHD=ON -DATARI_MIDIMON=ON -DATARI_GAIA_STUDIO=ON -DATARI_FILE_TRANSFER=ON -DATARI_FW_MAJOR=0 -DATARI_FW_MINOR=7 -DATARI_FW_PATCH=39 -DATARI_HD_EXPERIMENTAL_WRITE=ON -DATARI_HD_ROLLBACK_TEST=OFF -DATARI_SMF_RAW_SYSEX=OFF
+          cmake -S PICO/firmware -B build-w -G Ninja -DPICO_BOARD=pico2_w -DPICO_FATFS_PATH="$RUNNER_TEMP/pico_fatfs" -DATARI_BUILD_UPDATER=ON -DATARI_UPDATE_FLASH=ON -DATARI_UPDATE_TBYB=ON -DATARI_DISK_WRITE=ON -DATARI_SD_PLAYER=ON -DATARI_TRACKER=ON -DATARI_FOUR_DRIVES=ON -DATARI_PICOHD=ON -DATARI_MIDIMON=ON -DATARI_GAIA_STUDIO=ON -DATARI_FILE_TRANSFER=ON -DATARI_FW_MAJOR=0 -DATARI_FW_MINOR=7 -DATARI_FW_PATCH=40 -DATARI_HD_EXPERIMENTAL_WRITE=ON -DATARI_HD_ROLLBACK_TEST=OFF -DATARI_SMF_RAW_SYSEX=OFF
           cmake --build build-w --target atari_sio_updater
           arm-none-eabi-size build-w/atari_sio_updater.elf
           python3 PICO/tools/package_wifi.py build-w/atari_sio_updater.bin release/ATARISIO.UPD
-          python3 -c "from pathlib import Path; assert Path('release/ATARISIO.UPD').read_bytes()[:12]==b'ATUP2350\x00\x07\x27\x01'"
+          python3 -c "from pathlib import Path; assert Path('release/ATARISIO.UPD').read_bytes()[:12]==b'ATUP2350\x00\x07\x28\x01'"
           cp PICO/experimental/VGA/README.md release/
           cp PICO/experimental/VGA/DRUMS.MID release/
           cp PICO/experimental/VGA/preview.png release/
@@ -134,6 +134,6 @@ jobs:
           cd release && sha256sum *.COM *.LST *.MID PICOHD.IMG ATARISIO.UPD > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: PICO-VGA-MEDIA-0739
+          name: PICO-VGA8-0740
           path: release/
           if-no-files-found: error
