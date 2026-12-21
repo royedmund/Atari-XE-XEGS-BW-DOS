@@ -1,0 +1,1069 @@
+MANDELBROT   /   ATARI 6502 READING COPY
+
+Start with part 1 if you are reading BASIC. Part 2 is the separate, faster
+MANDEL.COM program. Part 3 documents the unused clock code in the shared
+library. You can skip part 3 when writing a graphics program.
+
+This is an annotated disassembly, not a file to ENTER or assemble.
+The address and bytes columns are hexadecimal. $10 means decimal 16.
+An operand with # is a value. Without # it names a memory location.
+For example LDA #$01 puts 1 in A. STA $0301 writes A to address $0301.
+
+A is the accumulator. X and Y are index registers. LDA and LDX load a
+value. STA stores A. JSR calls a subroutine and RTS returns. JMP goes to
+another address. CMP compares without changing A. BEQ branches on equality
+or zero. BNE branches on inequality or a nonzero value. BCC and BCS test
+the carry bit. BMI tests the sign bit. PLA removes a byte from the stack.
+CLC clears carry before addition. SEC sets it before subtraction.
+
+The same address can mean different things in each part. Parts 1 and 3
+live in BASIC strings. Part 2 is a standalone program.
+
+===========================================================================
+1   BASIC USR bridge   /   lines 9000-9084
+===========================================================================
+Offsets from ADR(C$). The first three bytes are 216,104,201 in decimal.
+
+ADDR  BYTES     6502             NOTES
+
+; BASIC 8550. The address of C$ selects this routine. Only the six arguments
+; AFTER that address are on the stack. Turn off decimal arithmetic.
+entry:
+0000  D8        CLD
+
+; Pull the count. PLA removes one byte from the stack and puts it in A.
+0001  68        PLA
+0002  C9 06     CMP #$06
+
+; Six arguments? Jump past the error path to offset $12.
+0004  F0 0C     BEQ $0012        ; ok
+
+; Wrong count. X counts how many two-byte arguments we must discard.
+0006  AA        TAX
+0007  F0 05     BEQ $000E        ; invalid
+
+; Remove both bytes of one argument. Leave the return address on the stack.
+drop:
+0009  68        PLA
+000A  68        PLA
+000B  CA        DEX
+000C  D0 FB     BNE $0009        ; drop
+
+; Return zero for a bad call. LDA #0 sets the zero flag, so BEQ always takes
+; this branch.
+invalid:
+000E  A9 00     LDA #$00
+0010  F0 3F     BEQ $0051        ; result
+
+; Fill the fixed fields of the OS device control block (DCB). $6D is decimal
+; 109.
+ok:
+0012  A9 6D     LDA #$6D
+0014  8D 00 03  STA $0300        ; Device ID. $6D is the Pico.
+0017  A9 01     LDA #$01
+0019  8D 01 03  STA $0301        ; Unit number 1.
+001C  A9 00     LDA #$00
+001E  8D 07 03  STA $0307        ; Unused byte, cleared.
+0021  A9 00     LDA #$00
+0023  8D 09 03  STA $0309        ; Byte count, high byte.
+
+; Argument 1 is B. BASIC supplies the high byte first. The DCB stores the
+; low byte at the lower address.
+0026  68        PLA
+0027  8D 05 03  STA $0305        ; Buffer address, high byte.
+002A  68        PLA
+002B  8D 04 03  STA $0304        ; Buffer address, low byte.
+
+; Argument 2 is CM. Discard the first byte for this and the next three one-
+; byte fields.
+002E  68        PLA
+002F  68        PLA
+0030  8D 02 03  STA $0302        ; SIO command.
+
+; Argument 3 is DR. $40 reads from the Pico. $80 writes to it.
+0033  68        PLA
+0034  68        PLA
+0035  8D 03 03  STA $0303        ; Direction on entry. Status on return.
+
+; Argument 4 is NB. This demo uses 12 or 84 bytes.
+0038  68        PLA
+0039  68        PLA
+003A  8D 08 03  STA $0308        ; Byte count, low byte.
+
+; Argument 5 is TM. Use the SDK timeout value.
+003D  68        PLA
+003E  68        PLA
+003F  8D 06 03  STA $0306        ; Timeout parameter.
+
+; Argument 6 is LO + 256*HI. Save both bytes, high first.
+0042  68        PLA
+0043  8D 0B 03  STA $030B        ; AUX2.
+0046  68        PLA
+0047  8D 0A 03  STA $030A        ; AUX1.
+
+; Ask the OS to perform one transfer. It reads the DCB and updates $0303.
+004A  20 59 E4  JSR $E459        ; SIOV. Exchange one packet.
+004D  D8        CLD
+
+; Fetch the OS status. BASIC then checks the reply signature if needed.
+004E  AD 03 03  LDA $0303        ; Direction on entry. Status on return.
+
+; BASIC expects a two-byte unsigned result at $D4/$D5. Clear its high byte.
+result:
+0051  85 D4     STA $D4
+0053  A9 00     LDA #$00
+0055  85 D5     STA $D5
+
+; Return to BASIC. ST receives the result.
+0057  60        RTS
+
+===========================================================================
+2   MANDEL.COM   /   standalone native program
+===========================================================================
+Absolute load addresses. RUNAD at $02E0 points to $4000.
+
+ADDR  BYTES     6502             NOTES
+
+; BASIC 60. Print a message on the Atari screen using IOCB 0. $0344/5 point
+; at the text and $0348/9 give its length. Command 9 prints a record.
+main:
+4000  D8        CLD
+4001  A9 E6     LDA #$E6
+4003  8D 44 03  STA $0344
+4006  A9 43     LDA #$43
+4008  8D 45 03  STA $0345
+400B  A9 31     LDA #$31
+400D  8D 48 03  STA $0348
+4010  A9 00     LDA #$00
+4012  8D 49 03  STA $0349
+4015  A9 09     LDA #$09
+4017  8D 42 03  STA $0342
+401A  A2 00     LDX #$00
+401C  20 56 E4  JSR $E456        ; CIOV. Write the Atari message.
+
+; BASIC 70-90. Probe the service. An invalid response or an existing owner
+; means return without closing that display.
+401F  20 49 42  JSR $4249        ; api_vga_gfx_probe
+
+; A short branch skips the following three-byte JMP on success. This is the
+; far() idiom in the generator.
+4022  D0 03     BNE $4027
+4024  4C 11 41  JMP $4111        ; unavailable
+4027  AD 05 60  LDA $6005        ; GFX1 active flag.
+402A  F0 03     BEQ $402F
+402C  4C 11 41  JMP $4111        ; unavailable
+
+; BASIC 100-110. Request the screen and verify that the active flag is 1.
+402F  20 B9 42  JSR $42B9        ; api_vga_gfx_open
+4032  D0 03     BNE $4037
+4034  4C 0E 41  JMP $410E        ; failed
+4037  AD 05 60  LDA $6005        ; GFX1 active flag.
+403A  C9 01     CMP #$01
+403C  F0 03     BEQ $4041
+403E  4C 0E 41  JMP $410E        ; failed
+
+; Start with row zero and CY = -90 ($FFA6). Store the low byte first.
+4041  A9 00     LDA #$00
+4043  8D 4A 44  STA $444A        ; row
+4046  A9 A6     LDA #$A6
+4048  8D 4D 44  STA $444D        ; cy
+404B  A9 FF     LDA #$FF
+404D  8D 4E 44  STA $444E        ; cyhi
+
+; BASIC 120-150. Reset the column and CX = -160 ($FF60) for this band.
+row_loop:
+4050  A9 00     LDA #$00
+4052  8D 49 44  STA $4449        ; col
+4055  A9 60     LDA #$60
+4057  8D 4B 44  STA $444B        ; cx
+405A  A9 FF     LDA #$FF
+405C  8D 4C 44  STA $444C        ; cxhi
+
+; BASIC 260. SELECT connects bit 1 to zero when pressed. Exit before
+; starting another sample.
+col_loop:
+405F  AD 1F D0  LDA $D01F        ; CONSOL. Test SELECT.
+4062  29 02     AND #$02
+4064  D0 03     BNE $4069
+4066  4C 30 41  JMP $4130        ; exit
+
+; Compute one colour. X selects one of 80 bytes after the four header bytes.
+4069  20 34 41  JSR $4134        ; escape
+406C  AE 49 44  LDX $4449        ; col
+406F  9D 04 60  STA $6004,X      ; First colour + column X.
+
+; CX += 3. Clear carry before adding the low bytes. ADC #0 passes any carry
+; into the high byte.
+4072  18        CLC
+4073  AD 4B 44  LDA $444B        ; cx
+4076  69 03     ADC #$03
+4078  8D 4B 44  STA $444B        ; cx
+407B  AD 4C 44  LDA $444C        ; cxhi
+407E  69 00     ADC #$00
+4080  8D 4C 44  STA $444C        ; cxhi
+
+; $50 is decimal 80. Repeat until all colour slots are filled.
+4083  EE 49 44  INC $4449        ; col
+4086  AD 49 44  LDA $4449        ; col
+4089  C9 50     CMP #$50
+408B  D0 D2     BNE $405F        ; col_loop
+
+; BASIC 280-300. Look up both bytes of 8*row. The native program always
+; draws at full detail.
+408D  AE 4A 44  LDX $444A        ; row
+4090  BD 75 4A  LDA $4A75,X      ; rowlo
+4093  8D 00 60  STA $6000
+4096  BD B1 4A  LDA $4AB1,X      ; rowhi
+4099  8D 01 60  STA $6001
+409C  A9 08     LDA #$08
+409E  8D 02 60  STA $6002
+40A1  A9 00     LDA #$00
+40A3  8D 03 60  STA $6003
+
+; Send the completed band. The Pico fills eight scan lines.
+40A6  20 99 43  JSR $4399        ; api_vga_tile_row
+40A9  D0 03     BNE $40AE
+40AB  4C 0E 41  JMP $410E        ; failed
+
+; Advance CY by 3, then advance row. $3C is decimal 60.
+40AE  18        CLC
+40AF  AD 4D 44  LDA $444D        ; cy
+40B2  69 03     ADC #$03
+40B4  8D 4D 44  STA $444D        ; cy
+40B7  AD 4E 44  LDA $444E        ; cyhi
+40BA  69 00     ADC #$00
+40BC  8D 4E 44  STA $444E        ; cyhi
+40BF  EE 4A 44  INC $444A        ; row
+40C2  AD 4A 44  LDA $444A        ; row
+40C5  C9 3C     CMP #$3C
+40C7  F0 03     BEQ $40CC
+40C9  4C 50 40  JMP $4050        ; row_loop
+
+; BASIC 320. Print DONE on the Atari. The Pico continues displaying the
+; finished frame.
+40CC  A9 17     LDA #$17
+40CE  8D 44 03  STA $0344
+40D1  A9 44     LDA #$44
+40D3  8D 45 03  STA $0345
+40D6  A9 17     LDA #$17
+40D8  8D 48 03  STA $0348
+40DB  A9 00     LDA #$00
+40DD  8D 49 03  STA $0349
+40E0  A9 09     LDA #$09
+40E2  8D 42 03  STA $0342
+40E5  A2 00     LDX #$00
+40E7  20 56 E4  JSR $E456        ; CIOV. Write the Atari message.
+
+; BASIC 330-380. Save the low byte of the frame counter, then wait for
+; SELECT or 50 ticks.
+watch:
+40EA  AD 14 00  LDA $0014        ; RTCLOK low byte.
+40ED  8D 5A 44  STA $445A        ; tick
+wait:
+40F0  AD 1F D0  LDA $D01F        ; CONSOL. Test SELECT.
+40F3  29 02     AND #$02
+40F5  F0 39     BEQ $4130        ; exit
+
+; SEC before SBC means no incoming borrow. Eight-bit subtraction naturally
+; handles a wrap through zero.
+40F7  AD 14 00  LDA $0014        ; RTCLOK low byte.
+40FA  38        SEC
+40FB  ED 5A 44  SBC $445A        ; tick
+40FE  C9 32     CMP #$32
+4100  90 EE     BCC $40F0        ; wait
+
+; Refresh the graphics lease. A valid reply must still report an active
+; session.
+4102  20 49 42  JSR $4249        ; api_vga_gfx_probe
+4105  F0 07     BEQ $410E        ; failed
+4107  AD 05 60  LDA $6005        ; GFX1 active flag.
+410A  C9 01     CMP #$01
+410C  F0 DC     BEQ $40EA        ; watch
+
+; BASIC 700. After an open attempt, try to release the display even if its
+; reply was lost.
+failed:
+410E  20 29 43  JSR $4329        ; api_vga_gfx_close
+
+; Show the error message and return. A failed initial probe jumps directly
+; here.
+unavailable:
+4111  A9 2E     LDA #$2E
+4113  8D 44 03  STA $0344
+4116  A9 44     LDA #$44
+4118  8D 45 03  STA $0345
+411B  A9 1B     LDA #$1B
+411D  8D 48 03  STA $0348
+4120  A9 00     LDA #$00
+4122  8D 49 03  STA $0349
+4125  A9 09     LDA #$09
+4127  8D 42 03  STA $0342
+412A  A2 00     LDX #$00
+412C  20 56 E4  JSR $E456        ; CIOV. Write the Atari message.
+412F  60        RTS
+
+; BASIC 600. Normal exit closes VGA and returns to DOS.
+exit:
+4130  20 29 43  JSR $4329        ; api_vga_gfx_close
+4133  60        RTS
+
+; BASIC 150. Input is the fixed point C in cx,cy. Start each orbit at zero.
+; Output is a colour in A. X is scratch.
+escape:
+4134  A9 00     LDA #$00
+4136  8D 4F 44  STA $444F        ; zx
+4139  A9 00     LDA #$00
+413B  8D 50 44  STA $4450        ; zy
+413E  A9 00     LDA #$00
+4140  8D 51 44  STA $4451        ; iter
+
+; BASIC 160. Use the eight-bit pattern of ZX as the index. For example $C0
+; represents -64. Its square divided by 64 is 64.
+iterate:
+4143  AE 4F 44  LDX $444F        ; zx
+4146  BD 75 44  LDA $4475,X      ; sqlo
+4149  8D 52 44  STA $4452        ; xx
+414C  BD 75 45  LDA $4575,X      ; sqhi
+414F  8D 53 44  STA $4453        ; xxhi
+
+; Repeat for ZY. The high byte matters because (-128)^2 / 64 = 256.
+4152  AE 50 44  LDX $4450        ; zy
+4155  BD 75 44  LDA $4475,X      ; sqlo
+4158  8D 54 44  STA $4454        ; yy
+415B  BD 75 45  LDA $4575,X      ; sqhi
+415E  8D 55 44  STA $4455        ; yyhi
+
+; BASIC 170. Add XX + YY, keeping carry from the low byte. A nonzero high
+; byte means the sum reached 256.
+4161  18        CLC
+4162  AD 52 44  LDA $4452        ; xx
+4165  6D 54 44  ADC $4454        ; yy
+4168  AD 53 44  LDA $4453        ; xxhi
+416B  6D 55 44  ADC $4455        ; yyhi
+416E  F0 03     BEQ $4173
+4170  4C 42 42  JMP $4242        ; escaped
+
+; BASIC 180. $18 is 24. No escape yet? Return black at the limit.
+4173  AE 51 44  LDX $4451        ; iter
+4176  E0 18     CPX #$18
+4178  D0 03     BNE $417D        ; step
+417A  A9 00     LDA #$00
+417C  60        RTS
+
+; BASIC 190. Count the update. Compute NX = CX + XX - YY as a signed 16-bit
+; value.
+step:
+417D  EE 51 44  INC $4451        ; iter
+4180  18        CLC
+4181  AD 4B 44  LDA $444B        ; cx
+4184  6D 52 44  ADC $4452        ; xx
+4187  8D 56 44  STA $4456        ; nx
+418A  AD 4C 44  LDA $444C        ; cxhi
+418D  6D 53 44  ADC $4453        ; xxhi
+4190  8D 57 44  STA $4457        ; nxhi
+
+; Subtract YY. Set carry before the low byte. A borrow automatically passes
+; to the high byte.
+4193  38        SEC
+4194  AD 56 44  LDA $4456        ; nx
+4197  ED 54 44  SBC $4454        ; yy
+419A  8D 56 44  STA $4456        ; nx
+419D  AD 57 44  LDA $4457        ; nxhi
+41A0  ED 55 44  SBC $4455        ; yyhi
+41A3  8D 57 44  STA $4457        ; nxhi
+
+; BASIC 200. Flipping the sign bit maps -128..127 to 0..255. Adding the
+; biased values gives ZX + ZY + 256.
+41A6  AD 4F 44  LDA $444F        ; zx
+41A9  49 80     EOR #$80
+41AB  8D 5B 44  STA $445B        ; tmp
+41AE  AD 50 44  LDA $4450        ; zy
+41B1  49 80     EOR #$80
+41B3  18        CLC
+41B4  6D 5B 44  ADC $445B        ; tmp
+
+; X holds the low eight index bits. TAX preserves carry, which supplies the
+; ninth bit.
+41B7  AA        TAX
+41B8  B0 0C     BCS $41C6        ; upper_sum
+
+; Index 0..255. Read the first half of each square table.
+41BA  BD 75 46  LDA $4675,X      ; sumlo
+41BD  8D 58 44  STA $4458        ; ny
+41C0  BD 75 48  LDA $4875,X      ; sumhi
+41C3  4C CF 41  JMP $41CF        ; sum_hi
+
+; Index 256..510. The extra $100 in each address selects the second half.
+upper_sum:
+41C6  BD 75 47  LDA $4775,X
+41C9  8D 58 44  STA $4458        ; ny
+41CC  BD 75 49  LDA $4975,X
+
+; NY starts with floor((ZX+ZY)^2/64). Add CY and subtract XX, then YY. Both
+; old coordinates were used before either is replaced.
+sum_hi:
+41CF  8D 59 44  STA $4459        ; nyhi
+41D2  18        CLC
+41D3  AD 58 44  LDA $4458        ; ny
+41D6  6D 4D 44  ADC $444D        ; cy
+41D9  8D 58 44  STA $4458        ; ny
+41DC  AD 59 44  LDA $4459        ; nyhi
+41DF  6D 4E 44  ADC $444E        ; cyhi
+41E2  8D 59 44  STA $4459        ; nyhi
+41E5  38        SEC
+41E6  AD 58 44  LDA $4458        ; ny
+41E9  ED 52 44  SBC $4452        ; xx
+41EC  8D 58 44  STA $4458        ; ny
+41EF  AD 59 44  LDA $4459        ; nyhi
+41F2  ED 53 44  SBC $4453        ; xxhi
+41F5  8D 59 44  STA $4459        ; nyhi
+41F8  38        SEC
+41F9  AD 58 44  LDA $4458        ; ny
+41FC  ED 54 44  SBC $4454        ; yy
+41FF  8D 58 44  STA $4458        ; ny
+4202  AD 59 44  LDA $4459        ; nyhi
+4205  ED 55 44  SBC $4455        ; yyhi
+4208  8D 59 44  STA $4459        ; nyhi
+
+; BASIC 210. Can NX fit in one signed byte? A low byte below $80 requires
+; high byte $00. Otherwise require $FF.
+420B  AD 56 44  LDA $4456        ; nx
+420E  30 08     BMI $4218        ; nx_negative
+4210  AD 57 44  LDA $4457        ; nxhi
+4213  D0 2D     BNE $4242        ; escaped
+4215  4C 1F 42  JMP $421F        ; nx_fits
+
+; Example $FF80 is -128 and fits. $0080 is +128 and escapes.
+nx_negative:
+4218  AD 57 44  LDA $4457        ; nxhi
+421B  C9 FF     CMP #$FF
+421D  D0 23     BNE $4242        ; escaped
+nx_fits:
+421F  AD 56 44  LDA $4456        ; nx
+4222  8D 4F 44  STA $444F        ; zx
+
+; Do the same for NY. Only continue if both components fit.
+4225  AD 58 44  LDA $4458        ; ny
+4228  30 08     BMI $4232        ; ny_negative
+422A  AD 59 44  LDA $4459        ; nyhi
+422D  D0 13     BNE $4242        ; escaped
+422F  4C 39 42  JMP $4239        ; ny_fits
+ny_negative:
+4232  AD 59 44  LDA $4459        ; nyhi
+4235  C9 FF     CMP #$FF
+4237  D0 09     BNE $4242        ; escaped
+ny_fits:
+4239  AD 58 44  LDA $4458        ; ny
+423C  8D 50 44  STA $4450        ; zy
+423F  4C 43 41  JMP $4143        ; iterate
+
+; BASIC 240. Use the update count as the palette index and return the colour
+; in A.
+escaped:
+4242  AE 51 44  LDX $4451        ; iter
+4245  BD 5C 44  LDA $445C,X      ; palette
+4248  60        RTS
+
+; OP 100. AUX1=0 probes. The following three control routines each expect a
+; 12-byte reply beginning with GFX1 and version 1.
+api_vga_gfx_probe:
+4249  A9 00     LDA #$00
+424B  8D 0A 03  STA $030A        ; AUX1.
+424E  A9 00     LDA #$00
+4250  8D 0B 03  STA $030B        ; AUX2.
+4253  A9 6D     LDA #$6D
+4255  8D 00 03  STA $0300        ; Device ID. $6D is the Pico.
+4258  A9 01     LDA #$01
+425A  8D 01 03  STA $0301        ; Unit number 1.
+425D  A9 74     LDA #$74
+425F  8D 02 03  STA $0302        ; SIO command.
+4262  A9 40     LDA #$40
+4264  8D 03 03  STA $0303        ; Direction on entry. Status on return.
+4267  A9 00     LDA #$00
+4269  8D 04 03  STA $0304        ; Buffer address, low byte.
+426C  A9 60     LDA #$60
+426E  8D 05 03  STA $0305        ; Buffer address, high byte.
+4271  A9 02     LDA #$02
+4273  8D 06 03  STA $0306        ; Timeout parameter.
+4276  A9 00     LDA #$00
+4278  8D 07 03  STA $0307        ; Unused byte, cleared.
+427B  A9 0C     LDA #$0C
+427D  8D 08 03  STA $0308        ; Byte count, low byte.
+4280  A9 00     LDA #$00
+4282  8D 09 03  STA $0309        ; Byte count, high byte.
+4285  20 59 E4  JSR $E459        ; SIOV. Exchange one packet.
+4288  D8        CLD
+4289  AD 03 03  LDA $0303        ; Direction on entry. Status on return.
+428C  C9 01     CMP #$01
+428E  D0 26     BNE $42B6        ; api_vga_gfx_probe_invalid
+4290  AD 00 60  LDA $6000
+4293  C9 47     CMP #$47
+4295  D0 1F     BNE $42B6        ; api_vga_gfx_probe_invalid
+4297  AD 01 60  LDA $6001
+429A  C9 46     CMP #$46
+429C  D0 18     BNE $42B6        ; api_vga_gfx_probe_invalid
+429E  AD 02 60  LDA $6002
+42A1  C9 58     CMP #$58
+42A3  D0 11     BNE $42B6        ; api_vga_gfx_probe_invalid
+42A5  AD 03 60  LDA $6003
+42A8  C9 31     CMP #$31
+42AA  D0 0A     BNE $42B6        ; api_vga_gfx_probe_invalid
+42AC  AD 04 60  LDA $6004
+42AF  C9 01     CMP #$01
+42B1  D0 03     BNE $42B6        ; api_vga_gfx_probe_invalid
+42B3  A9 01     LDA #$01
+42B5  60        RTS              ; A = 1 for success or 0 for failure.
+api_vga_gfx_probe_invalid:
+42B6  A9 00     LDA #$00
+42B8  60        RTS              ; A = 1 for success or 0 for failure.
+
+; OP 101. AUX1=1 opens graphics. The caller checks the active flag at $6005.
+api_vga_gfx_open:
+42B9  A9 01     LDA #$01
+42BB  8D 0A 03  STA $030A        ; AUX1.
+42BE  A9 00     LDA #$00
+42C0  8D 0B 03  STA $030B        ; AUX2.
+42C3  A9 6D     LDA #$6D
+42C5  8D 00 03  STA $0300        ; Device ID. $6D is the Pico.
+42C8  A9 01     LDA #$01
+42CA  8D 01 03  STA $0301        ; Unit number 1.
+42CD  A9 74     LDA #$74
+42CF  8D 02 03  STA $0302        ; SIO command.
+42D2  A9 40     LDA #$40
+42D4  8D 03 03  STA $0303        ; Direction on entry. Status on return.
+42D7  A9 00     LDA #$00
+42D9  8D 04 03  STA $0304        ; Buffer address, low byte.
+42DC  A9 60     LDA #$60
+42DE  8D 05 03  STA $0305        ; Buffer address, high byte.
+42E1  A9 02     LDA #$02
+42E3  8D 06 03  STA $0306        ; Timeout parameter.
+42E6  A9 00     LDA #$00
+42E8  8D 07 03  STA $0307        ; Unused byte, cleared.
+42EB  A9 0C     LDA #$0C
+42ED  8D 08 03  STA $0308        ; Byte count, low byte.
+42F0  A9 00     LDA #$00
+42F2  8D 09 03  STA $0309        ; Byte count, high byte.
+42F5  20 59 E4  JSR $E459        ; SIOV. Exchange one packet.
+42F8  D8        CLD
+42F9  AD 03 03  LDA $0303        ; Direction on entry. Status on return.
+42FC  C9 01     CMP #$01
+42FE  D0 26     BNE $4326        ; api_vga_gfx_open_invalid
+4300  AD 00 60  LDA $6000
+4303  C9 47     CMP #$47
+4305  D0 1F     BNE $4326        ; api_vga_gfx_open_invalid
+4307  AD 01 60  LDA $6001
+430A  C9 46     CMP #$46
+430C  D0 18     BNE $4326        ; api_vga_gfx_open_invalid
+430E  AD 02 60  LDA $6002
+4311  C9 58     CMP #$58
+4313  D0 11     BNE $4326        ; api_vga_gfx_open_invalid
+4315  AD 03 60  LDA $6003
+4318  C9 31     CMP #$31
+431A  D0 0A     BNE $4326        ; api_vga_gfx_open_invalid
+431C  AD 04 60  LDA $6004
+431F  C9 01     CMP #$01
+4321  D0 03     BNE $4326        ; api_vga_gfx_open_invalid
+4323  A9 01     LDA #$01
+4325  60        RTS              ; A = 1 for success or 0 for failure.
+api_vga_gfx_open_invalid:
+4326  A9 00     LDA #$00
+4328  60        RTS              ; A = 1 for success or 0 for failure.
+
+; OP 102. AUX1=2 closes graphics. Cleanup is safe to repeat.
+api_vga_gfx_close:
+4329  A9 02     LDA #$02
+432B  8D 0A 03  STA $030A        ; AUX1.
+432E  A9 00     LDA #$00
+4330  8D 0B 03  STA $030B        ; AUX2.
+4333  A9 6D     LDA #$6D
+4335  8D 00 03  STA $0300        ; Device ID. $6D is the Pico.
+4338  A9 01     LDA #$01
+433A  8D 01 03  STA $0301        ; Unit number 1.
+433D  A9 74     LDA #$74
+433F  8D 02 03  STA $0302        ; SIO command.
+4342  A9 40     LDA #$40
+4344  8D 03 03  STA $0303        ; Direction on entry. Status on return.
+4347  A9 00     LDA #$00
+4349  8D 04 03  STA $0304        ; Buffer address, low byte.
+434C  A9 60     LDA #$60
+434E  8D 05 03  STA $0305        ; Buffer address, high byte.
+4351  A9 02     LDA #$02
+4353  8D 06 03  STA $0306        ; Timeout parameter.
+4356  A9 00     LDA #$00
+4358  8D 07 03  STA $0307        ; Unused byte, cleared.
+435B  A9 0C     LDA #$0C
+435D  8D 08 03  STA $0308        ; Byte count, low byte.
+4360  A9 00     LDA #$00
+4362  8D 09 03  STA $0309        ; Byte count, high byte.
+4365  20 59 E4  JSR $E459        ; SIOV. Exchange one packet.
+4368  D8        CLD
+4369  AD 03 03  LDA $0303        ; Direction on entry. Status on return.
+436C  C9 01     CMP #$01
+436E  D0 26     BNE $4396        ; api_vga_gfx_close_invalid
+4370  AD 00 60  LDA $6000
+4373  C9 47     CMP #$47
+4375  D0 1F     BNE $4396        ; api_vga_gfx_close_invalid
+4377  AD 01 60  LDA $6001
+437A  C9 46     CMP #$46
+437C  D0 18     BNE $4396        ; api_vga_gfx_close_invalid
+437E  AD 02 60  LDA $6002
+4381  C9 58     CMP #$58
+4383  D0 11     BNE $4396        ; api_vga_gfx_close_invalid
+4385  AD 03 60  LDA $6003
+4388  C9 31     CMP #$31
+438A  D0 0A     BNE $4396        ; api_vga_gfx_close_invalid
+438C  AD 04 60  LDA $6004
+438F  C9 01     CMP #$01
+4391  D0 03     BNE $4396        ; api_vga_gfx_close_invalid
+4393  A9 01     LDA #$01
+4395  60        RTS              ; A = 1 for success or 0 for failure.
+api_vga_gfx_close_invalid:
+4396  A9 00     LDA #$00
+4398  60        RTS              ; A = 1 for success or 0 for failure.
+
+; OP 110. AUX1=7 selects tile row. Send $54 (84) bytes from $6000. Only the
+; SIO status comes back.
+api_vga_tile_row:
+4399  A9 07     LDA #$07
+439B  8D 0A 03  STA $030A        ; AUX1.
+439E  A9 00     LDA #$00
+43A0  8D 0B 03  STA $030B        ; AUX2.
+43A3  A9 6D     LDA #$6D
+43A5  8D 00 03  STA $0300        ; Device ID. $6D is the Pico.
+43A8  A9 01     LDA #$01
+43AA  8D 01 03  STA $0301        ; Unit number 1.
+43AD  A9 75     LDA #$75
+43AF  8D 02 03  STA $0302        ; SIO command.
+43B2  A9 80     LDA #$80
+43B4  8D 03 03  STA $0303        ; Direction on entry. Status on return.
+43B7  A9 00     LDA #$00
+43B9  8D 04 03  STA $0304        ; Buffer address, low byte.
+43BC  A9 60     LDA #$60
+43BE  8D 05 03  STA $0305        ; Buffer address, high byte.
+43C1  A9 02     LDA #$02
+43C3  8D 06 03  STA $0306        ; Timeout parameter.
+43C6  A9 00     LDA #$00
+43C8  8D 07 03  STA $0307        ; Unused byte, cleared.
+43CB  A9 54     LDA #$54
+43CD  8D 08 03  STA $0308        ; Byte count, low byte.
+43D0  A9 00     LDA #$00
+43D2  8D 09 03  STA $0309        ; Byte count, high byte.
+43D5  20 59 E4  JSR $E459        ; SIOV. Exchange one packet.
+43D8  D8        CLD
+43D9  AD 03 03  LDA $0303        ; Direction on entry. Status on return.
+43DC  C9 01     CMP #$01
+43DE  D0 03     BNE $43E3        ; api_vga_tile_row_invalid
+43E0  A9 01     LDA #$01
+43E2  60        RTS              ; A = 1 for success or 0 for failure.
+api_vga_tile_row_invalid:
+43E3  A9 00     LDA #$00
+43E5  60        RTS              ; A = 1 for success or 0 for failure.
+
+DATA MAP   /   after the final RTS
+$43E6  title
+$4417  done
+$442E  error
+$4449  col
+$444A  row
+$444B  cx
+$444C  cxhi
+$444D  cy
+$444E  cyhi
+$444F  zx
+$4450  zy
+$4451  iter
+$4452  xx
+$4453  xxhi
+$4454  yy
+$4455  yyhi
+$4456  nx
+$4457  nxhi
+$4458  ny
+$4459  nyhi
+$445A  tick
+$445B  tmp
+$445C  palette
+$4475  sqlo
+$4575  sqhi
+$4675  sumlo
+$4875  sumhi
+$4A75  rowlo
+$4AB1  rowhi
+
+The messages end with ATASCII $9B. Variables ending in hi contain the
+upper byte. Palette has 25 entries. Each square table splits the low
+and high bytes so LDA table,X can read each part with the same X.
+sq uses 256 entries. sum uses 512. row stores 60 values of 8*row.
+The packet buffer at $6000..$6053 is filled at run time.
+
+===========================================================================
+3   Optional SDK clock   /   lines 20000 onward
+===========================================================================
+Shown at $1000. Lines 8048-8052 adjust addresses to the actual aligned TC.
+The relocation list at 22000 holds offsets of bytes to patch, not opcodes.
+
+ADDR  BYTES     6502             NOTES
+
+; Optional SDK clock service only. The Mandelbrot program never calls OP 78.
+; Line 8700 would enter here. Pop the zero argument count, call the worker
+; and return its result to BASIC.
+1000  68        PLA
+1001  20 0B 10  JSR $100B
+1004  85 D4     STA $D4
+1006  A9 00     LDA #$00
+1008  85 D5     STA $D5
+100A  60        RTS
+
+; Check BW-DOS identification bytes and date/time vectors before using them.
+100B  D8        CLD
+100C  AD 00 07  LDA $0700
+100F  C9 53     CMP #$53
+1011  F0 03     BEQ $1016
+1013  4C 24 12  JMP $1224        ; dos
+1016  AD 03 07  LDA $0703
+1019  C9 42     CMP #$42
+101B  F0 03     BEQ $1020
+101D  4C 24 12  JMP $1224        ; dos
+1020  AD 04 07  LDA $0704
+1023  C9 57     CMP #$57
+1025  F0 03     BEQ $102A
+1027  4C 24 12  JMP $1224        ; dos
+102A  AD 05 07  LDA $0705
+102D  C9 15     CMP #$15
+102F  F0 03     BEQ $1034
+1031  4C 24 12  JMP $1224        ; dos
+1034  AD 07 07  LDA $0707
+1037  C9 07     CMP #$07
+1039  B0 03     BCS $103E
+103B  4C 2C 12  JMP $122C        ; driver
+103E  AD 09 07  LDA $0709
+1041  C9 07     CMP #$07
+1043  B0 03     BCS $1048
+1045  4C 2C 12  JMP $122C        ; driver
+1048  A9 58     LDA #$58
+104A  8D C1 12  STA $12C1        ; tag
+104D  A9 06     LDA #$06
+104F  20 10 12  JSR $1210        ; send
+1052  D0 03     BNE $1057
+1054  4C 1E 12  JMP $121E        ; transport
+1057  A9 03     LDA #$03
+1059  20 10 12  JSR $1210        ; send
+105C  D0 03     BNE $1061
+105E  4C 1E 12  JMP $121E        ; transport
+1061  A9 B4     LDA #$B4
+1063  8D C2 12  STA $12C2        ; tries
+
+; Wait nine video ticks between network polls. Limit the number of attempts
+; to 180.
+poll:
+1066  AD 14 00  LDA $0014        ; RTCLOK low byte.
+1069  18        CLC
+106A  69 09     ADC #$09
+wait:
+106C  CD 14 00  CMP $0014        ; RTCLOK low byte.
+106F  D0 FB     BNE $106C        ; wait
+1071  A9 00     LDA #$00
+1073  20 10 12  JSR $1210        ; send
+1076  D0 03     BNE $107B
+1078  4C 1E 12  JMP $121E        ; transport
+107B  AD 03 14  LDA $1403
+107E  F0 0E     BEQ $108E        ; next
+1080  AD 05 14  LDA $1405
+1083  C9 08     CMP #$08
+1085  D0 07     BNE $108E        ; next
+1087  AD 10 14  LDA $1410
+108A  C9 12     CMP #$12
+108C  F0 0B     BEQ $1099        ; parse
+
+; Retry until the budget runs out. Close the session on timeout.
+next:
+108E  CE C2 12  DEC $12C2        ; tries
+1091  D0 D3     BNE $1066        ; poll
+1093  20 0E 12  JSR $120E        ; close
+1096  4C 3C 12  JMP $123C        ; timeout
+
+; Check the date separators and leading digits, then parse day, month, year,
+; hour, minute and second into temporary storage.
+parse:
+1099  AD 11 14  LDA $1411
+109C  C9 10     CMP #$10
+109E  F0 03     BEQ $10A3
+10A0  4C D7 11  JMP $11D7        ; invalid
+10A3  AD 14 14  LDA $1414
+10A6  C9 0D     CMP #$0D
+10A8  F0 03     BEQ $10AD
+10AA  4C D7 11  JMP $11D7        ; invalid
+10AD  AD 17 14  LDA $1417
+10B0  C9 0D     CMP #$0D
+10B2  F0 03     BEQ $10B7
+10B4  4C D7 11  JMP $11D7        ; invalid
+10B7  AD 1A 14  LDA $141A
+10BA  C9 00     CMP #$00
+10BC  F0 03     BEQ $10C1
+10BE  4C D7 11  JMP $11D7        ; invalid
+10C1  AD 1B 14  LDA $141B
+10C4  C9 00     CMP #$00
+10C6  F0 03     BEQ $10CB
+10C8  4C D7 11  JMP $11D7        ; invalid
+10CB  AD 1E 14  LDA $141E
+10CE  C9 1A     CMP #$1A
+10D0  F0 03     BEQ $10D5
+10D2  4C D7 11  JMP $11D7        ; invalid
+10D5  AD 21 14  LDA $1421
+10D8  C9 1A     CMP #$1A
+10DA  F0 03     BEQ $10DF
+10DC  4C D7 11  JMP $11D7        ; invalid
+10DF  A2 08     LDX #$08
+10E1  20 DD 11  JSR $11DD        ; pair
+10E4  C9 01     CMP #$01
+10E6  B0 03     BCS $10EB
+10E8  4C D7 11  JMP $11D7        ; invalid
+10EB  C9 20     CMP #$20
+10ED  90 03     BCC $10F2
+10EF  4C D7 11  JMP $11D7        ; invalid
+10F2  8D BA 12  STA $12BA        ; local
+10F5  A2 05     LDX #$05
+10F7  20 DD 11  JSR $11DD        ; pair
+10FA  C9 01     CMP #$01
+10FC  B0 03     BCS $1101
+10FE  4C D7 11  JMP $11D7        ; invalid
+1101  C9 0D     CMP #$0D
+1103  90 03     BCC $1108
+1105  4C D7 11  JMP $11D7        ; invalid
+1108  8D BB 12  STA $12BB
+110B  A2 02     LDX #$02
+110D  20 DD 11  JSR $11DD        ; pair
+1110  C9 18     CMP #$18
+1112  B0 03     BCS $1117
+1114  4C D7 11  JMP $11D7        ; invalid
+1117  C9 64     CMP #$64
+1119  90 03     BCC $111E
+111B  4C D7 11  JMP $11D7        ; invalid
+111E  8D BC 12  STA $12BC
+1121  A2 0C     LDX #$0C
+1123  20 DD 11  JSR $11DD        ; pair
+1126  C9 00     CMP #$00
+1128  B0 03     BCS $112D
+112A  4C D7 11  JMP $11D7        ; invalid
+112D  C9 18     CMP #$18
+112F  90 03     BCC $1134
+1131  4C D7 11  JMP $11D7        ; invalid
+1134  8D BD 12  STA $12BD
+1137  A2 0F     LDX #$0F
+1139  20 DD 11  JSR $11DD        ; pair
+113C  C9 00     CMP #$00
+113E  B0 03     BCS $1143
+1140  4C D7 11  JMP $11D7        ; invalid
+1143  C9 3C     CMP #$3C
+1145  90 03     BCC $114A
+1147  4C D7 11  JMP $11D7        ; invalid
+114A  8D BE 12  STA $12BE
+114D  A2 12     LDX #$12
+114F  20 DD 11  JSR $11DD        ; pair
+1152  C9 00     CMP #$00
+1154  B0 03     BCS $1159
+1156  4C D7 11  JMP $11D7        ; invalid
+1159  C9 3C     CMP #$3C
+115B  90 03     BCC $1160
+115D  4C D7 11  JMP $11D7        ; invalid
+1160  8D BF 12  STA $12BF
+1163  AE BB 12  LDX $12BB
+1166  E0 02     CPX #$02
+1168  D0 0B     BNE $1175        ; normal
+116A  AD BC 12  LDA $12BC
+116D  29 03     AND #$03
+116F  D0 04     BNE $1175        ; normal
+1171  A9 1D     LDA #$1D
+1173  D0 03     BNE $1178        ; check
+
+; Look up days per month. Leap-year February takes the earlier special path.
+normal:
+1175  BD AD 12  LDA $12AD,X      ; days
+
+; Reject impossible dates. Close the network session before writing the
+; clock.
+check:
+1178  CD BA 12  CMP $12BA        ; local
+117B  90 5A     BCC $11D7        ; invalid
+117D  20 0E 12  JSR $120E        ; close
+1180  D0 03     BNE $1185
+1182  4C 34 12  JMP $1234        ; ioerror
+1185  A2 05     LDX #$05
+
+; Copy the six validated bytes to BW-DOS. Set the time, clear the day and
+; read back the result.
+copy:
+1187  BD BA 12  LDA $12BA,X      ; local
+118A  9D 33 07  STA $0733,X
+118D  CA        DEX
+118E  10 F7     BPL $1187        ; copy
+1190  20 08 12  JSR $1208        ; settd
+1193  A9 00     LDA #$00
+1195  8D 33 07  STA $0733
+1198  20 0B 12  JSR $120B        ; gettd
+119B  A2 05     LDX #$05
+
+; Compare all six bytes before signalling success. Copy the verified result
+; to the reply buffer.
+verify:
+119D  BD 33 07  LDA $0733,X
+11A0  DD BA 12  CMP $12BA,X      ; local
+11A3  F0 03     BEQ $11A8
+11A5  4C 2C 12  JMP $122C        ; driver
+11A8  CA        DEX
+11A9  10 F2     BPL $119D        ; verify
+11AB  AD BA 12  LDA $12BA        ; local
+11AE  8D 00 14  STA $1400
+11B1  AD BB 12  LDA $12BB
+11B4  8D 01 14  STA $1401
+11B7  AD BC 12  LDA $12BC
+11BA  8D 02 14  STA $1402
+11BD  AD BD 12  LDA $12BD
+11C0  8D 03 14  STA $1403
+11C3  AD BE 12  LDA $12BE
+11C6  8D 04 14  STA $1404
+11C9  AD BF 12  LDA $12BF
+11CC  8D 05 14  STA $1405
+11CF  A9 00     LDA #$00
+11D1  8D 06 14  STA $1406
+11D4  A9 01     LDA #$01
+11D6  60        RTS
+
+; Close the session after an invalid timestamp.
+invalid:
+11D7  20 0E 12  JSR $120E        ; close
+11DA  4C 44 12  JMP $1244        ; bad
+
+; Read two screen-code digits at offset X. Compute ten times the first digit
+; by adding its doubled and eightfold values. Add the units.
+pair:
+11DD  BD 10 14  LDA $1410,X
+11E0  38        SEC
+11E1  E9 10     SBC #$10
+11E3  C9 0A     CMP #$0A
+11E5  B0 1C     BCS $1203        ; digit_error
+11E7  0A        ASL A
+11E8  8D C0 12  STA $12C0        ; temp
+11EB  0A        ASL A
+11EC  0A        ASL A
+11ED  18        CLC
+11EE  6D C0 12  ADC $12C0        ; temp
+11F1  8D C0 12  STA $12C0        ; temp
+11F4  BD 11 14  LDA $1411,X
+11F7  38        SEC
+11F8  E9 10     SBC #$10
+11FA  C9 0A     CMP #$0A
+11FC  B0 05     BCS $1203        ; digit_error
+11FE  18        CLC
+11FF  6D C0 12  ADC $12C0        ; temp
+1202  60        RTS
+
+; Discard the return address of the pair subroutine before leaving through
+; invalid.
+digit_error:
+1203  68        PLA
+1204  68        PLA
+1205  4C D7 11  JMP $11D7        ; invalid
+
+; Indirect jumps use the BW-DOS set and get vectors.
+settd:
+1208  6C 08 07  JMP ($0708)
+gettd:
+120B  6C 06 07  JMP ($0706)
+
+; Load the network close command, then fall through to send.
+close:
+120E  A9 02     LDA #$02
+
+; Exchange a packet and toggle the tag for the next one. Save the original
+; result on the stack.
+send:
+1210  20 4C 12  JSR $124C        ; wire
+1213  48        PHA
+1214  AD C1 12  LDA $12C1        ; tag
+1217  49 01     EOR #$01
+1219  8D C1 12  STA $12C1        ; tag
+121C  68        PLA
+121D  60        RTS
+
+; Try to close after a transport failure. The following handlers store
+; reason codes 1 through 5 and return zero.
+transport:
+121E  20 0E 12  JSR $120E        ; close
+1221  4C 34 12  JMP $1234        ; ioerror
+dos:
+1224  A9 01     LDA #$01
+1226  8D 06 14  STA $1406
+1229  A9 00     LDA #$00
+122B  60        RTS
+driver:
+122C  A9 02     LDA #$02
+122E  8D 06 14  STA $1406
+1231  A9 00     LDA #$00
+1233  60        RTS
+ioerror:
+1234  A9 03     LDA #$03
+1236  8D 06 14  STA $1406
+1239  A9 00     LDA #$00
+123B  60        RTS
+timeout:
+123C  A9 04     LDA #$04
+123E  8D 06 14  STA $1406
+1241  A9 00     LDA #$00
+1243  60        RTS
+bad:
+1244  A9 05     LDA #$05
+1246  8D 06 14  STA $1406
+1249  A9 00     LDA #$00
+124B  60        RTS
+
+; Prepare a 48-byte WF1 read and verify its reply. This is separate from
+; GFX1.
+wire:
+124C  8D 0A 03  STA $030A        ; AUX1.
+124F  AD C1 12  LDA $12C1        ; tag
+1252  8D 0B 03  STA $030B        ; AUX2.
+1255  A9 6D     LDA #$6D
+1257  8D 00 03  STA $0300        ; Device ID. $6D is the Pico.
+125A  A9 01     LDA #$01
+125C  8D 01 03  STA $0301        ; Unit number 1.
+125F  A9 71     LDA #$71
+1261  8D 02 03  STA $0302        ; SIO command.
+1264  A9 40     LDA #$40
+1266  8D 03 03  STA $0303        ; Direction on entry. Status on return.
+1269  A9 00     LDA #$00
+126B  8D 04 03  STA $0304        ; Buffer address, low byte.
+126E  A9 14     LDA #$14
+1270  8D 05 03  STA $0305        ; Buffer address, high byte.
+1273  A9 06     LDA #$06
+1275  8D 06 03  STA $0306        ; Timeout parameter.
+1278  A9 00     LDA #$00
+127A  8D 07 03  STA $0307        ; Unused byte, cleared.
+127D  A9 30     LDA #$30
+127F  8D 08 03  STA $0308        ; Byte count, low byte.
+1282  A9 00     LDA #$00
+1284  8D 09 03  STA $0309        ; Byte count, high byte.
+1287  20 59 E4  JSR $E459        ; SIOV. Exchange one packet.
+128A  D8        CLD
+128B  AD 03 03  LDA $0303        ; Direction on entry. Status on return.
+128E  C9 01     CMP #$01
+1290  D0 18     BNE $12AA        ; wire_invalid
+1292  AD 00 14  LDA $1400
+1295  C9 57     CMP #$57
+1297  D0 11     BNE $12AA        ; wire_invalid
+1299  AD 01 14  LDA $1401
+129C  C9 46     CMP #$46
+129E  D0 0A     BNE $12AA        ; wire_invalid
+12A0  AD 02 14  LDA $1402
+12A3  C9 31     CMP #$31
+12A5  D0 03     BNE $12AA        ; wire_invalid
+12A7  A9 01     LDA #$01
+12A9  60        RTS
+wire_invalid:
+12AA  A9 00     LDA #$00
+12AC  60        RTS
+
+$12AD  days per month (index 0 unused)
+$12BA  six staged date/time bytes
+$12C0  temporary byte, tag, remaining tries
+$1400  reply buffer in this example address layout
