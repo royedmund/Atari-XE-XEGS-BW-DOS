@@ -1,6 +1,6 @@
 # GFX1 · 640 × 480 VGA plotting
 
-**VGA development firmware 0.7.40, Pico 2 W, RGB111 wiring.**
+**VGA development firmware 0.7.41, Pico 2 W, RGB111 wiring.**
 GFX1 is an additive PICO Bus 1.1 service. The standard non-VGA firmware
 does not implement it. No new pins or Atari display mode are required.
 The Atari supplies coordinates and colours, the Pico renders into its
@@ -8,12 +8,8 @@ existing PIO/DMA VGA framebuffer on core 0. Coordinates start at the
 top left, x=0–639 and y=0–479. The Atari composite display remains
 available for instructions, progress and keyboard input.
 
-GFX1 retains RGB332 input bytes for compatibility. Output uses the highest bit of each component on GP10–12. As before, **each aligned
-eight-pixel horizontal group can hold only two of the eight physical colours**.
-Points have one-pixel positioning. A third colour may change adjacent
-pixels in its group: the renderer replaces the lesser-used existing
-colour outside the drawing mask, breaking ties by replacing ink. Aligned
-8-pixel spans or monochrome drawing on a solid background avoid conflicts.
+GFX1 retains RGB332 input bytes for compatibility. Output uses the highest bit of each component on GP10–12.
+Every pixel has independent red, green and blue bits. Eight pixels occupy the low 24 bits of each DMA word. A point update preserves adjacent colours.
 There is no independent 8-bpp pixel framebuffer, flood fill, readback or
 arbitrary blit in GFX1. Filled rectangles and circles are available.
 The proposed 16-colour independent-pixel framebuffer remains future work.
@@ -188,6 +184,10 @@ each colour. No specialised Mandelbrot firmware opcode exists.
 
 Tests exercise all pixels of the native demo with py65, SIO DCBs,
 unsupported firmware, failure/SELECT recovery, primitive rendering and
-DMA tokens, malformed packets, checksum/timeouts and display admission.
+DMA packing, malformed packets, checksum/timeouts and display admission.
 Actual Pico timing, colour, Atari BASIC interpreter and DOS return
 still require physical commissioning.
+
+### Music applications on 0.7.41
+
+MIDIDRUM, MIDISONG and MIDISFX renew their VGA display separately from the music session. Each checks the middle byte of RTCLOK while polling, including the RD-6 confirmation prompt. After eight ticks of this byte (about 34–41 seconds), GFX1 probe refreshes the 120-second lease. A valid response has byte 5 set to 1. MIDISONG and MIDISFX retain composite control if the probe fails. MIDIDRUM releases its sessions and displays an error. MIDISYN also checks its idle probe and the result of repainting the VGA panel. No new public operations or disk writes are involved.

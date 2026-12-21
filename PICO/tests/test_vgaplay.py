@@ -39,7 +39,7 @@ for pal in (True,False):
     p.cpu.stPushWord(0x1fff);p.labels['end']=0x2000;p.m[CH]=28;p.run('end')
     assert (251,0) in p.ops and p.m[0x22f]==34
 p=Player();p.unsupported=True;p.run('hold')
-assert 'NEED VGA' in j.row(p,12)
+assert 'RUN VGA8DIAG' in j.row(p,12)
 print('PASS VGAPLAY dual display, PAL/NTSC, peak decay and exit')
 p=Player(0)
 p.tree={('TEST',):['ALPHA.MID','BETA.MID']}

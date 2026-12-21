@@ -69,7 +69,7 @@ def build(edit=False, library=False, studio=False, dual=False):
     E(0xe8);R(0xd0,'clear');sb(CH,255);sb('tone',1);sb('cache',0)
     name, version = ('GAIASTUDIO','0.2') if studio else ('GAIALIB','0.2') if library else ('GAIA EDIT','0.5') if edit else ('GAIA PATCH VIEW','0.5')
     if dual:
-        name,version='MIDISYN SH-01','1.0'
+        name,version='MIDISYN SH-01','1.1'
         js('api_vga_gfx_probe');I(0xc9,1);far(0xd0,'nogfx')
         ld(0x6e05);far(0xd0,'nogfx')
     text(0,0,ui.title(name,version))
@@ -148,7 +148,7 @@ def build(edit=False, library=False, studio=False, dual=False):
         L('clean');text(8,0,'RETURN READ / ESC EXIT / TEMP ONLY      ');jmp('key')
     else:text(8,0,'CACHED 25/25 BLOCKS / 1683 BYTES        ');jmp('key')
     if edit:
-        L('fw_required');text(8,0,'VGA 0.7.39 + GAIA REQUIRED / ESC EXIT   ' if dual else 'FW 0.6.5 TO 0.6.8 REQUIRED             ');jmp('key')
+        L('fw_required');text(8,0,'VGA 0.7.41 + GAIA REQUIRED / ESC EXIT   ' if dual else 'FW 0.6.5 TO 0.6.8 REQUIRED             ');jmp('key')
     L('partial');sb('cache',0);js('clear_values');text(8,0,'INCOMPLETE PATCH - RETURN TO RETRY      ');jmp('key')
     L('fatal');sb('cache',0);
     if edit:sb('dirty',0)
@@ -161,9 +161,9 @@ def build(edit=False, library=False, studio=False, dual=False):
     E(0x60)
     L('key')
     if dual:
-        js('vpaint');ld(0x13);st('heartbeat')
+        js('vpaint');far(0xf0,'nogfx');ld(0x13);st('heartbeat')
         L('waitkey');ld(0x13);E(0x38);A(0xed,'heartbeat');I(0xc9,8);R(0x90,'readkey')
-        js('api_vga_gfx_probe');ld(0x13);st('heartbeat');ld(0x6e05);R(0xf0,'key')
+        js('api_vga_gfx_probe');far(0xf0,'nogfx');ld(0x13);st('heartbeat');ld(0x6e05);R(0xf0,'key')
         L('readkey')
     ld(CH);I(0xc9,255);
     if studio:
@@ -237,7 +237,7 @@ def build(edit=False, library=False, studio=False, dual=False):
         emit_input(L,E,A,I,R,far,sb,ld,st,js,jmp,text)
     jmp('key')
     if dual:
-        L('nogfx');text(8,0,'VGA BUSY OR MISSING / ESC EXIT')
+        L('nogfx');text(8,0,'VGA ERROR / ESC THEN RUN VGA8DIAG')
         L('vwait');ld(CH);I(0xc9,28);R(0xd0,'vwait')
     L('exit')
     if dual:js('vclose')

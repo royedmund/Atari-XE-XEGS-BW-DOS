@@ -94,6 +94,8 @@ def test_pair():
     s.key(28,'quit');assert not s.video
     d=Bench('MIDIDRUM');d.run()
     assert 'KICK' in d.rows[6] and '[*]' in d.rows[6],d.rows
+    d.m[19]=8;d.m[20]=(d.val('tick')+8)&255;d.run()
+    assert d.val('heartbeat')==8 and d.video
     d.key('D');d.key(' ');d.key('L')
     assert d.pages[0][52]==55 and d.pages[0][1]==1
     assert d.m[0x8000+15*40+1]==128 and 'v' in d.rows[5]

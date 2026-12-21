@@ -33,7 +33,7 @@ DARK
 
 | Build | Includes |
 | --- | --- |
-| **[Pico 2 W VGA trial 0.7.40](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vga-sc55.yml)** | VGAMULTI, VGAMUSIC, compatible VGAPLAY, ANSI80, NETTERM, TERM80/30, VGA8, GFX1 graphics, MIDISYN/MIDIDRUM/MIDISONG/MIDISFX, MANDEL.COM and MANDEL.LST, diagnostics, FIRST.MID, DRUMS.MID and ATARISIO.UPD |
+| **[Pico 2 W VGA trial 0.7.41](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vga-sc55.yml)** | VGAMULTI, VGAMUSIC, compatible VGAPLAY, ANSI80, NETTERM, TERM80/30, VGA8, GFX1 graphics, MIDISYN/MIDIDRUM/MIDISONG/MIDISFX, MANDEL.COM and MANDEL.LST, diagnostics, FIRST.MID, DRUMS.MID and ATARISIO.UPD |
 | [Standard Pico 2 W firmware 0.7.20](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml) | BW-DOS storage, original MIDI player, USB-MIDI and Wi-Fi |
 | [Wi-Fi clients](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi-client.yml) | Windows File Manager 1.7, PCSYNC 1.3, Atari network commands |
 | [Native Atari UI suite](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/pico-ui.yml) | MIDI tools, tutors, GAIA workstation and PICO utilities |
@@ -136,7 +136,7 @@ commissioning.
 
 ## VGA terminal and Wi-Fi
 
-[VGA 0.7.40](PICO/experimental/VGA/wiring.md) uses the original three colour GPIOs, GP10–12. Keep sync on GP14–15. Run VGA8.COM, then ANSI80.COM. RGB332 board support is deferred.
+[VGA 0.7.41](PICO/experimental/VGA/wiring.md) uses the original three colour GPIOs, GP10–12. Keep sync on GP14–15. Run VGA8.COM, then ANSI80.COM. RGB332 board support is deferred.
 
 ![ANSI80 colour palette, text styles and PC line drawing rendered by the VGA firmware](PICO/docs/images/ansi80.png)
 

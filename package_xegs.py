@@ -27,7 +27,7 @@ def build(dest, gfx=False, media=False):
         files = sorted((vga/'clients').glob('*.COM'))
         if {src.stem for src in files} != {
             'TERM80','TERM30','ANSI80','VGA8',
-            'VGATEST','VGAALT','VGAPLAY','VGAMUSIC','VGAMULTI'
+            'VGATEST','VGAALT','VGA8DIAG','VGAPLAY','VGAMUSIC','VGAMULTI'
         }:
             raise ValueError('Check VGA client inventory')
         examples = [hd.ROOT/'PICO/atari/demos/mandelbrot'/n for n in ('MANDEL.COM','MANDEL.LST')] if gfx else []

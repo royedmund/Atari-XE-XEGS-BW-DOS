@@ -27,9 +27,9 @@ def basic():
 30 DIM PA(24):RESTORE 7900
 40 FOR K=0 TO 24:READ PA(K):NEXT K
 50 DX=2:REM SET DX=1 FOR 80X60 FULL DETAIL
-60 PRINT "PICO / VGA MANDELBROT"
+60 PRINT "PICO / VGA8 MANDELBROT"
 70 PRINT "SELECT TO EXIT":OP=100:GOSUB 8500
-80 IF ST<>1 THEN PRINT "GFX1 FW REQUIRED":END
+80 IF ST<>1 THEN PRINT "CHECK VGA FW 0.7.41":END
 90 IF PEEK(B+5)<>0 THEN PRINT "VGA GFX BUSY":END
 100 OP=101:TRAP 700:GOSUB 8500
 110 IF ST<>1 OR PEEK(B+5)<>1 THEN GOTO 700
@@ -78,9 +78,9 @@ def native(return_labels=False):
         a.lo(0xa9,name);A(0x8d,0x344);a.lo(0xa9,name,True);A(0x8d,0x345)
         I(0xa9,len(messages[name]));A(0x8d,0x348);put(0x349,0)
         put(0x342,9);I(0xa2,0);js(0xe456)
-    messages={'title':b'\x9bPICO / VGA MANDELBROT\x9b6502 Q6 - SELECT TO EXIT\x9b',
+    messages={'title':b'\x9bPICO / VGA8 MANDELBROT\x9b6502 Q6 - SELECT TO EXIT\x9b',
               'done':b'\x9bDONE - SELECT TO EXIT\x9b',
-              'error':b'\x9bGFX1 UNAVAILABLE / SIO ERROR\x9b'}
+              'error':b'\x9bGFX1 ERROR / RUN VGA8DIAG\x9b'}
     L('main');E(0xd8);msg('title')
     js('api_vga_gfx_probe');far(0xf0,'unavailable')
     A(0xad,BUF+5);far(0xd0,'unavailable')

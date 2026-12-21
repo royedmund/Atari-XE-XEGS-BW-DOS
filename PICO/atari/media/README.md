@@ -1,16 +1,16 @@
-# Atari Media applications · 0.7.40 development kit
+# Atari Media applications · 0.7.41 development kit
 
 Based on the ideas of the FabGL example suite, but built from scratch
 for BW-DOS, the shared Atari UI and Pico 2 W USB-MIDI/VGA services.
 Install using the current VGA kit, or copy the four MID*.COM files to
-D2:>MUSIC and NETTERM.COM to D2:>COMMS. Requires VGA trial 0.7.40;
+D2:>MUSIC and NETTERM.COM to D2:>COMMS. Requires VGA trial 0.7.41;
 MIDISYN and MIDIDRUM require VGA. See the [dual-display test guide](../../docs/dual-midi.md).
 MIDISONG and MIDISFX retain composite fallback.
 
 | Program | Controls and function |
 |---|---|
 | MIDISYN | GAIA SH-01 temporary patch editor. 1–3 tone, minus/equals field, less/greater edit, U undo, R revert |
-| MIDIDRUM 2.0 | RD-6 VGA grid. N preset, SPACE hit, W/S voice, A/D step, P play, L loop, X stop |
+| MIDIDRUM 2.1 | RD-6 VGA grid. N preset, SPACE hit, W/S voice, A/D step, P play, L loop, X stop |
 | MIDISONG | N next original melody; P play, L loop, X stop |
 | MIDISFX | N next original effect; P audition, L loop, X stop |
 | NETTERM | HELP, INFO, JOIN, PING [HOST], TELNET HOST[:PORT], CLEAR; SELECT exit |

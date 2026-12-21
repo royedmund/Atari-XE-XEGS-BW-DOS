@@ -102,7 +102,7 @@ def build_clip(name,labels=False):
     E(0xe8);R(0xd0,'blank')
     for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,0xe0),
                 *ui.PALETTE,(0x26f,0),(0x22f,0x22),(0x2be,0),(CH,255)]:put(p,v)
-    panel.text(0,0,ui.title({'MIDISYN':'MIDI SYNTH','MIDIDRUM':'RD-6 DRUM GRID','MIDISONG':'MIDI SONGS','MIDISFX':'MIDI EFFECTS'}[name],'1.1' if drum else '1.0'))
+    panel.text(0,0,ui.title({'MIDISYN':'MIDI SYNTH','MIDIDRUM':'RD-6 DRUM GRID','MIDISONG':'MIDI SONGS','MIDISFX':'MIDI EFFECTS'}[name],'1.1'))
     panel.text(2,2,'BEHRINGER RD-6 / MIDI CH 10' if drum else 'USB MIDI / PICO TIMED CLIPS')
     panel.text(4,2,'SELECTED')
     for i,(label,_,_,_) in enumerate(bank):panel.text(preset_row+i,4,label.ljust(25))
@@ -124,12 +124,19 @@ def build_clip(name,labels=False):
     A(0xad,BUF+5);I(0xc9,1);far(0xd0,'failure')
     # Optional VGA on the same GFX1 framebuffer. Never close someone else's display.
     js('api_vga_gfx_probe');R(0xf0,'novideo');A(0xad,BUF+5);R(0xd0,'novideo')
-    js('api_vga_gfx_open');R(0xf0,'novideo');A(0xad,BUF+5);I(0xc9,1);R(0xd0,'novideo');put('video',1)
+    js('api_vga_gfx_open');R(0xf0,'novideo');A(0xad,BUF+5);I(0xc9,1);R(0xd0,'novideo');put('video',1);A(0xad,0x13);A(0x8d,'heartbeat')
     L('novideo');js('select_preset')
     # Mirror static screen rows to VGA (80x30, 40 cells on the left, optional).
     for row in ((0,2,4,20,21,22,23) if drum else (0,2,4,6,7,8,9,11,12,13,14,15,17,18,20,22)):
         I(0xa9,row);js('mirror')
-    L('poll');js('api_music_probe');far(0xf0,'failure')
+    L('poll')
+    # Renew the independent 120-second VGA lease while idle or looping.
+    A(0xad,'video');R(0xf0,'poll_music')
+    A(0xad,0x13);E(0x38);A(0xed,'heartbeat');I(0xc9,8);R(0x90,'poll_music')
+    A(0xad,0x13);A(0x8d,'heartbeat');js('api_vga_gfx_probe');R(0xf0,'lost')
+    A(0xad,BUF+5);I(0xc9,1);R(0xf0,'poll_music')
+    L('lost');put('video',0)
+    L('poll_music');js('api_music_probe');far(0xf0,'failure')
     A(0xad,BUF+5);I(0xc9,1);far(0xd0,'failure')
     A(0xad,BUF+6);A(0x8d,'state');A(0xad,BUF+7);A(0x8d,'usb')
     js('status');A(0xad,0x14);A(0x8d,'tick')
@@ -261,12 +268,18 @@ def build_clip(name,labels=False):
     A(0xbd,'rowhi');A(0x8d,'mirror_copy',2)
     put(BUF+1,20);put(BUF+2,WHITE);put(BUF+3,BLACK)
     A(0xad,'rowno');R(0xd0,'mirror_body');put(BUF+3,BLUE)
-    L('mirror_body');I(0xa2,39)
+    L('mirror_body')
+    if not drum:
+        A(0xad,'rowno');I(0xc9,19);R(0xd0,'not_status');put(BUF+2,GREEN)
+        L('not_status');A(0xad,'rowno');I(0xc9,20);R(0x90,'not_key');put(BUF+3,BLUE)
+        L('not_key');A(0xad,'rowno');E(0x38);I(0xe9,preset_row);A(0xcd,'selection')
+        R(0xd0,'plain');put(BUF+2,BLACK);put(BUF+3,CYAN);L('plain')
+    I(0xa2,39)
     L('mirror_copy');A(0xbd,0xffff);I(0x29,63);E(0x18);I(0x69,32);A(0x9d,BUF+4);E(0xca);R(0x10,'mirror_copy')
     js('api_vga_text');R(0xd0,'mirror_done');js('api_vga_gfx_close');put('video',0)
     L('mirror_done');E(0x60)
     L('failure');js('release');panel.text(19,2,'MUSIC SERVICE ERROR');j('wait_exit')
-    L('unavailable');panel.text(19,2,'MUS1 FW 0.7.39 REQUIRED')
+    L('unavailable');panel.text(19,2,'CHECK MUS1 / VGA FW 0.7.41')
     L('wait_exit');A(0xad,0xd01f);I(0x29,2);R(0xd0,'wait_exit');j('restore')
     L('exit');js('release')
     L('restore');cio(12);put(0x22f,0);js('frame')
@@ -280,7 +293,7 @@ def build_clip(name,labels=False):
              'vga_gfx_probe','vga_gfx_open','vga_gfx_close','vga_text',*(['vga_tile_row'] if drum else []))
     L('keyboard');E(75,58,155)
     L('saved');E(*bytes(len(regs)))
-    for v in ('owner','video','selection','generation','state','usb','lane','step','last_status','tick','key',
+    for v in ('owner','video','selection','generation','state','usb','lane','step','last_status','tick','heartbeat','key',
               'repeat_flag','remaining','page','limit','rowno','note_index'):L(v);E(0)
     L('pages');E(*map(len,bundles))
     for shift,n in ((0,'cliplo'),(8,'cliphi')):

@@ -106,6 +106,7 @@ jobs:
           python PICO/experimental/VGA/test_video_timing.py
           python PICO/tools/test_vga8diag.py
           (cd release && python ../PICO/tools/build_vga8diag.py)
+          cmp release/VGA8DIAG.COM PICO/experimental/VGA/clients/VGA8DIAG.COM
           python PICO/tests/test_telnet80.py
           cc -Wall -Wextra -Werror -fsanitize=undefined PICO/experimental/VGA/test_vgaplay_video.c -o /tmp/video
           /tmp/video

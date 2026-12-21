@@ -87,6 +87,11 @@ class Machine:
 for name in b.NAMES:
     m=Machine(name);m.run()
     assert m.owned and m.video and len(m.text)>5
+    if name in ('MIDISONG','MIDISFX'):
+        assert any(p[:4]==bytes([6,20,b.BLACK,b.CYAN]) for p in m.text)
+        m.m[19]=8
+        m.run('poll');m.run()
+        assert m.m[m.labels['heartbeat']]==8 and m.video
     m.press('p');assert len(m.played)==1 and m.state==3
     label,events,duration,_=b.presets(name)[0]
     assert m.played[0]==clip_pages(events,duration,generation=1)

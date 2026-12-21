@@ -81,7 +81,7 @@ identification because some VGA screens retain an earlier hard-coded version.
 
 ### ANSI80 and VGA8
 
-Use [RGB111 wiring](../experimental/VGA/wiring.md) for VGA 0.7.40.
+Use [RGB111 wiring](../experimental/VGA/wiring.md) for VGA 0.7.41.
 ID 86 retains the 0.7.36 WF1 interface. ID 88 is a local diagnostic
 requiring 0.7.37. IDs 72, 74 and 87 are retired and permanently reserved.
 Their old WF1 launches (22, 24, 29) return an error. Key bytes are unaffected.
@@ -89,7 +89,7 @@ Their old WF1 launches (22, 24, 29) return an error. Key bytes are unaffected.
 | ID | Binding | AUX1 | Transport |
 |---|---|---|---|
 | 86 | ansi_telnet | 28 | ANSI80.COM, Telnet with TTYPE ANSI and NAWS 80 × 25 |
-| 88 | vga_palette | 30 | VGA8.COM, eight physical colour bars on 0.7.40 |
+| 88 | vga_palette | 30 | VGA8.COM, eight physical colour bars on 0.7.41 |
 
 1. Start idle. Check the VGA build and version with ID 1. RT1 has no ANSI
    capability bit. Send one launch to $6D, command $71, AUX2 $58. The
@@ -107,12 +107,12 @@ Their old WF1 launches (22, 24, 29) return an error. Key bytes are unaffected.
    There is no persistent terminal state.
 
 ID 88 requires no network connection. The Pico checks D1 and claims the
-display, then draws eight bars on 0.7.40 (256 codes on the earlier RGB332 build). Byte 4 means the local session is ready.
+display, then draws eight bars on 0.7.41 (256 codes on the earlier RGB332 build). Byte 4 means the local session is ready.
 Poll 60 to maintain the lease. Close with 62 on exit, including error paths.
 Neither the screen nor the palette persists after close. The chart is
 read-only. No raw pixel data travels over SIO.
 
-The SDK helper `rgb111(index)` accepts 0–7 with R=1, G=2 and B=4 and returns a compatible GFX1 byte. Firmware 0.7.40 takes bits 2, 5 and 7 of the packet colour for GP10, GP11 and GP12 respectively.
+The SDK helper `rgb111(index)` accepts 0–7 with R=1, G=2 and B=4 and returns a compatible GFX1 byte. Firmware 0.7.41 takes bits 2, 5 and 7 of the packet colour for GP10, GP11 and GP12 respectively.
 
 The SDK helper `rgb332(r,g,b)` in pico_protocol.py takes unsigned byte
 components. The GFX1 wire code is `R | G<<3 | B<<6` after nearest rounding
@@ -412,3 +412,7 @@ or replace testing on an XEGS. Future revisions should retain historical
 fixtures and add new compatibility cases with each feature.
 
 [VGA8DIAG hardware test](vga8diag.md) covers WF1 startup and GFX1 fallback on VGA 0.7.41.
+
+### 0.7.41 Atari applications
+
+The [MIDI display refresh rules](vga-gfx.md#music-applications-on-0741) apply to the music clients. VGA terminals and test patterns keep the WF1 command and status formats. On error the client saves DSTATS before sending the existing close command and shows the original hexadecimal status on composite. A status of 01 with a session failure indicates an unexpected reply. Use VGA8DIAG to test the video path. VGAMUSIC and VGAMULTI print any startup failure through the DOS editor before installing their meter display. No application changes the firmware.

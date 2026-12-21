@@ -1,7 +1,7 @@
 # PICO / VGA Mandelbrot
 
 Two working-example clients for the GFX1 VGA protocol in development
-firmware **0.7.40**. Use the original RGB111 wiring and a matching VGA
+firmware **0.7.41**. Use the original RGB111 wiring and a matching VGA
 firmware build. They do not require Wi-Fi or MIDI.
 
 ![Expected 6502 demo output, calculated from the same fixed-point formula](mandel.png)

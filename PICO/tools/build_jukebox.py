@@ -59,7 +59,7 @@ def build(vga=False):
     regs=[0x22f,0x230,0x231,0x2f3,0x2f4,0x2c5,0x2c6,0x2c8,0x26f,*range(0x2c0,0x2c4)]
     if vga:
         regs.extend([0x2c4,0x2c7])
-        screen[:40]=bytes(c|128 for c in ui.title('VGAPLAY / MIDI ACTIVITY','1.0'))
+        screen[:40]=bytes(c|128 for c in ui.title('VGAPLAY / MIDI ACTIVITY','1.1'))
     L('start');E(0xd8);ld(0x22f);I(0x29,12);eq('setup');ret()
     L('setup')
     for i,v in enumerate(regs):ld(v);A(0x8d,'saved',i)
@@ -237,7 +237,7 @@ def build(vga=False):
     L('number');I(0xa2,16);L('tens');I(0xc9,10);a.r(0x90,'ones');I(0xe9,10);E(0xe8);go('tens')
     L('ones');E(0x18);I(0x69,16);ret()
     L('busy');status('PLAYER BUSY');go('hold')
-    L('upgrade');status('NEED VGA 0.7.24' if vga else 'NEED FW 0.7.18');go('hold')
+    L('upgrade');status('RUN VGA8DIAG' if vga else 'NEED FW 0.7.18');go('hold')
     L('fault');status('SIO / SD ERROR');call('pico_midi_stop')
     L('hold')
     if vga:call('clear')
@@ -275,4 +275,4 @@ def build(vga=False):
     assert a.base+len(code)<BUF
     return b'\xff\xff'+seg(a.base,code)+seg(PM,bytes(2048))+seg(SCREEN,screen)+panel.player_display(p,DL)+(vg.display(SCREEN)+vg.glyphs() if vga else b"")+seg(0x2e0,b'\x00\x40'),a.labels
 if __name__=='__main__':
-    data,_=build(vga='--vga' in sys.argv);Path(sys.argv[1]).parent.mkdir(parents=True,exist_ok=True);Path(sys.argv[1]).write_bytes(data);print('VGAPLAY 1.0' if '--vga' in sys.argv else 'JUKEBOX 2.3',len(data))
+    data,_=build(vga='--vga' in sys.argv);Path(sys.argv[1]).parent.mkdir(parents=True,exist_ok=True);Path(sys.argv[1]).write_bytes(data);print('VGAPLAY 1.1' if '--vga' in sys.argv else 'JUKEBOX 2.3',len(data))

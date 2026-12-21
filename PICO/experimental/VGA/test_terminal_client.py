@@ -6,7 +6,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'tools'))
 from py65.devices.mpu6502 import MPU
 from build_term80 import build,BUF,CH,SHFLOK
 
-def exercise(name):
+def exercise(name,fail=False):
     cpu=MPU()
     m=cpu.memory
     data=build(name)[2:]
@@ -42,6 +42,22 @@ def exercise(name):
         return run()
     run()
     assert m[0x30a]==(21,23,25,26,28,30,32)[('TERM80','TERM30','VGATEST','VGAALT','ANSI80','VGA8','NETTERM').index(name)]
+    if fail:
+        m[0x303]=0x90
+        run()
+        assert m[0x30a]==2
+        m[0x303]=1
+        m[BUF:BUF+3]=b'WF1'
+        for i in range(15000):
+            if i%64==0:m[20]=(m[20]+1)&255
+            cpu.step()
+        start=0x8000+6*40+31
+        assert m[start:start+2]==[ord('9')-32,ord('0')-32]
+        m[CH]=28
+        run(0x1003)
+        assert m[0x230:0x232]==[64,156]
+        print(name,'preserved SIO 90 after close PASS')
+        return
     if name.startswith('TERM') or name in ('ANSI80','NETTERM'):
         m[CH]=1
         packet(6,connected=0)
@@ -77,3 +93,4 @@ def exercise(name):
     assert m[0x230:0x232]==[64,156] and m[SHFLOK]==64
     print(name,'launch, dashboard, close, restore PASS')
 for name in ('TERM80','TERM30','VGATEST','VGAALT','ANSI80','VGA8','NETTERM'):exercise(name)
+exercise('VGA8',True)

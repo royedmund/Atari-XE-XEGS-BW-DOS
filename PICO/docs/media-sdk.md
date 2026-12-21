@@ -46,8 +46,8 @@ implemented by this initial media layer.
 
 See the [graphics service](vga-gfx.md) for operations 100–111, including
 the new printable text operation. Text uses the existing 8×16 terminal
-cell and font. The existing RGB111 two-colours-per-aligned-8-pixel
-attribute limit still applies. GFX1 can coexist with MUS1; no other
+cell and font. Firmware 0.7.41 stores each RGB111 pixel independently.
+GFX1 can coexist with MUS1. No other
 foreground service owns the same resources concurrently.
 
 ## MUS1 · timestamped MIDI clips

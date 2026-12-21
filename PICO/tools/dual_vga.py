@@ -44,7 +44,7 @@ def synth(a,screen,reply):
     js('api_vga_gfx_open');R(0xd0,'openok');E(0x60)
     L('openok');A(0xad,b+5);R(0xd0,'draw');E(0x60)
     L('draw');put('owned',1)
-    v.line(0,'  MIDISYN    /    ROLAND GAIA SH-01                        PICO   |   STUDIO 1',WHITE,BLUE)
+    v.line(0,'  MIDISYN    /    ROLAND GAIA SH-01                        VGA8   |   GAIA 1.1',WHITE,BLUE)
     v.row(2,' '*46+'TEMPORARY PATCH   /   3 TONES',CYAN);copy(1,0,40,2);v.send()
     v.row(3,' '*46+'1  2  3    SELECT TONE');copy(2,0,23,2);v.send()
     v.line(5,'  PARAMETER                 RAW      RANGE                              127',WHITE,BLUE)

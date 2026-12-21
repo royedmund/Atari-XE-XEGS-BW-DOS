@@ -270,7 +270,13 @@ def build(multi=False,tree_random=False):
         A(0xae,'index');E(0xca,0xca,0x30,3);go(name)
     ret()
     L('left');E(*COLS)
-    L('busy');L('upgrade');ret()
+    # Before the meter screen is installed DOS still owns the display.
+    for label,msg in [('busy','MIDI BUSY / STOP PLAYBACK'),('upgrade','VGA START FAILED / RUN VGA8DIAG')]:
+        L(label);I(0xa2,0);put(0x342,11)
+        for high in range(2):
+            a.lo(0xa9,label+'_msg',bool(high));st(0x344+high)
+        put(0x348,len(msg)+2);put(0x349,0);call(0xe456);ret()
+        L(label+'_msg');E(155,*msg.encode(),155)
     L('fault');call('clear');call('pico_midi_stop');I(0xa9,13);I(0xa2,254);call('vga');go('restore')
     L('exit');ld('phase');eq('restore');call('pico_midi_stop')
     L('restore');I(0xa9,0);I(0xa2,251);call('vga')
