@@ -44,3 +44,7 @@ dispatcher. If an existing description still applies, reference it.
   compatibility fixtures. Check affected standard and VGA builds.
 - Record what was tested in emulation and on physical hardware, and flag any
   outstanding checks. Keep planned services clearly separate from available calls.
+
+## Navigation for all new and updated apps
+
+Follow the standard navigation section in PICO/docs/pico-ui.md and use PICO/tools/pico_ui.py. In navigation mode support Up (-), Down (=), Left (+), Right (*). Move former minus and plus actions to < and >, and separate equals and asterisk actions to Shift+= and Shift+*. Preserve text entry.

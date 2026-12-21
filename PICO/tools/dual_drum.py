@@ -38,10 +38,11 @@ def build(bank,voices,patterns,labels=False):
     def call(name):js('api_'+name);far(0xf0,'failure')
     def ret():E(0x60)
     def xy(row,col):return SCREEN+40*row+col
-    panel.text(0,0,ui.title('RD-6 LIVE TRIGGERS','2.1'))
+    panel.text(0,0,ui.title('RD-6 LIVE TRIGGERS','2.2'))
     panel.text(2,2,'MIDI CH 10     /     VELOCITY')
     for i,label in enumerate(('BD','SD','LT','HT','CP','CY','OH','CH')):panel.text(17,2+i*5,label)
     panel.text(19,4,'1       5       9       13')
+    panel.text(22,1,'- = VOICE   + * STEP   < > TEMPO')
     panel.text(23,1,'P PLAY   L LOOP   X STOP   ESC EXIT')
     E(0xba);A(0x8e,'stack');put('last',255);put('oldpos',255);put('solo',8)
     L('acquire')
@@ -49,10 +50,11 @@ def build(bank,voices,patterns,labels=False):
     call('vga_gfx_probe');ld(BUF+5);far(0xd0,'failure')
     call('music_open');ld(BUF+5);I(0xc9,1);far(0xd0,'failure');put('owner',1)
     call('vga_gfx_open');ld(BUF+5);I(0xc9,1);far(0xd0,'failure');put('video',1);ld(0x13);st('heartbeat')
-    v.line(0,'  MIDIDRUM     /     BEHRINGER RD-6                       CH 10    |    VGA8 2.1',WHITE,BLUE)
+    v.line(0,'  MIDIDRUM     /     BEHRINGER RD-6                       CH 10    |    VGA8 2.2',WHITE,BLUE)
     v.line(4,'  VOICE         '+''.join(f'{i+1:02}  ' for i in range(16)),CYAN)
     v.line(22,'  -  REST      .  SOFT      o  NORMAL      *  ACCENT       M  MUTE     T  SOLO',CYAN)
-    v.line(24,'  W S   VOICE      A D   STEP      SPACE   HIT      + -   TEMPO     G   SWING')
+    v.line(23,'  UP -    DOWN =    VOICE          LEFT +    RIGHT *    STEP',WHITE,BLUE)
+    v.line(24,'  W/S VOICE   A/D STEP   SPACE HIT   < > TEMPO   SHIFT = FASTER   G SWING')
     v.line(25,'  N   PRESET     B   SAVE     R   LOAD     C   CLEAR     X   STOP BEFORE DISK')
     v.line(27,'  Edits during play take effect on the next start.    F   Chain factory patterns')
     v.line(29,'  P   PLAY ONCE        L   LOOP        X   STOP        ESC   EXIT',WHITE,BLUE)
@@ -82,13 +84,19 @@ def build(bank,voices,patterns,labels=False):
     L('loop');ld(0xd01f);I(0x29,2);far(0xf0,'exit')
     ld(CH);I(0xc9,255);R(0xd0,'input')
     ld(0x14);E(0x38);A(0xed,'tick');I(0xc9,1);R(0x90,'loop');j('poll')
-    L('input');put(0x358,0);put(0x359,0);cio(7);E(0xd8);st('key');ld(0x353);I(0xc9,1);far(0xd0,'exit')
+    L('input')
+    # A holds the raw CH code. Preserve the old equals shortcut on Shift+=.
+    I(0xc9,ui.SHIFT_EQUALS);R(0xd0,'check_star');put(CH,255);j('faster')
+    L('check_star');I(0xc9,ui.SHIFT_STAR);R(0xd0,'read_key');put(CH,255);j('poll')
+    L('read_key');put(0x358,0);put(0x359,0);cio(7);E(0xd8);st('key');ld(0x353);I(0xc9,1);far(0xd0,'exit')
     ld('key');I(0xc9,97);R(0x90,'dispatch');I(0xc9,123);R(0xb0,'dispatch');I(0x29,223)
     L('dispatch')
-    for key,dest in zip('WSAD MTPXLNG+-=FBCR',
-        'up down left right hit muteit soloit once stop repeat next swingit faster slower faster factory save clear load'.split()):
+    for key,dest in ui.navigation_keys('up','down','left','right',atascii=True):
+        I(0xc9,key);far(0xf0,dest)
+    for key,dest in zip('WSAD MTPXLNG<>FBCR',
+        'up down left right hit muteit soloit once stop repeat next swingit slower faster factory save clear load'.split()):
         I(0xc9,ord(key));far(0xf0,dest)
-    for k,d in [(27,'exit'),(28,'up'),(29,'down'),(30,'left'),(31,'right')]:I(0xc9,k);far(0xf0,d)
+    I(0xc9,27);far(0xf0,'exit')
     j('poll')
     for lab,var,delta,n in [('up','lane',-1,8),('down','lane',1,8),('left','step',-1,16),('right','step',1,16),('swingit','swing',1,4),('faster','tempo',1,len(TEMPOS)),('slower','tempo',-1,len(TEMPOS))]:
         L(lab)

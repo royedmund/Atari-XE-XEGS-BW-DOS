@@ -159,3 +159,16 @@ NAV_UP = (0x0e, 0x8e)    # minus, Ctrl-minus (up)
 NAV_DOWN = (0x0f, 0x8f)  # equals, Ctrl-equals (down)
 def vertical_keys(previous, following):
     return [(key,previous) for key in NAV_UP]+[(key,following) for key in NAV_DOWN]
+
+NAV_LEFT = (0x06, 0x86)   # plus, Ctrl-plus
+NAV_RIGHT = (0x07, 0x87)  # asterisk, Ctrl-asterisk
+
+def navigation_keys(up, down, left, right, *, atascii=False):
+    """Return (key, action) pairs for CH or CIO K: outside text entry."""
+    groups = ((28, ord('-')), (29, ord('=')), (30, ord('+')), (31, ord('*'))) if atascii else (
+        NAV_UP, NAV_DOWN, NAV_LEFT, NAV_RIGHT)
+    return [(key, action) for keys, action in zip(groups, (up, down, left, right)) for key in keys]
+
+# Use CH before CIO translates shifted punctuation in command mode.
+SHIFT_EQUALS = NAV_DOWN[0] | 0x40
+SHIFT_STAR = NAV_RIGHT[0] | 0x40

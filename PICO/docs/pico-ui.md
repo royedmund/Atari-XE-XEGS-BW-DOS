@@ -55,3 +55,9 @@ these executables can use the .COM extension without changing binary contents.
 The VGA build separately produces the preserved VGAMULTI and terminal clients.
 
 References include Mapping the Atari (SDMCTL, COLOR2 and CHACT) and the [WUDSN XL/XE tutorials](https://www.wudsn.com/index.php/productions-atari800/tutorials).
+
+## Standard navigation for new and updated applications
+
+Use pico_ui.navigation_keys in navigation mode. Up and minus move up, Down and equals move down, Left and plus move left, Right and asterisk move right. Accept the four Ctrl-arrow combinations as well. For CIO K: use atascii=True. For raw CH use the default. Preserve literal input in editors, terminal sessions and confirmation prompts.
+
+Move any former minus action to < and plus action to >. Use Shift+= and Shift+* for separate equals and asterisk actions, when present. Check SHIFT_EQUALS and SHIFT_STAR in CH before CIO translates the key. Keep navigation independent of value changes. Update key legends and test cursor movement and value changes separately.

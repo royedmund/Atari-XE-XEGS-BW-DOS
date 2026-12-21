@@ -68,7 +68,7 @@ class Bench:
                     cmd=m[base+2];p=self.word(base+4);m[base+3]=1
                     if cmd==3:assert m[base]==255;m[base]=1
                     if cmd==12:m[base]=255
-                    if cmd==7 and c.x==16:c.a=m[0x2fc];m[0x2fc]=255
+                    if cmd==7 and c.x==16:c.a=self.atascii;m[0x2fc]=255
                     if cmd==11:self.file=m[p:p+136]
                     if cmd==7 and c.x==32:m[p:p+136]=self.file
                 elif c.x==16:self.gaia.file_cio();m[0x353]=self.gaia.y
@@ -76,7 +76,12 @@ class Bench:
             else:c.step()
         raise AssertionError((hex(c.pc),self.rows))
     def key(self,k,to=None):
-        self.m[0x2fc]=ord(k) if isinstance(k,str) else k
+        # CH is a physical scan code, not CIO's translated ATASCII byte.
+        self.atascii=ord(k) if isinstance(k,str) else k
+        if self.drum:
+            self.m[0x2fc]={'-':14,'=':15,'+':6,'*':7,28:142,29:143,30:134,31:135,
+                           'G':61,'<':54,'>':55,0x4f:0x4f,0x47:0x47}.get(k,0)
+        else:self.m[0x2fc]=self.atascii
         self.run(to)
     def val(self,name):return self.m[self.sym[name]]
 
@@ -96,10 +101,21 @@ def test_pair():
     assert 'KICK' in d.rows[6] and '[*]' in d.rows[6],d.rows
     d.m[19]=8;d.m[20]=(d.val('tick')+8)&255;d.run()
     assert d.val('heartbeat')==8 and d.video
+    tempo=d.val('tempo')
+    for keys in ('-=+*', (28,29,30,31), 'wsad', 'WSAD'):
+        for key,cell in zip(keys, ((7,0),(0,0),(0,15),(0,0))):
+            d.key(key)
+            assert (d.val('lane'),d.val('step'))==cell and d.val('tempo')==tempo
+            assert '[' in d.rows[6+2*cell[0]]
+    d.key('<');assert d.val('tempo')==tempo-1
+    d.key('>');assert d.val('tempo')==tempo
+    d.key(0x4f);assert d.val('tempo')==tempo+1 and d.val('lane')==0
+    d.key(0x47);assert d.val('step')==0 and d.val('tempo')==tempo+1
+    d.key('<');assert d.val('tempo')==tempo
     d.key('D');d.key(' ');d.key('L')
     assert d.pages[0][52]==55 and d.pages[0][1]==1
     assert d.m[0x8000+15*40+1]==128 and 'v' in d.rows[5]
-    d.key('X');d.key('+');d.key('G');d.key('P')
+    d.key('X');d.key('>');d.key('G');d.key('P')
     assert d.pages[0][2:4]==struct.pack('<H',1920)
     assert d.pages[0][48:50]==struct.pack('<H',134)
     d.key('X');d.key('B','confirm');d.key('Y');assert len(d.file)==136

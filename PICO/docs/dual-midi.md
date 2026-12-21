@@ -18,12 +18,12 @@ Connect adapter OUT to GAIA IN and GAIA OUT to adapter IN. Allow System Exclusiv
 - B then Y overwrites D4:GAIA.BAK and verifies it. L then Y reapplies its 39 controls to temporary memory for a matching patch name. Other keys cancel. This is a control snapshot, not a full patch archive. Restoring involves separate verified writes and can partially complete if interrupted.
 - Each tone exposes wave, filter cutoff and resonance, amp level, LFO rate and two ADSR envelopes. Effects, arpeggiator, bank browsing, live incoming key tracking and automatic panel following are outside this build.
 
-## MIDIDRUM 2.1 — Behringer RD-6
+## MIDIDRUM 2.2 — Behringer RD-6
 
 Connect adapter OUT to RD-6 IN, set receive channel 10 and stop the internal sequencer. Isolate any other channel 10 receivers. Connect the RD-6 audio output for listening.
 
 - Press N four times from STRAIGHT to select VOICE CHECK. P plays one bar with each voice in turn. The expected notes are 36, 40, 45, 50, 39, 51, 46 and 42. L loops and X stops. Composite bars show sequenced velocity, not measured audio. Fast hits can fall between polls.
-- W/S select the voice, A/D the step. SPACE cycles rest, soft, normal and accent (0/55/92/120). M mutes, T solos, and a mute takes precedence. Use + and - for tempo (60–180 BPM, including 128) and G for swing (50/56/60/66%). Changes made while playing are staged. Press X then P or L to apply.
+- Up or minus selects the previous voice. Down or equals selects the next. Left or plus selects the previous step. Right or asterisk selects the next. W/S and A/D also work. SPACE cycles rest, soft, normal and accent (0/55/92/120). M mutes, T solos, and a mute takes precedence. Use < to slow down and > or Shift+= to speed up (60–180 BPM, including 128) and G for swing (50/56/60/66%). Changes made while playing are staged. Press X then P or L to apply.
 - N replaces the grid with the next preset. F replaces it with the first preset and plays all five in sequence, including VOICE CHECK. There is a transfer pause between patterns. Save edits before either command.
 - While stopped, B saves the grid, tempo, swing and preset index to D4:RD6.PAT. R reloads it and clears mute and solo. C clears the grid. Y confirms each action. Other keys cancel. The file has an RD61 header, 128 step-major velocities, three indices and an additive checksum. No RD-6 internal patterns are written.
 

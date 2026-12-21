@@ -10,7 +10,7 @@ MIDISONG and MIDISFX retain composite fallback.
 | Program | Controls and function |
 |---|---|
 | MIDISYN | GAIA SH-01 temporary patch editor. 1–3 tone, minus/equals field, less/greater edit, U undo, R revert |
-| MIDIDRUM 2.1 | RD-6 VGA grid. N preset, SPACE hit, W/S voice, A/D step, P play, L loop, X stop |
+| MIDIDRUM 2.2 | RD-6 VGA grid. N preset, SPACE hit, Up/Down (- =) voice, Left/Right (+ *) step, < > tempo, P play, L loop, X stop |
 | MIDISONG | N next original melody; P play, L loop, X stop |
 | MIDISFX | N next original effect; P audition, L loop, X stop |
 | NETTERM | HELP, INFO, JOIN, PING [HOST], TELNET HOST[:PORT], CLEAR; SELECT exit |
