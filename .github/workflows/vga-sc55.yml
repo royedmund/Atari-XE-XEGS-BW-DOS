@@ -19,7 +19,7 @@ permissions:
   contents: read
 jobs:
   firmware:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -112,8 +112,10 @@ jobs:
           /tmp/video
       - name: Install established Pico 2 W toolchain
         run: |
-          sudo apt-get update
-          sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib ninja-build
+          # The cross compiler is supplied by Ubuntu. Ignore unrelated runner feeds.
+          sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${sources[@]}" update
+          sudo apt-get "${sources[@]}" install -y gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib ninja-build
           git clone --depth 1 --branch 2.3.0 --recurse-submodules --shallow-submodules https://github.com/raspberrypi/pico-sdk.git "$RUNNER_TEMP/pico-sdk"
           git clone https://github.com/elehobica/pico_fatfs.git "$RUNNER_TEMP/pico_fatfs"
           git -C "$RUNNER_TEMP/pico_fatfs" checkout 417fca7fa519a915a7a697e3edf7b9a183243eaa
