@@ -26,5 +26,8 @@ int main(void){
     assert(vg_control(250,88)&&!vg_multi_active());vg_sc55_setup(3);
     check(1,49,"                       ");
     assert(vg_control(251,0));
+    assert(vg_control(250,93)&&vg_multi_active()&&vg_tree_active());
+    vg_sc55_setup(3);check(1,49,"SC-55 OFF / EMT / GM2 SENT");
+    assert(vg_control(251,0));
     puts("PASS SC-55 setup status in shared white/blue VGA top bar, directory refresh and VGAMUSIC isolation");
 }

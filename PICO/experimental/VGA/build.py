@@ -35,7 +35,8 @@ def display():
         font[8*i:8*i+8]=bytes([0]+[bits]*6+[0])
     return seg(DL,dl)+seg(BARS,bytes(920)+labels)+seg(FONT,font)
 
-def build(multi=False,tree_random=False):
+def build(multi=False,tree_random=False,gaia=False):
+    if gaia:multi=tree_random=True
     playlist=multi and tree_random
     a=ASM(0x4000)
     L,E,A,I=a.label,a.e,a.a,a.i
@@ -61,9 +62,28 @@ def build(multi=False,tree_random=False):
     regs=[0x22f,0x230,0x231,0x2f3,0x2f4,*range(0x2c4,0x2c9)]
     L('start');E(0xd8)
     for i,v in enumerate(regs):ld(v);A(0x8d,'saved',i)
+    if gaia:
+        # CIO writes ATASCII to the DOS screen. Wait for a fresh RETURN
+        # before requesting the setup sequence. ESC leaves MIDI untouched.
+        msg=bytes([155]).join(line.encode() for line in (
+            "", "VGAGAIA / PICO VGA8 0.7.42", "EMT-10 CH1 OMNI OFF / PROGRAM ON",
+            "RD-6 CH16 / SC-55 ID17 RX SYSEX ON", "GAIA SYNTH CH1 / REMOTE OFF",
+            "BLOCK CH1+16 ON GAIA FEED ONLY", "RETURN SEND SETUP / ESC CANCEL",""))
+        assert len(msg)<256
+        I(0xa2,0);put(0x342,11)
+        for high in range(2):
+            a.lo(0xa9,'confirm_msg',bool(high));st(0x344+high)
+        put(0x348,len(msg));put(0x349,0);call(0xe456)
+        put(CH,255);L('confirm');ld(CH);case(12,'confirmed');I(0xc9,28);ne('confirm')
+        put(CH,255);ret()
+        L('confirm_msg');E(*msg)
+        L('confirmed');put(CH,255)
     call('levels');I(0xc9,1);ne('upgrade')
     ld(BUF+7);case(2,'busy');ld(BUF+4);case(3,'busy');case(1,'busy')
-    I(0xa9,(91 if multi else 88) if tree_random else (87 if multi else 86));I(0xa2,250);call('vga');I(0xc9,1);ne('upgrade')
+    I(0xa9,(bus.CALLS['vga_gaia'][1] if gaia else 91 if multi else 88) if tree_random else (87 if multi else 86));I(0xa2,250);call('vga');I(0xc9,1);ne('upgrade')
+    if gaia:
+        for offset,value in enumerate(b'META'+bytes([250,93])):
+            ld(0x7100+offset);I(0xc9,value);ne('upgrade')
     put(0x22f,0);call('frame')
     for v,n in [(0x230,0),(0x231,DL>>8),(0x2f3,2),(0x2f4,FONT>>8),
                 (0x2c4,0xca),(0x2c5,0x1e),(0x2c6,0),(0x2c7,0x38),(0x2c8,0),(CH,255)]:
@@ -271,7 +291,7 @@ def build(multi=False,tree_random=False):
     ret()
     L('left');E(*COLS)
     # Before the meter screen is installed DOS still owns the display.
-    for label,msg in [('busy','MIDI BUSY / STOP PLAYBACK'),('upgrade','VGA START FAILED / RUN VGA8DIAG')]:
+    for label,msg in [('busy','MIDI BUSY / STOP PLAYBACK'),('upgrade','NEED VGA8 GAIA FW 0.7.42 / CHECK USB' if gaia else 'VGA START FAILED / RUN VGA8DIAG')]:
         L(label);I(0xa2,0);put(0x342,11)
         for high in range(2):
             a.lo(0xa9,label+'_msg',bool(high));st(0x344+high)
@@ -315,6 +335,6 @@ def build(multi=False,tree_random=False):
 
 if __name__=='__main__':
     multi='--multi' in sys.argv
-    data,_=build(multi=multi,tree_random="--tree-random" in sys.argv)
+    data,_=build(multi=multi,tree_random="--tree-random" in sys.argv,gaia="--gaia" in sys.argv)
     Path(sys.argv[1]).write_bytes(data)
-    print('VGAMULTI' if multi else 'VGAMUSIC',len(data))
+    print('VGAGAIA' if '--gaia' in sys.argv else 'VGAMULTI' if multi else 'VGAMUSIC',len(data))

@@ -48,6 +48,7 @@ add(86,'ansi_telnet','wifi',28,'tag')
 add(88,'vga_palette','wifi',30,'tag')
 add(90,'fw_check','fw_check')
 add(91,'fw_status','fw_status')
+add(92,'vga_gaia',*bus.CALLS['vga_gaia'])
 # GFX1: control reads, followed by fully specified absolute draw writes.
 for i,name in enumerate(('vga_gfx_probe','vga_gfx_open','vga_gfx_close'),100):
     add(i,name,'gfx_control',i-100)

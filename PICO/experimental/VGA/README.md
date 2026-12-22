@@ -1,4 +1,6 @@
-# Pico 2 W VGA music, terminal and graphics · 0.7.41
+# Pico 2 W VGA music, terminal and graphics · 0.7.42
+
+[VGAGAIA setup, MIDI filtering and SC-55 recovery](../../docs/vgagaia.md). Read before connecting the GAIA.
 
 [Download the current combined kit](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vga-sc55.yml).
 
@@ -6,12 +8,12 @@ This is the maintained VGA trial for the Atari XEGS / XL / XE and Pico 2 W. Use 
 
 ## Install
 
-**Use the [original eight-colour wiring](wiring.md).** Back up the card. Install the 0.7.41 VGA update only on a compatible Pico 2 W A/B installation using /UPDATE/ATARISIO.UPD and PICOUPD on composite. Verify the new version before launching VGA8. Preserve your working PICOHD.IMG. Copy individual applications or test the clean image on a spare card. The XEGS and Pico 2 W passed the 0.7.41 hardware colour-bar test at 640 × 480. Individual application tests on real hardware are still pending. Existing 0.7.41 installations need only the D2 files. Exit WIFISYNC before launching a VGA application.
+**Use the [original eight-colour wiring](wiring.md).** Back up the card. Install the 0.7.42 VGA update only on a compatible Pico 2 W A/B installation using /UPDATE/ATARISIO.UPD and PICOUPD on composite. Verify the new version before launching VGA8. Preserve your working PICOHD.IMG. Copy individual applications or test the clean image on a spare card. The XEGS and Pico 2 W passed the 0.7.41 hardware colour-bar test at 640 × 480. Individual application tests on real hardware are still pending. VGAGAIA needs the matching VGA8 firmware, even on a working 0.7.41 board. Exit WIFISYNC before launching a VGA application.
 
 | Location | Clients / files |
 |---|---|
 | D2:>TOOLS | MANDEL.COM, MANDEL.LST (with BASIC bridge), PICOBUS.LST |
-| D2:>MUSIC | VGAMULTI.COM, VGAMUSIC.COM, compatible VGAPLAY.COM, MIDISYN.COM, MIDIDRUM.COM, MIDISONG.COM, MIDISFX.COM |
+| D2:>MUSIC | VGAGAIA.COM, VGAMULTI.COM, VGAMUSIC.COM, compatible VGAPLAY.COM, MIDISYN.COM, MIDIDRUM.COM, MIDISONG.COM, MIDISFX.COM |
 | D2:>COMMS | ANSI80.COM, TERM80.COM, TERM30.COM, VGA8.COM, VGA8DIAG.COM, VGATEST.COM, VGAALT.COM, NETTERM.COM |
 | SD /MIDI | Your MIDI folders, FIRST.MID and DRUMS.MID |
 
@@ -93,4 +95,4 @@ References
 - [RD-6 Quick Start Guide, MIDI note table](https://mediadl.musictribe.com/media/PLM/data/docs/RD-6/RD-6_QSG_WW.pdf)
 - [Roland SC-55 Owner's Manual, MIDI implementation](https://cdn.roland.com/assets/media/pdf/SC-55_OM.pdf)
 
-For startup failures use [VGA8DIAG 1.1](../../docs/vga8diag.md). The 0.7.41 firmware uses two cycles per pixel, relocatable PIO programs and independent RGB111 pixels. Existing 0.7.40 applications remain compatible.
+For startup failures use [VGA8DIAG 1.2](../../docs/vga8diag.md). The 0.7.41 firmware uses two cycles per pixel, relocatable PIO programs and independent RGB111 pixels. Existing 0.7.40 applications remain compatible.

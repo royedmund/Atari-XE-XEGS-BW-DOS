@@ -1,5 +1,7 @@
 # Atari ↔ Pico programming guide
 
+[VGAGAIA launch and routing on VGA8 0.7.42](vgagaia.md) uses operation 92.
+
 **PICO Bus 1.1 · application ABI 1 · RT1 telemetry**
 [Operation catalogue](protocol-calls.md) · [Machine-readable registry](../sdk/bus-v1.json) · [BASIC listing](../sdk/picobus.bas.txt) · [RT1 fields](realtime-bus.md) · [Native calls](pico-bus.md)
 

@@ -703,6 +703,17 @@
     "magic": "4657555001"
   },
   {
+    "id": 92,
+    "name": "vga_gaia",
+    "command": 77,
+    "aux1": 93,
+    "aux2": 250,
+    "direction": 64,
+    "length": 40,
+    "timeout": 2,
+    "magic": "4d455441"
+  },
+  {
     "id": 100,
     "name": "vga_gfx_probe",
     "command": 116,

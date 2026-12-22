@@ -7,8 +7,9 @@ from build import build,BARS
 import test_jukebox as j
 
 class Player(j.Machine):
-    def __init__(self,multi,pal,empty=False):
-        j.build=lambda:build(multi=multi,tree_random=True)
+    def __init__(self,multi,pal,empty=False,gaia=False):
+        self.gaia=gaia
+        j.build=lambda:build(multi=multi,tree_random=True,gaia=gaia)
         super().__init__(0,pal)
         self.multi=multi
         self.tree={('Empty',):[],('A',):['ONE.MID','TWO.MID'],
@@ -45,7 +46,7 @@ class Player(j.Machine):
             m[0x7000:0x7018]=b'VU16'+bytes([self.state,self.err,self.slot,self.usb])+self.levels
             m[0x303]=1
         elif c=='M':
-            if op==250:assert aux==(91 if self.multi else 88)
+            if op==250:assert aux==(93 if self.gaia else 91 if self.multi else 88)
             self.ops.append((op,aux));m[0x7100:0x7106]=b'META'+bytes([op,aux]);m[0x303]=1
         elif c=='P' and self.multi:
             assert aux in (84,85,86,87) and self.state==2
@@ -114,3 +115,26 @@ for multi in (False,True):
         for _ in range(8):p.tick()
         assert p.get('phase')==0 and p.get('state_v')==2 and not p.selected_paths
 print('PASS VGAMUSIC and VGAMULTI global random, nested folders, continuous play, sequential restore, cancellation, empty tree and PAL/NTSC')
+
+# Exercise the real 6502 confirmation and transport with CIO stubbed.
+for pal in (0,1):
+    p=Player(True,pal,gaia=True);p.m[0xe456]=0x60
+    p.run('confirm');assert not p.ops
+    p.m[0x2fc]=12;p.run('main');assert (250,93) in p.ops
+    p.key(40);p.key(10);p.playing()
+    p=Player(True,pal,gaia=True);p.m[0xe456]=0x60
+    p.cpu.stPushWord(0x1fff);p.labels['end']=0x2000
+    p.run('confirm');p.m[0x2fc]=28;p.run('end');assert not p.ops
+print('PASS VGAGAIA confirm, cancel, routing and random play')
+
+class OldFirmware(Player):
+    def sio(self):
+        if self.m[0x302]==ord('M') and self.m[0x30b]==250:
+            assert self.m[0x30a]==93
+            self.m[0x303]=0x90
+        else:super().sio()
+
+p=OldFirmware(True,1,gaia=True);p.m[0xe456]=0x60
+p.run('confirm');p.m[0x2fc]=12;p.run('upgrade')
+assert not p.ops
+print('PASS unsupported GAIA launch cannot fall back to VGAMULTI')

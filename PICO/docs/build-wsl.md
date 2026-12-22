@@ -85,6 +85,7 @@ left behind after an error may contain incomplete output.
 
 | File or folder under release | Purpose |
 |---|---|
+| `VGAGAIA.COM` | [GAIA rig](vgagaia.md), requires the 0.7.42 VGA8 firmware. |
 | `VGA8/` | RGB111 firmware for the [eight-colour board](../experimental/VGA/wiring.md). |
 | `Standard/` | Separate firmware without the experimental VGA overlay. |
 | `PICOHD.IMG`, `MANIFEST.json` | Fresh 67,107,216-byte disk and partition/file hashes. |
@@ -93,7 +94,7 @@ left behind after an error may contain incomplete output.
 | `SHA256SUMS` | Check from the release directory in WSL with `sha256sum -c SHA256SUMS`. |
 
 Both firmware folders contain `ATARISIO.UPD` and `atari_sio_updater.uf2`
-for version **0.7.41**. Building never flashes the board or writes the SD
+for version **0.7.42**. Building never flashes the board or writes the SD
 card. Keep your working firmware and back up any populated image. Read
 the [update and recovery guide](pcsync-update.md) before replacing firmware.
 

@@ -57,7 +57,7 @@ index 0000000..1c51608
 +    }
 +}
 diff --git a/PICO/firmware/multi.h b/PICO/firmware/multi.h
-index 00888a2..8cb6195 100644
+index 00888a2..d81116e 100644
 --- a/PICO/firmware/multi.h
 +++ b/PICO/firmware/multi.h
 @@ -3,6 +3,8 @@
@@ -69,7 +69,7 @@ index 00888a2..8cb6195 100644
  // One shared DIN bus. Channels below are zero based. Core 1 owns all state.
  typedef struct {
      uint8_t program, dest, cc[128], bend[2], held[128];
-@@ -11,6 +13,32 @@ typedef struct {
+@@ -11,6 +13,35 @@ typedef struct {
  static MultiPart parts[16];
  static unsigned mode_multi;
  static int owner;
@@ -77,7 +77,10 @@ index 00888a2..8cb6195 100644
 + * after the start handoff. Per-source live snapshots are atomic. */
 +static uint8_t route_config[16],route_policy[16];
 +static atomic_uint route_live[16];
-+static bool custom_route;
++static bool custom_route,gaia_route;
++// The active patch stays in place until the source releases its chord.
++static uint8_t next_program[16];
++static bool pending_program[16];
 +static int preferred;
 +static void route_clear_live(void){
 +    for(unsigned i=0;i<16;i++)atomic_store(&route_live[i],0xffff);
@@ -102,7 +105,7 @@ index 00888a2..8cb6195 100644
  static int emt_patch(unsigned gm){
      switch(gm){
      case 0:return 0;
-@@ -31,6 +59,27 @@ static int emt_patch(unsigned gm){
+@@ -31,6 +62,27 @@ static int emt_patch(unsigned gm){
      default:return -1;
      }
  }
@@ -116,7 +119,7 @@ index 00888a2..8cb6195 100644
 +}
 +static inline int destination_voice(unsigned i,unsigned gm){
 +    int exact=emt_patch(gm);
-+    if(exact>=0 || !custom_route || mode_multi!=2 || preferred!=(int)i)return exact;
++    if(gaia_route || exact>=0 || !custom_route || mode_multi!=2 || preferred!=(int)i)return exact;
 +    static const uint8_t family[16]={
 +        1,3,2,5,10,6,6,7,7,8,7,6,3,5,4,2
 +    };
@@ -130,7 +133,7 @@ index 00888a2..8cb6195 100644
  static int rd_note(unsigned n){
      switch(n){
      case 35:case 36:return 36;
-@@ -44,8 +93,63 @@ static int rd_note(unsigned n){
+@@ -44,8 +96,73 @@ static int rd_note(unsigned n){
      default:return -1;
      }
  }
@@ -167,22 +170,32 @@ index 00888a2..8cb6195 100644
 +}
  static void multi_begin(unsigned mode){
 -    mode_multi=mode;
++    // Internal modes 5/6 mirror 3/4 with GAIA PCM and a split drum map.
++    gaia_route=mode==5||mode==6;
++    if(gaia_route)mode-=2;
++    memset(pending_program,0,sizeof pending_program);
 +    custom_route=mode>=3;
-+    split_kit=custom_route&&other_drums;
++    split_kit=custom_route&&!gaia_route&&other_drums;
 +    drum_key=custom_route?drum_candidate:-1;
 +    mode_multi=custom_route?mode-2:mode;
 +    preferred=-1;
 +    memset(route_policy,0,sizeof route_policy);
 +    if(custom_route){
 +        memcpy(route_policy,route_config,sizeof route_policy);
-+        for(unsigned i=0;i<16;i++)if(route_policy[i]==ROUTE_EMT)preferred=i;
++        for(unsigned i=0;i<16;i++)if(route_policy[i]==ROUTE_EMT&&
++            (!gaia_route||((sounding&(1u<<i))&&emt_patch(scan_program[i])>=0)))preferred=i;
 +        // Explicit EMT* overrides automatic selection. Keep a stable source
 +        // for the song so a late entry never cuts off another part.
 +        if(preferred<0){
-+            unsigned best=mode_multi==2?4:1;
++            unsigned best=gaia_route?3:(mode_multi==2?4:1);
 +            for(unsigned i=0;i<16;i++){
 +                if(!(sounding&(1u<<i))||route_policy[i]!=ROUTE_AUTO)continue;
 +                unsigned rank=voice_rank(scan_program[i]);
++                if(gaia_route){
++                    int voice=emt_patch(scan_program[i]);
++                    if(voice<0)continue;
++                    rank=voice<2?0:voice<4?1:2;
++                }
 +                if(rank<best){
 +                    preferred=(int)i;
 +                    best=rank;
@@ -195,7 +208,7 @@ index 00888a2..8cb6195 100644
      owner=-1;
      memset(parts,0,sizeof parts);
      for(int i=0;i<16;i++){
-@@ -77,13 +181,14 @@ static bool multi_end(void){
+@@ -77,13 +194,14 @@ static bool multi_end(void){
  static bool pedal(int a){return a==64||a==66||a==67;}
  static bool assign_part(unsigned i){
      MultiPart *p=&parts[i];
@@ -203,25 +216,62 @@ index 00888a2..8cb6195 100644
 -    if(patch>=0 && owner<0){
 +    int patch=destination_voice(i,p->program);
 +    if(patch>=0 && owner<0 && route_policy[i]!=ROUTE_SC55 &&
-+       (preferred<0||preferred==(int)i)){
++       ((!gaia_route&&preferred<0)||preferred==(int)i)){
          owner=(int)i;
          p->dest=0;
          if(!wire_multi(192,patch,0))return false;
      }else{
 -        unsigned used=1u|(1u<<9);
-+        unsigned used=1u|(1u<<9)|(split_kit?1u<<15:0);
++        unsigned used=1u|(1u<<9)|((gaia_route||split_kit)?1u<<15:0);
          for(unsigned j=0;j<16;j++)if(parts[j].dest<16)used|=1u<<parts[j].dest;
          unsigned d=i;
          if(used&(1u<<d))for(d=1;d<16 && (used&(1u<<d));d++){}
-@@ -102,10 +207,16 @@ static bool assign_part(unsigned i){
+@@ -102,16 +220,66 @@ static bool assign_part(unsigned i){
      }
      return true;
  }
 -static bool multi_send(uint8_t s,uint8_t a,uint8_t b){
++// Each RD-6 voice has a single gate. Keep counts per original key so
++// releasing an alias (e.g. GM 35) cannot prematurely cut off GM 36.
++static inline int gaia_drum(unsigned key){
++    switch(key){
++    case 35:return 36;
++    case 38:return 40;
++    case 36:case 40:case 45:case 50:case 39:case 51:case 46:case 42:return (int)key;
++    default:return -1; // retain distinct GM articulations and percussion
++    }
++}
++static inline bool gaia_kit(unsigned op,unsigned key,unsigned vel){
++    uint8_t *held=parts[9].held;
++    if(op==176&&(key==120||key==123)){
++        memset(held,0,128);
++        return wire_multi(0xb9,key,0)&&wire_multi(0xbf,key,0);
++    }
++    if(op==192)return wire_multi(0xc9,key,0);
++    if(op!=128&&op!=144)return true;
++    int drum=gaia_drum(key);
++    if(drum<0)return wire_multi(op|9,key,vel);
++    if(op==144&&vel){
++        if(held[key]==255)return false;
++        held[key]++;
++    }else{
++        if(!held[key])return true;
++        held[key]--;
++        if(held[drum]||(drum==36&&held[35])||(drum==40&&held[38]))return true;
++    }
++    return wire_multi(op|15,(unsigned)drum,vel);
++}
++static inline bool still_sounding(const MultiPart *p){
++    if(p->cc[64]!=255&&p->cc[64]>=64)return true;
++    if(p->cc[66]!=255&&p->cc[66]>=64)return true;
++    for(unsigned k=0;k<128;k++)if(p->held[k])return true;
++    return false;
++}
 +static bool multi_send_inner(uint8_t s,uint8_t a,uint8_t b){
      unsigned i=s&15,op=s&240;
      if(a>=128||b>=128)return false;
      if(i==9){
++        if(gaia_route)return gaia_kit(op,a,b);
 +        if(custom_route){
 +            if(op==176&&(a==120||a==123))
 +                return wire_multi(s,a,b)&&(!split_kit||wire_multi(0xbf,a,b));
@@ -231,7 +281,20 @@ index 00888a2..8cb6195 100644
          if(op!=128&&op!=144)return true;
          int note=rd_note(a);
          return note<0||wire_multi(s,note,b);
-@@ -136,4 +247,26 @@ static bool multi_send(uint8_t s,uint8_t a,uint8_t b){
+     }
+     MultiPart *p=&parts[i];
++    if(gaia_route&&pending_program[i]&&!still_sounding(p)){
++        if(!release_part(p))return false;
++        p->program=next_program[i];pending_program[i]=false;
++    }
+     if(op==192){
++        if(gaia_route&&p->dest!=255&&still_sounding(p)){
++            next_program[i]=a;pending_program[i]=true;return true;
++        }
+         p->program=a;
+         return release_part(p);
+     }
+@@ -136,4 +304,31 @@ static bool multi_send(uint8_t s,uint8_t a,uint8_t b){
      }
      return wire_multi(op+p->dest,a,b);
  }
@@ -246,6 +309,11 @@ index 00888a2..8cb6195 100644
 +    if(ok&&custom_route){
 +        if(i==9){
 +            if(s==0x99&&b){
++                if(gaia_route){
++                    int key=gaia_drum(a);
++                    atomic_store(&route_live[i],key<0?((unsigned)a<<8)|9u:((unsigned)key<<8)|15u);
++                    return true;
++                }
 +                unsigned key=drum_key<0?255u:(unsigned)rd_note(drum_key);
 +                atomic_store(&route_live[i],(key<<8)|(drum_key<0?15u:9u));
 +            }
@@ -443,10 +511,10 @@ index 0000000..f1e3449
 +} RouteView;
 diff --git a/PICO/firmware/sc55_setup.h b/PICO/firmware/sc55_setup.h
 new file mode 100644
-index 0000000..ed9c188
+index 0000000..1a5facd
 --- /dev/null
 +++ b/PICO/firmware/sc55_setup.h
-@@ -0,0 +1,42 @@
+@@ -0,0 +1,78 @@
 +#pragma once
 +#include <stdatomic.h>
 +#include "smf_sysex.h"
@@ -474,10 +542,46 @@ index 0000000..ed9c188
 +}
 +/* Run only on USB core while idle. CAS prevents losing a newer launch
 + * or resurrecting a cancelled session if the SIO core closes the UI. */
++/* VGAGAIA owns this session until close. The SIO core publishes the
++ * profile before PENDING. Only the USB worker serialises actual packets.
++ * Keep the profile local to the translation unit that hosts this worker. */
++static atomic_bool gaia_setup_mode;
++static inline bool gaia_setup(atomic_uint *state,smf_packet_fn send,sc55_delay_fn delay,void *ctx){
++    // Release sustained notes before setting any receive channel to OFF.
++    for(unsigned ch=0;ch<16;ch++){
++        if(atomic_load(state)!=SC55_SENDING)return false;
++        if(!send(11,0xb0+ch,64,0,ctx)||!send(11,0xb0+ch,120,0,ctx))return false;
++        delay(4,ctx);
++    }
++    // SH-01 MIDI implementation: GM2 System On. This is a broadcast.
++    // Always configure SC-55 AFTER it. smf_sysex_packets supplies F0.
++    const uint8_t gm2[]={0x7e,0x7f,9,3,0xf7};
++    if(!smf_sysex_packets(gm2,sizeof gm2,send,ctx))return false;
++    delay(100,ctx);
++    // All sixteen GS blocks, including rhythm block zero. Rx=10h is OFF.
++    for(unsigned block=0;block<16;block++){
++        if(atomic_load(state)!=SC55_SENDING)return false;
++        uint8_t dt1[]={0x41,0x10,0x42,0x12,0x40,0x10+block,2,0x10,0,0xf7};
++        dt1[8]=(uint8_t)((0u-0x40-dt1[5]-2-0x10)&127);
++        if(!smf_sysex_packets(dt1,sizeof dt1,send,ctx))return false;
++        delay(40,ctx);
++    }
++    // EMT-10 panel: neutral tone/attack, 8 voices, standard touch,
++    // normal bass octave and all notes. Voice is selected later by PC.
++    static const uint8_t settings[]={8,0x18,0x41,0x50,0x60,0x70};
++    for(unsigned i=0;i<sizeof settings;i++){
++        if(atomic_load(state)!=SC55_SENDING)return false;
++        uint8_t msg[]={0x43,0x73,0x11,0x11,settings[i],0xf7};
++        if(!smf_sysex_packets(msg,sizeof msg,send,ctx))return false;
++        delay(40,ctx);
++    }
++    return true;
++}
 +static inline bool sc55_service(atomic_uint *state,smf_packet_fn send,sc55_delay_fn delay,void *ctx){
 +    unsigned expected=SC55_PENDING;
 +    if(!atomic_compare_exchange_strong(state,&expected,SC55_SENDING))return true;
-+    bool ok=sc55_send_setup(send,delay,ctx);
++    bool ok=atomic_load(&gaia_setup_mode)?gaia_setup(state,send,delay,ctx):sc55_send_setup(send,delay,ctx);
++    if(atomic_load(state)!=SC55_SENDING)return true; // cancelled or replaced
 +    expected=SC55_SENDING;
 +    atomic_compare_exchange_strong(state,&expected,ok?SC55_SENT:SC55_FAILED);
 +    return ok;
@@ -490,7 +594,7 @@ index 0000000..ed9c188
 +        if(atomic_compare_exchange_weak(state,&s,SC55_PENDING))break;
 +}
 diff --git a/PICO/firmware/sd_player.c b/PICO/firmware/sd_player.c
-index 97c098a..5c948d3 100644
+index 97c098a..822f247 100644
 --- a/PICO/firmware/sd_player.c
 +++ b/PICO/firmware/sd_player.c
 @@ -20,9 +20,20 @@ static bool duration_wait(uint64_t us,void *v){
@@ -641,7 +745,7 @@ index 97c098a..5c948d3 100644
  bool mp_start_filtered(bool mute_ch10){return mp_start_multi(mute_ch10,0);}
  bool mp_start_multi(bool mute_ch10,unsigned mode){
 -    if(mode>2)return false;
-+    if(mode>4)return false;
++    if(mode>6)return false;
      if(mp_state()!=MP_LOADED)return false;
  #ifdef ATARI_TRACKER
      tracker_reset(&telemetry);
@@ -665,7 +769,7 @@ index 97c098a..5c948d3 100644
      bool ok=mode_multi?multi_send(s,a,b):otg_send(s>>4,s,a,b,false);
  #ifdef ATARI_TRACKER
      if(ok){tracker_note(&telemetry,s,a,b);meta_event(&metadata,s,a,b);}
-@@ -338,8 +371,29 @@ static int play_stream(Clock *clock){
+@@ -338,8 +371,36 @@ static int play_stream(Clock *clock){
          }else if(!send(e.s,e.a,e.b,clock))return 3;
      }
  }
@@ -689,13 +793,20 @@ index 97c098a..5c948d3 100644
  bool mp_play(void){
      multi_begin(atomic_load(&routing));
 +    if(atomic_load(&suppress_drums))split_kit=false;
++    // Reserve independent channels before emitting any song notes.
++    if(gaia_route){
++        unsigned needed=0;
++        for(int i=0;i<16;i++)
++            if((sounding&(1u<<i))&&i!=preferred&&route_policy[i]!=ROUTE_MUTE)needed++;
++        if(needed>13){fail(MP_E_SMF);return true;}
++    }
 +    if(split_kit&&(!kit_rx(0x1f,0x10)||!kit_rx(0x10,15))){
 +        (void)restore_kit();fail(MP_E_USB);return false;
 +    }
      uint64_t start=time_us_64();Clock clock={start,start,atomic_load(&suppress_drums)};
      int rc=streaming?play_stream(&clock):smf_run_ex(storage.song,size,wait_us,send,send_sysex,&clock);
  #ifdef ATARI_TRACKER
-@@ -349,6 +403,7 @@ bool mp_play(void){
+@@ -349,6 +410,7 @@ bool mp_play(void){
      bool stopped=atomic_load(&stop);
      bool released=multi_end();
      bool ok=panic_all()&&released;
@@ -724,7 +835,7 @@ index 504aba5..b03989d 100644
 +
 +void mp_random_reply(unsigned op,uint8_t r[40]);
 diff --git a/PICO/firmware/sio_update_main.c b/PICO/firmware/sio_update_main.c
-index 330a298..e9c05f8 100644
+index 330a298..d04266a 100644
 --- a/PICO/firmware/sio_update_main.c
 +++ b/PICO/firmware/sio_update_main.c
 @@ -21,6 +21,16 @@
@@ -972,7 +1083,7 @@ index 330a298..e9c05f8 100644
                  !atomic_load(&rx_available)||atomic_load(&rx_fault)))){command_reject(early_ack);continue;}
              if(op==1||op==3||op==4){
                  atomic_store_explicit(&rx_last_poll,rx_ms(),memory_order_release);
-@@ -715,11 +839,88 @@ int main(void)
+@@ -715,11 +839,90 @@ int main(void)
  #ifdef ATARI_TRACKER
          if(frame[1]==0x4d){ /* M: counter and selected GM instrument */
              uint8_t reply[40];
@@ -996,20 +1107,22 @@ index 330a298..e9c05f8 100644
 +            if(frame[3]>=250){
 +                command_ack(early_ack);
 +                sleep_us(1000);
-+                if(frame[3]==250&&(frame[2]==87||frame[2]==89||frame[2]==91)&&
++                if(frame[3]==250&&(frame[2]==87||frame[2]==89||frame[2]==91||frame[2]==93)&&
 +                   (usb_status()==USB_PLAYING||fw_busy()||!mp_route_edit(0,0))){
 +                    send_byte(0x45);continue;
 +                }
 +                if((frame[3]==251||frame[3]==250)&&vg_tree_active()){uint8_t cancel[40];mp_random_reply(2,cancel);}
 +#ifdef ATARI_MIDIMON
-+                if(frame[3]==250&&(frame[2]==87||frame[2]==89||frame[2]==91)&&piano_busy()){
++                if(frame[3]==250&&(frame[2]==87||frame[2]==89||frame[2]==91||frame[2]==93)&&piano_busy()){
 +                    send_byte(0x45);continue;
 +                }
 +#endif
 +                if(!vg_control(frame[3],frame[2])){send_byte(0x45);continue;}
-+                if(frame[3]==250)
++                if(frame[3]==250){
++                    atomic_store(&gaia_setup_mode,frame[2]==93);
 +                    atomic_store(&sc55_state,vg_multi_active()?SC55_PENDING:SC55_NONE);
-+                else if(frame[3]==251)atomic_store(&sc55_state,SC55_NONE);
++                }
++                else if(frame[3]==251){atomic_store(&sc55_state,SC55_NONE);atomic_store(&gaia_setup_mode,false);}
 +                vg_sc55_setup(atomic_load(&sc55_state));
 +                memset(reply,0,sizeof reply);memcpy(reply,"META",4);
 +                reply[4]=frame[3];reply[5]=frame[2];
@@ -1061,7 +1174,7 @@ index 330a298..e9c05f8 100644
          if(frame[1]==0x54 || frame[1]==0x56) { /* T: legacy snapshot; V: interval peaks */
              uint8_t reply[56];
              if(frame[2]||frame[3]) {command_reject(early_ack);continue;}
-@@ -733,11 +934,17 @@ int main(void)
+@@ -733,11 +936,17 @@ int main(void)
          if(frame[1]==0x44) { /* D: refresh or read directory snapshot */
              unsigned index=frame[2],op=frame[3];
              uint8_t reply[40];
@@ -1080,7 +1193,7 @@ index 330a298..e9c05f8 100644
              else{
                  if(!index)mp_directory_refresh();
                  mp_directory_reply(index,reply);
-@@ -751,7 +958,7 @@ int main(void)
+@@ -751,7 +960,7 @@ int main(void)
              uint8_t reply[8];
              if ((frame[1]==0x4c && (aux<1||aux>9)) ||
                  (frame[1]==0x4e && (frame[2]<1||frame[2]>64||frame[3]>1)) ||
@@ -1089,14 +1202,17 @@ index 330a298..e9c05f8 100644
                  (fw_busy() && frame[1]!=0x51)) { command_reject(early_ack); continue; }
              if(frame[1]==0x4c) {
                  if(usb_status()!=USB_PLAYING) mp_select(aux);
-@@ -759,7 +966,10 @@ int main(void)
+@@ -759,7 +968,13 @@ int main(void)
                  if(usb_status()==USB_PLAYING||!(frame[3]?mp_browser_select(frame[2]):mp_select_entry(frame[2]))) {command_reject(early_ack);continue;}
              } else if(frame[1]==0x50) {
                  unsigned expected=usb_status();
 -                if((expected==USB_READY||expected==USB_DONE)&&mp_start_multi(aux==10||(aux&1),aux<80?0:1+(aux-80)/2)) {
 +                unsigned setup=atomic_load(&sc55_state);
 +                if((expected==USB_READY||expected==USB_DONE)&&
-+                   sc55_can_play(setup,aux>=84&&aux<=87)&&mp_start_multi(aux==10||(aux&1),aux<80?0:1+(aux-80)/2)) {
++                   sc55_can_play(setup,aux>=84&&aux<=87)&&
++                   (!vg_multi_active()||!atomic_load(&gaia_setup_mode)||aux>=84)&&
++                   mp_start_multi(aux==10||(aux&1),aux<80?0:1+(aux-80)/2+
++                       ((aux>=84&&atomic_load(&gaia_setup_mode))?2:0))) {
 +                    memset(&music,0,sizeof music);clock_due=0;
                      if(!atomic_compare_exchange_strong_explicit(&usb_state,&expected,USB_PLAYING,
                            memory_order_acq_rel,memory_order_acquire)) mp_abort();
@@ -1954,10 +2070,10 @@ index 0000000..df98254
 +}
 diff --git a/PICO/firmware/wifi/multi_view.inc b/PICO/firmware/wifi/multi_view.inc
 new file mode 100644
-index 0000000..754ac35
+index 0000000..a6b9d07
 --- /dev/null
 +++ b/PICO/firmware/wifi/multi_view.inc
-@@ -0,0 +1,105 @@
+@@ -0,0 +1,113 @@
 +// Included only in the combined VGA player renderer.
 +static uint8_t route_selected,multi_flags,multi_mode;
 +static bool multi_dirty,multi_live;
@@ -1976,7 +2092,7 @@ index 0000000..754ac35
 +    for(unsigned row=3;row<=19;row++)text_v(row,32,48,7,"");
 +    text_v(3,32,48,MUSIC_BLUE,"SRC POLICY MODULE INSTRUMENT           CH PATCH");
 +    text_v(20,49,31,MUSIC_BLUE,"PLAY TIME / TOTAL");
-+    text_v(28,2,70,7,"AUTO: first match to EMT-10. Drums: RD-6 CH10 / others SC-55 CH16");
++    text_v(28,2,70,7,gaia_view?"EMT-10 01 / RD-6 16 / GAIA 10+PCM / FILTER GAIA INPUT 01+16":"AUTO: first match to EMT-10. Drums: RD-6 CH10 / others SC-55 CH16");
 +    line(25,MUSIC_BLUE,"  1 Piano  2 All 12  C Next channel  B Prev  E Patch  T Reset routes",false);
 +    multi_options();
 +}
@@ -2048,16 +2164,24 @@ index 0000000..754ac35
 +        route_previous[i]=v;
 +        char b[64],ch[4]="--",patch[5]="---";
 +        const char *dev="--",*p=v.policy<4?policy[v.policy]:"?";
-+        if(i==9){p=(multi_flags&8)?"MUTE":"DRUM";dev=(multi_flags&8)?"--":"RD-6";if(!(multi_flags&8)){
++        if(gaia_view&&v.policy==ROUTE_SC55)p="GAIA";
++        if(gaia_view&&i==9){
++            p=(multi_flags&8)?"MUTE":"DRUM";
++            if(!(multi_flags&8)){
++                dev=v.channel==15?"RD-6":v.channel==9?"GAIA":"RD+G";
++                if(v.channel<16)strcpy(ch,v.channel==15?"16":"10");
++            }
++        }
++        else if(i==9){p=(multi_flags&8)?"MUTE":"DRUM";dev=(multi_flags&8)?"--":"RD-6";if(!(multi_flags&8)){
 +            if(v.channel==15){dev="SC-55";strcpy(ch,"16");}
 +            else strcpy(ch,"10");
 +        }}
 +        else if(v.channel<16){
-+            dev=v.channel==0?"EMT-10":"SC-55";
++            dev=v.channel==0?"EMT-10":gaia_view?"GAIA":"SC-55";
 +            snprintf(ch,sizeof ch,"%02u",v.channel+1u);
 +            if(v.patch<128)snprintf(patch,sizeof patch,"%03u",v.patch);
 +        }
-+        const char *voice=i==9?((multi_flags&8)?"--":drum_name(v.patch)):voice_name(v.channel,v.patch);
++        const char *voice=i==9?((multi_flags&8)?"--":gaia_view&&v.channel!=15?(v.channel==9?"Percussion":"RD-6 + GAIA"):drum_name(v.patch)):voice_name(v.channel,v.patch);
 +        snprintf(b,sizeof b,"%02u  %-6s %-6s %-20.20s %2s  %3s",i+1,p,dev,voice,ch,patch);
 +        text_v(4+i,32,48,i==route_selected?MUSIC_STATUS:v.policy==ROUTE_MUTE?3:v.channel==0?2:7,b);
 +    }
@@ -2256,14 +2380,14 @@ index 0000000..5429b6a
 +}
 diff --git a/PICO/firmware/wifi/player.inc b/PICO/firmware/wifi/player.inc
 new file mode 100644
-index 0000000..c5cd6f4
+index 0000000..260568e
 --- /dev/null
 +++ b/PICO/firmware/wifi/player.inc
-@@ -0,0 +1,170 @@
+@@ -0,0 +1,172 @@
 +// Included by vga.c. The terminal and VGAPLAY own the framebuffer exclusively.
 +// Reuse the terminal's dirty-cell cache for the existing 64-entry directory.
 +#include <stdio.h>
-+static bool jukebox,multi_view,tree_view;
++static bool jukebox,multi_view,tree_view,gaia_view;
 +bool vg_tree_active(void){return jukebox&&tree_view;}
 +static unsigned count_v, page_v, selected_v, sc55_drawn=255;
 +enum { MUSIC_BLUE=4, MUSIC_STATUS=7|(4<<3) };
@@ -2279,8 +2403,10 @@ index 0000000..c5cd6f4
 +    if(!jukebox||!multi_view||state==sc55_drawn)return;
 +    static const char *const labels[]={"","SC-55 CH 1/10: PENDING",
 +        "SC-55 CH 1/10: SENDING","SC-55 CH 1/10 OFF: SENT","SC-55 SETUP FAILED"};
++    static const char *const rig[]={"","GAIA RIG: PENDING","GAIA RIG: SENDING",
++        "SC-55 OFF / EMT / GM2 SENT","GAIA RIG: SETUP FAILED"};
 +    sc55_drawn=state;
-+    text_v(1,49,31,MUSIC_STATUS,state<sizeof labels/sizeof labels[0]?labels[state]:"");
++    text_v(1,49,31,MUSIC_STATUS,state<sizeof labels/sizeof labels[0]?(gaia_view?rig[state]:labels[state]):"");
 +}
 +static void track_v(unsigned i,bool selected){
 +    unsigned y=5+i%14;
@@ -2361,14 +2487,14 @@ index 0000000..c5cd6f4
 +    if(jukebox){vga_stop();jukebox=false;multi_view=false;tree_view=false;}
 +}
 +bool vg_control(unsigned op,unsigned value){
-+    if(op==250 && ((value>=86&&value<=89)||value==91)){
++    if(op==250 && ((value>=86&&value<=89)||value==91||value==93)){
 +        if(jukebox)vg_close();
 +        if(!vga_start(27))return false;
 +        sc55_drawn=255;
-+        jukebox=true;multi_view=(value&1)!=0;tree_view=value>=88;count_v=0;page_v=selected_v=255;
++        gaia_view=value==93; jukebox=true;multi_view=(value&1)!=0;tree_view=value>=88;count_v=0;page_v=selected_v=255;
 +        blank_frame();
 +        memset(previous,0,sizeof previous);
-+        banner_coloured(0,multi_view?"PICO / VGAMULTI":"PICO / VGAPLAY","MIDI JUKEBOX",7,4);
++        banner_coloured(0,gaia_view?"PICO / VGAGAIA":multi_view?"PICO / VGAMULTI":"PICO / VGAPLAY","MIDI JUKEBOX",7,4);
 +        line(1,MUSIC_STATUS,"",false);
 +        line(3,MUSIC_BLUE,"                                                 OUTPUT",false);
 +        line(5,7,"                                                 1  GAIA      2  SC-55",false);
@@ -2383,7 +2509,7 @@ index 0000000..c5cd6f4
 +        text_v(21,55,1,7,"/");
 +        line(26,MUSIC_BLUE,"   P / RETURN  Play or open     SPACE  Stop     - / =  Previous / next",false);
 +        line(27,7,"   F  Tracks / folders          U  Parent       ESC    Exit to BW-DOS",false);
-+        line(29,MUSIC_STATUS,"   ATARI  /  16-channel MIDI activity                         PICO 2 W  0.7.41",false);
++        line(29,MUSIC_STATUS,"   ATARI  /  16-channel MIDI activity                         PICO 2 W  0.7.42",false);
 +        if(multi_view)multi_layout();
 +        if(tree_view)text_v(27,2,75,7," F Tracks / folders   U Parent   R Random all MIDI folders   ESC Exit");
 +        return true;
@@ -2475,7 +2601,7 @@ index 0000000..94f4d76
 +.wrap
 diff --git a/PICO/firmware/wifi/vga.c b/PICO/firmware/wifi/vga.c
 new file mode 100644
-index 0000000..6d0ef40
+index 0000000..bb72fda
 --- /dev/null
 +++ b/PICO/firmware/wifi/vga.c
 @@ -0,0 +1,219 @@
@@ -2579,7 +2705,7 @@ index 0000000..6d0ef40
 +                   test?"640 x 480":(mode==23)?"80 x 30":"80 x 25");
 +            line(1,6,test?"  VIDEO DIAGNOSTICS":"  TELNET     Wi-Fi",false);
 +            line(28,live?2:3,live?(mode==32?"  NETWORK CONSOLE":"  ONLINE"):test?"  LOCAL COLOUR TEST":"  READY     /     Connect from the Sony CRT",false);
-+            banner(29,"SELECT  Exit to BW-DOS","PICO 2 W 0.7.41");
++            banner(29,"SELECT  Exit to BW-DOS","PICO 2 W 0.7.42");
 +        }
 +        if(!live)pattern();
 +    }
