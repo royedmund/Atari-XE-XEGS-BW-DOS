@@ -139,7 +139,8 @@ jobs:
           data = pathlib.Path('release/ATARISIO.UPD').read_bytes()
           assert len(data) > 48 and int.from_bytes(data[12:16],'little') == len(data)-48
           assert hashlib.sha256(data[48:]).digest() == data[16:48]
-          assert data[48:] == pathlib.Path('build-w/atari_sio_updater.bin').read_bytes()
+          raw = pathlib.Path('build-w/atari_sio_updater.bin').read_bytes()
+          assert data[48:] == raw + bytes([255]) * (-len(raw) % 4096)
           uf2 = pathlib.Path('release/atari_sio_updater.uf2').read_bytes()
           assert len(uf2) and not len(uf2)%512
           for offset in range(0,len(uf2),512):
@@ -161,4 +162,14 @@ jobs:
         with:
           name: PICO-VGA8-0742
           path: release/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VGAGAIA-Firmware-0742
+          path: |
+            release/ATARISIO.UPD
+            release/atari_sio_updater.uf2
+            release/VGAGAIA.COM
+            release/VGA8DIAG.COM
+            release/vgagaia.md
           if-no-files-found: error
