@@ -6,6 +6,10 @@
 
 The Atari uses SIO for disks and coprocessor commands. The Pico handles microSD storage, USB-MIDI and network traffic. Windows connects only over Wi-Fi. Keep the physical card and offline image manager available for recovery.
 
+## VGA8 0.7.42
+
+[VGAGAIA](docs/vgagaia.md) routes playback to the GAIA SH-01, RD-6 and EMT-10 while silencing the SC-55. Use the VGA8 firmware variant and check the channel filter before starting. The [original VGAMULTI setup](experimental/VGA/README.md#vgamulti-with-sc-55) remains available.
+
 ## Development
 
 - [PICO UI](docs/pico-ui.md) and [PICO Bus](docs/pico-bus.md) · [RT1 protocol](docs/realtime-bus.md)

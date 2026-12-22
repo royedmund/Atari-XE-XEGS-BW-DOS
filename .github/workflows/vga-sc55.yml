@@ -90,7 +90,9 @@ jobs:
           python PICO/tests/test_jukebox_stream.py
           python PICO/experimental/VGA/test_multi.py
           python PICO/experimental/VGA/test_random.py
-          python PICO/experimental/VGA/test_gaia_song.py
+          python PICO/experimental/VGA/test_gaia_song.py release/GAIARIG.MID
+          cmp release/GAIARIG.MID PICO/experimental/VGA/GAIARIG.MID
+          cp PICO/experimental/VGA/SC55ON.SYX release/
           python PICO/experimental/VGA/test_random_sd.py
           python PICO/tests/test_jukebox_folders.py
           cc -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -IPICO/firmware PICO/experimental/VGA/test_route.c -o /tmp/route
@@ -157,7 +159,7 @@ jobs:
           cp PICO/experimental/VGA/wiring.md release/
           cp PICO/docs/ANSI80.ANS release/
           cp PICO/fonts/README.md release/FONT.md
-          cd release && sha256sum *.COM *.LST *.MID PICOHD.IMG ATARISIO.UPD *.uf2 > SHA256SUMS && sha256sum -c SHA256SUMS
+          cd release && sha256sum *.COM *.LST *.MID *.SYX PICOHD.IMG ATARISIO.UPD *.uf2 > SHA256SUMS && sha256sum -c SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: PICO-VGA8-0742
@@ -172,4 +174,6 @@ jobs:
             release/VGAGAIA.COM
             release/VGA8DIAG.COM
             release/vgagaia.md
+            release/GAIARIG.MID
+            release/SC55ON.SYX
           if-no-files-found: error

@@ -4,6 +4,29 @@
 
 An Atari SIO coprocessor for BW-DOS storage, USB-MIDI, Wi-Fi file transfer and dual-screen VGA applications. The Atari handles its native keyboard, DOS and graphics while the Pico handles MIDI playback, storage and networking.
 
+## Pico 2 W VGA8 0.7.42
+
+[Download a successful VGA8 build](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vga-sc55.yml?query=branch%3Amain+is%3Asuccess) and open **Artifacts**.
+Choose **VGAGAIA-Firmware-0742** for an existing installation or **PICO-VGA8-0742** for the complete application suite, SDK and clean four-volume image.
+The [0.7.42 test build](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/runs/50946699225) passed compilation and automated tests. The new MIDI setup still needs a physical bench test.
+
+1. Back up your card and keep your populated `PICOHD.IMG`. The supplied image starts with empty user volumes.
+2. On an existing Pico 2 W A/B installation, put `ATARISIO.UPD` in `/UPDATE` on the physical SD card. Run `D2:>TOOLS>PICOUPD` on the Atari and confirm 0.7.42. See [update and recovery](PICO/docs/pcsync-update.md).
+3. Copy `VGA8DIAG.COM` to `D2:>COMMS` and `VGAGAIA.COM` to `D2:>MUSIC` if keeping your image. Run [VGA8DIAG](PICO/docs/vga8diag.md) before connecting the MIDI rig. The [eight-colour wiring](PICO/experimental/VGA/wiring.md) is unchanged.
+
+### Choose the MIDI player
+
+Both players use VGA for the browser and the Atari monitor for 16 source meters. Their MIDI wiring differs.
+
+| Player | EMT-10 on channel 1 | RD-6 | Remaining instruments |
+| --- | --- | --- | --- |
+| [VGAGAIA.COM](PICO/docs/vgagaia.md) | Piano first, then other supported voices | Channel 16, all mapped drum hits | GAIA PCM, with other percussion on 10. All SC-55 parts disabled. |
+| [VGAMULTI.COM](PICO/experimental/VGA/README.md#vgamulti-with-sc-55) | First matching source | Channel 10, one selected drum voice | SC-55 melody and remaining percussion |
+
+**Before pressing Return in VGAGAIA**, filter channels 1 and 16 on the GAIA input only. Pass SysEx. Set the RD-6 to 16, EMT-10 to 1 with Omni off, and SC-55 to device ID 17 with Rx SysEx enabled. Without filtering, GAIA can double the other instruments.
+
+Copy [GAIARIG.MID](PICO/experimental/VGA/GAIARIG.MID) to `/MIDI` for a short listening test. The SC-55 can stay silent after exit. Read the [restore instructions](PICO/docs/vgagaia.md#startup-messages-and-recovery) before switching back to VGAMULTI.
+
 ## Build the current source on Windows
 
 With Ubuntu in WSL configured, run this from the repository root in PowerShell.
@@ -14,7 +37,7 @@ With Ubuntu in WSL configured, run this from the repository root in PowerShell.
 
 The [WSL build guide](PICO/docs/build-wsl.md) covers setup, individual
 build modes, output paths and troubleshooting. The full build produces
-Standard and eight-colour VGA8 firmware **0.7.41**, applications, SDK
+Standard and eight-colour VGA8 firmware **0.7.42**, applications, SDK
 and a fresh BW-DOS image. It verifies the release without flashing hardware.
 
 To learn how the Atari talks to the Pico, start with the
@@ -34,7 +57,7 @@ or [follow a single BASIC call](PICO/docs/protocol.md#follow-a-single-call-throu
 
 [Watch the bench demonstration](PICO/docs/images/vgamulti/demo.mp4) — full 99-second hardware recording with audio, compressed for the repository.
 
-### Packaged 0.7.35 release and build workflows
+### Earlier packaged release and current build workflows
 
 [**XEGS VGA 0.7.35 · Revision 2**](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/releases/tag/xegs-vga-0.7.35-r2) includes a fresh PICOHD.IMG, the VGA update, Wi-Fi File Manager 1.7 and optional SD extras.
 Back up your current image before replacing it. D3 and D4 start empty.
@@ -50,7 +73,7 @@ DARK
 
 | Build | Includes |
 | --- | --- |
-| **[Pico 2 W VGA trial 0.7.41](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vga-sc55.yml)** | VGAMULTI, VGAMUSIC, compatible VGAPLAY, ANSI80, NETTERM, TERM80/30, VGA8, GFX1 graphics, MIDISYN/MIDIDRUM/MIDISONG/MIDISFX, MANDEL.COM and MANDEL.LST, diagnostics, FIRST.MID, DRUMS.MID and ATARISIO.UPD |
+| **[Pico 2 W VGA trial 0.7.42](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vga-sc55.yml)** | VGAGAIA, VGAMULTI, VGAMUSIC, compatible VGAPLAY, ANSI80, NETTERM, TERM80/30, VGA8, GFX1 graphics, MIDISYN/MIDIDRUM/MIDISONG/MIDISFX, MANDEL.COM and MANDEL.LST, diagnostics, FIRST.MID, DRUMS.MID and ATARISIO.UPD |
 | [Standard Pico 2 W firmware 0.7.20](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi.yml) | BW-DOS storage, original MIDI player, USB-MIDI and Wi-Fi |
 | [Wi-Fi clients](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/wifi-client.yml) | Windows File Manager 1.7, PCSYNC 1.3, Atari network commands |
 | [Native Atari UI suite](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/pico-ui.yml) | MIDI tools, tutors, GAIA workstation and PICO utilities |
@@ -97,6 +120,8 @@ branch when upgrading; do not install the lower-numbered standard build.
 
 ## Dual-screen MIDI workstation
 
+The routing below applies to VGAMULTI. For GAIA PCM playback use the [VGAGAIA guide](PICO/docs/vgagaia.md).
+
 VGAMULTI uses the Pico VGA output for track browsing, routing, instrument names, channel/patch information and the playback clock. The Atari composite output displays 16 MIDI source-channel meters.
 
 - **Random playlist** — press R then P to shuffle up to 14 distinct files from the entire supported /MIDI tree, including nested folders. Next and Previous follow the displayed order. At the end, a fresh list is generated unless Loop is enabled.
@@ -122,7 +147,7 @@ For the normal Atari display, retain [JUKEBOX.COM](PICO/docs/midi-jukebox.md) or
 
 ## VGA graphics and BASIC
 
-GFX1 in VGA8 firmware 0.7.41 exposes 640 × 480 plotting
+GFX1 in VGA8 firmware 0.7.42 exposes 640 × 480 plotting
 through the shared Pico Bus SDK. Draw points, lines, rectangles and
 circles, fill rectangles and circles, or send colour tile rows. The
 original RGB111 wiring and two-colour-per-eight-pixel-group scanout are
@@ -153,7 +178,7 @@ commissioning.
 
 ## VGA terminal and Wi-Fi
 
-[VGA 0.7.41](PICO/experimental/VGA/wiring.md) uses the original three colour GPIOs, GP10–12. Keep sync on GP14–15. Run VGA8.COM, then ANSI80.COM. RGB332 board support is deferred.
+[VGA 0.7.42](PICO/experimental/VGA/wiring.md) uses the original three colour GPIOs, GP10–12. Keep sync on GP14–15. Run VGA8.COM, then ANSI80.COM. RGB332 board support is deferred.
 
 ![ANSI80 colour palette, text styles and PC line drawing rendered by the VGA firmware](PICO/docs/images/ansi80.png)
 

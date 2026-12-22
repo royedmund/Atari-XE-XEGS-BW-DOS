@@ -58,6 +58,8 @@ if [[ $mode != firmware ]]; then
     python3 PICO/tools/build_term80.py "$out"
     python3 "$vga/build.py" "$out/VGAMUSIC.COM" --tree-random
     python3 "$vga/build.py" "$out/VGAGAIA.COM" --gaia
+    # Keep the optional SC-55 restore file separate from playable MIDI songs.
+    cp "$vga"/{GAIARIG.MID,SC55ON.SYX} PICO/docs/vgagaia.md "$out/"
     python3 "$vga/build.py" "$out/VGAMULTI.COM" --tree-random --multi
     (cd "$out" && python3 "$run/stage/PICO/tools/build_vga8diag.py")
     # Package the fresh binaries, never stale COM files from an old checkout.

@@ -114,6 +114,8 @@ the [update and recovery guide](pcsync-update.md) before replacing firmware.
 
 ## Verification record
 
+On 22 December 2026 the [0.7.42 VGA8 trial](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/runs/50946699225) passed the GitHub Actions build and host tests. Its update package, UF2 and clean disk were checked before hardware testing. The current full build includes 17 standalone COM files. Use the VGA8 folder for VGAGAIA. The Standard folder has no VGA support.
+
 On 21 December 2026 the Windows/WSL full build based on `857dfee` with
 the remarks changes and corrected scripts reached the final verified
 release message. This covered both firmware variants, 16 standalone

@@ -15,7 +15,13 @@ This is the maintained VGA trial for the Atari XEGS / XL / XE and Pico 2 W. Use 
 | D2:>TOOLS | MANDEL.COM, MANDEL.LST (with BASIC bridge), PICOBUS.LST |
 | D2:>MUSIC | VGAGAIA.COM, VGAMULTI.COM, VGAMUSIC.COM, compatible VGAPLAY.COM, MIDISYN.COM, MIDIDRUM.COM, MIDISONG.COM, MIDISFX.COM |
 | D2:>COMMS | ANSI80.COM, TERM80.COM, TERM30.COM, VGA8.COM, VGA8DIAG.COM, VGATEST.COM, VGAALT.COM, NETTERM.COM |
-| SD /MIDI | Your MIDI folders, FIRST.MID and DRUMS.MID |
+| SD /MIDI | Your MIDI folders, GAIARIG.MID, FIRST.MID and DRUMS.MID |
+
+## VGAGAIA with GAIA SH-01
+
+Use [GAIARIG.MID](GAIARIG.MID) to check piano priority and the percussion split. RD-6 receives channel 16. Block channels 1 and 16 only on the GAIA feed. Follow the [setup guide](../../docs/vgagaia.md) before sending SysEx. After exit, [SC55ON.SYX](SC55ON.SYX) can restore standard SC-55 receive channels. It cannot recover custom assignments.
+
+## VGAMULTI with SC-55
 
 VGAMULTI shows the 14-row track list and live route table on VGA, with source, policy, module, instrument, destination channel and zero-based patch. The Atari composite screen displays 16 source-channel activity meters. VGAMUSIC uses the same meters with a single-device browser and uniform random song selection. VGAPLAY is retained for existing installations.
 
@@ -83,6 +89,7 @@ Use a clean checkout of main and the combined workflow for the pinned SDK, FatFs
 git apply --check PICO/experimental/VGA/firmware.patch
 git apply PICO/experimental/VGA/firmware.patch
 mkdir -p release
+python PICO/experimental/VGA/build.py release/VGAGAIA.COM --gaia
 python PICO/experimental/VGA/build.py release/VGAMULTI.COM --multi --tree-random
 python PICO/experimental/VGA/build.py release/VGAMUSIC.COM --tree-random
 python PICO/tools/build_term80.py release

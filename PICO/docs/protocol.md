@@ -66,6 +66,7 @@ that playback, connection, patch capture or file creation has finished.
 | 78 | Set and verify the BW-DOS clock | [TIMESYNC.COM](#timesynccom) owns WF1 until close |
 | 80–85 | VGA player screens, selection, VU and routing | VGA music build only |
 | 86, 88 | ANSI Telnet and eight-colour palette | [VGA terminal](#ansi80-and-vga8) |
+| 92 | VGAGAIA launch and external MIDI setup | [VGA8 0.7.42](vgagaia.md), confirm the physical routing first |
 | 100–111 | VGA graphics GFX1 | [640 × 480 plotting](vga-gfx.md), VGA 0.7.38+; ID 111 needs 0.7.39 |
 | 120–125 | MUS1 clip scheduler | [Media SDK](media-sdk.md), VGA 0.7.39+ |
 | 130 | NETTERM local network console | [Media SDK](media-sdk.md), VGA 0.7.39+ |
@@ -83,7 +84,7 @@ identification because some VGA screens retain an earlier hard-coded version.
 
 ### ANSI80 and VGA8
 
-Use [RGB111 wiring](../experimental/VGA/wiring.md) for VGA 0.7.41.
+Use [RGB111 wiring](../experimental/VGA/wiring.md) for VGA 0.7.41 and 0.7.42.
 ID 86 retains the 0.7.36 WF1 interface. ID 88 is a local diagnostic
 requiring 0.7.37. IDs 72, 74 and 87 are retired and permanently reserved.
 Their old WF1 launches (22, 24, 29) return an error. Key bytes are unaffected.
@@ -308,6 +309,8 @@ do not expose arbitrary socket handles, and there is no arbitrary
 VGA framebuffer access. GFX1 adds separate plotting operations. See the [terminal
 guide](../experimental/VGA/terminal.md) and [Wi-Fi guide](wifi.md).
 
+92 opens [VGAGAIA](vgagaia.md#atari-and-pico-exchange) and queues external device setup. Do not retry with 81 when 92 fails.
+
 80 opens the VGA music screen. 81 opens VGAMULTI and can send SC-55 setup
 messages. Use 83 for the selected row and 85 while stopped for a source
 selection (0–15), policy cycle (16–31) or reset (32). Check META bytes 4
@@ -435,7 +438,7 @@ The CI contract locks the 58 surviving original descriptors and checks generated
 or replace testing on an XEGS. Future revisions should retain historical
 fixtures and add new compatibility cases with each feature.
 
-[VGA8DIAG hardware test](vga8diag.md) covers WF1 startup and GFX1 fallback on VGA 0.7.41.
+[VGA8DIAG hardware test](vga8diag.md) covers WF1 startup and GFX1 fallback on VGA 0.7.42.
 
 ### 0.7.41 Atari applications
 
