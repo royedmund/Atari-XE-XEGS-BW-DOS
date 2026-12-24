@@ -29,5 +29,9 @@ int main(void){
     assert(vg_control(250,93)&&vg_multi_active()&&vg_tree_active());
     vg_sc55_setup(3);check(1,49,"SC-55 OFF / EMT / GM2 SENT");
     assert(vg_control(251,0));
+    assert(vg_control(250,94)&&!vg_multi_active()&&vg_tree_active());
+    assert(vg_saa_mode()==256);check(5,48,"> F01  BRIGHT PIANO");
+    assert(vg_control(248,251)&&vg_saa_mode()==507);check(16,48,"> F12  SLAP BASS");
+    assert(!vg_control(248,12)&&vg_control(251,0)&&!vg_saa_mode());
     puts("PASS SC-55 setup status in shared white/blue VGA top bar, directory refresh and VGAMUSIC isolation");
 }

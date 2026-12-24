@@ -1,4 +1,4 @@
-"""Standalone RGB111 test for the 0.7.42 trial. Run from PICO/tools."""
+"""Standalone RGB111 test for the 0.7.43 trial. Run from PICO/tools."""
 from asm6502 import ASM,seg
 import pico_ui as ui, pico_bus as bus
 from pathlib import Path
@@ -27,7 +27,7 @@ def build():
     I(0xa2,0);I(0xa9,0);L('blank')
     for i in range(4):A(0x9d,SCREEN+256*i)
     E(0xe8);R(0xd0,'blank')
-    panel.text(0,0,ui.title('VGA8 DIAGNOSTIC','1.2'))
+    panel.text(0,0,ui.title('VGA8 DIAGNOSTIC','1.3'))
     panel.text(2,2,'TEST           SIO REPLY  / HEX')
     for i,k in enumerate(('PICO ID','RT1 FLAGS','VGA8 START','VGA8 POLL','GFX PROBE','GFX OPEN','TOP BARS','BOTTOM BARS')):
         panel.text(4+i,2,k)
@@ -35,8 +35,8 @@ def build():
     for p,v in [(0x230,DL&255),(0x231,DL>>8),(0x2f3,2),(0x2f4,0xe0),*ui.PALETTE,(0x26f,0),(0x22f,0x22)]:put(p,v)
     call('id',0,4,'bad')
     for i,k in enumerate((4,5,7)):number(BUF+k,4,25+i*3)
-    for k,v in ((4,0),(5,7),(7,42)):check(BUF+k,v,'version')
-    panel.text(14,2,'PICO FW 0.7.42 CONFIRMED')
+    for k,v in ((4,0),(5,7),(7,43)):check(BUF+k,v,'version')
+    panel.text(14,2,'PICO FW 0.7.43 CONFIRMED')
     call('rt',0,5,'bad');number(BUF+37,5,25)
     A(0xad,BUF+37);I(0x29,7);E(0xf0,3);jump('busy')
     put('tag',88);call('wf',30,6,'fallback')

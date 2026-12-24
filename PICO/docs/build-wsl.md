@@ -94,7 +94,7 @@ left behind after an error may contain incomplete output.
 | `SHA256SUMS` | Check from the release directory in WSL with `sha256sum -c SHA256SUMS`. |
 
 Both firmware folders contain `ATARISIO.UPD` and `atari_sio_updater.uf2`
-for version **0.7.42**. Building never flashes the board or writes the SD
+for version **0.7.43**. Building never flashes the board or writes the SD
 card. Keep your working firmware and back up any populated image. Read
 the [update and recovery guide](pcsync-update.md) before replacing firmware.
 
@@ -114,7 +114,7 @@ the [update and recovery guide](pcsync-update.md) before replacing firmware.
 
 ## Verification record
 
-On 22 December 2026 the [0.7.42 VGA8 trial](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/runs/50946699225) passed the GitHub Actions build and host tests. Its update package, UF2 and clean disk were checked before hardware testing. The current full build includes 17 standalone COM files. Use the VGA8 folder for VGAGAIA. The Standard folder has no VGA support.
+On 22 December 2026 the [0.7.42 VGA8 trial](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/runs/50946699225) passed the GitHub Actions build and host tests. Its update package, UF2 and clean disk were checked before hardware testing. The current full build includes 18 standalone COM files. Use the VGA8 folder for VGAGAIA. The Standard folder has no VGA support.
 
 On 21 December 2026 the Windows/WSL full build based on `857dfee` with
 the remarks changes and corrected scripts reached the final verified

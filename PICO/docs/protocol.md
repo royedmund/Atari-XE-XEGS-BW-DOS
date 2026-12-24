@@ -1,5 +1,7 @@
 # Atari ↔ Pico programming guide
 
+[VGASAA on VGA8 0.7.43](vgasaa.md) uses 93 for open, 94 for preset and source, and 95 for playback.
+
 [VGAGAIA launch and routing on VGA8 0.7.42](vgagaia.md) uses operation 92.
 
 **PICO Bus 1.1 · application ABI 1 · RT1 telemetry**

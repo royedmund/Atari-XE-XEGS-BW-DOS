@@ -13,7 +13,7 @@ def run(case):
         if i==140000:m[CH]=1
         if cpu.pc==0xe459:
             cmd=m[0x302];op=m[0x30a];ops.append((cmd,op));m[0x303]=1
-            if cmd==73:b=b'MIDI'+bytes([0,7,255,39 if case=='old' else 42])
+            if cmd==73:b=b'MIDI'+bytes([0,7,255,39 if case=='old' else 43])
             elif cmd==115:b=b'RT1!'+bytes(33)+bytes([2 if case=='busy' else 0,0,0])
             elif cmd==113:
                 b=b'WF1'+bytes([0,1,8,0,86 if op in (30,0) else 16])+bytes(40)

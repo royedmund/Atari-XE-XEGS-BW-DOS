@@ -1,8 +1,8 @@
-# VGA8DIAG 1.2 for Pico 2 W VGA 0.7.42
+# VGA8DIAG 1.3 for Pico 2 W VGA 0.7.43
 
 Copy VGA8DIAG.COM to D2:>COMMS. Exit WIFISYNC and stop playback. Run VGA8DIAG from BW-DOS. Photograph the Atari results before pressing SELECT or any key. No flash, network configuration or disk writes are requested. Existing VGA8.COM stays in place.
 
-The SIO column is the Atari OS status in hex. 01 means transport success. OK also requires a valid reply header for reads. A blank row was skipped. The final hex bytes show firmware (00 07 2A is 0.7.42), RT1 flags (01 MIDI, 02 display or Wi-Fi, 04 maintenance) and WF1 mode (56 for VGA). A busy result stops the test. Close the other session and rerun.
+The SIO column is the Atari OS status in hex. 01 means transport success. OK also requires a valid reply header for reads. A blank row was skipped. The final hex bytes show firmware (00 07 2B is 0.7.43), RT1 flags (01 MIDI, 02 display or Wi-Fi, 04 maintenance) and WF1 mode (56 for VGA). A busy result stops the test. Close the other session and rerun.
 
 The Atari uses the existing PICO Bus bindings. ID ($49, 8 bytes) and RT1 discovery ($73, 40 bytes) gate WF1 ($71, 48 bytes) command 30 and alternating-tag status polls every 30 frames. On a failed start or poll it issues WF1 close 2 and diagnostic 14, copying any valid D1 and PRE rows before testing GFX1. Those rows can reflect a previous attempt if the new request never reached the disk check.
 

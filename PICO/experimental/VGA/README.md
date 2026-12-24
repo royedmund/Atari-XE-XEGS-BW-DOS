@@ -1,4 +1,6 @@
-# Pico 2 W VGA music, terminal and graphics · 0.7.42
+# Pico 2 W VGA music, terminal and graphics · 0.7.43
+
+[VGASAA](../../docs/vgasaa.md) uses a dedicated Midi2SAA output and requires 0.7.43.
 
 [VGAGAIA setup, MIDI filtering and SC-55 recovery](../../docs/vgagaia.md). Read before connecting the GAIA.
 

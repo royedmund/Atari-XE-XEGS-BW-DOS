@@ -4,6 +4,10 @@
 
 An Atari SIO coprocessor for BW-DOS storage, USB-MIDI, Wi-Fi file transfer and dual-screen VGA applications. The Atari handles its native keyboard, DOS and graphics while the Pico handles MIDI playback, storage and networking.
 
+## VGASAA · Midi2SAA on VGA8 0.7.43
+
+[Setup and controls](PICO/docs/vgasaa.md) for the DOS dual SAA1099 synthesizer. Use **VGASAA-Firmware-0743** with the supplied M2SPRE.CFG. Press + and * while stopped to select a preset. B and C isolate individual melodic channels. The other jukeboxes retain their own routing.
+
 ## Pico 2 W VGA8 0.7.42
 
 [Download a successful VGA8 build](https://github.com/royedmund/Atari-XE-XEGS-BW-DOS/actions/workflows/vga-sc55.yml?query=branch%3Amain+is%3Asuccess) and open **Artifacts**.

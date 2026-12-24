@@ -594,7 +594,7 @@ index 0000000..1a5facd
 +        if(atomic_compare_exchange_weak(state,&s,SC55_PENDING))break;
 +}
 diff --git a/PICO/firmware/sd_player.c b/PICO/firmware/sd_player.c
-index 97c098a..822f247 100644
+index 97c098a..cdd191b 100644
 --- a/PICO/firmware/sd_player.c
 +++ b/PICO/firmware/sd_player.c
 @@ -20,9 +20,20 @@ static bool duration_wait(uint64_t us,void *v){
@@ -729,7 +729,7 @@ index 97c098a..822f247 100644
      streaming=true;
      atomic_store(&stream_error,0);
      if(!js_open(&storage.js,size,true)){
-@@ -243,19 +264,30 @@ void mp_service(void){
+@@ -243,19 +264,31 @@ void mp_service(void){
  static atomic_bool suppress_drums;
  bool mp_start(void){return mp_start_filtered(false);}
  static atomic_uint routing;
@@ -745,7 +745,8 @@ index 97c098a..822f247 100644
  bool mp_start_filtered(bool mute_ch10){return mp_start_multi(mute_ch10,0);}
  bool mp_start_multi(bool mute_ch10,unsigned mode){
 -    if(mode>2)return false;
-+    if(mode>6)return false;
++    // Modes 0..6 are the existing players. 0x1SP carries source S and preset P.
++    if(mode>6&&(mode<256||mode>511||(mode&15)>=12))return false;
      if(mp_state()!=MP_LOADED)return false;
  #ifdef ATARI_TRACKER
      tracker_reset(&telemetry);
@@ -761,15 +762,65 @@ index 97c098a..822f247 100644
      if(mp_state()==MP_PLAYING)atomic_store(&stop,true);
      else if(streaming&&(mp_state()==MP_LOADING||mp_state()==MP_LOADED)){
          close_music();set(MP_STOPPED);
-@@ -288,6 +320,7 @@ static bool wait_us(uint64_t us,void *v){
+@@ -286,16 +319,55 @@ static bool wait_us(uint64_t us,void *v){
+         uint64_t left=c->due-now;sleep_us(left>2000?2000:(uint32_t)left);
+     }
  }
++// Midi2SAA v2.2 ignores the MIDI channel and has one global preset.
++// Core 1 reuses the inactive MULTI note counters. Count each source
++// separately so a release on one track cannot cut off another track.
++static unsigned saa_play,saa_source;
++static bool saa_held(unsigned key){
++    for(unsigned i=0;i<16;i++)if(parts[i].held[key])return true;
++    return false;
++}
++static bool saa_reset(void){
++    // The DOS parser handles CC120/123, CC1 and pitch bend. Use CH1 only.
++    return wire_multi(0xb0,120,0)&&wire_multi(0xb0,1,0)&&wire_multi(0xe0,0,64);
++}
++static bool saa_event(unsigned s,unsigned key,unsigned val){
++    unsigned i=s&15,op=s&240;
++    uint8_t *held=parts[i].held;
++    if(i==9||(saa_source&&saa_source!=i+1))return true;
++    if(op==144&&val){
++        bool first=!saa_held(key);
++        if(held[key]==255)return false;
++        held[key]++;
++        return !first||wire_multi(144,key,val);
++    }
++    if(op==128||op==144){
++        if(!held[key])return true;
++        held[key]--;
++        return saa_held(key)||wire_multi(128,key,0);
++    }
++    if(op==176&&(key==120||key==123)){
++        for(unsigned k=0;k<128;k++)if(held[k]){
++            held[k]=0;
++            if(!saa_held(k)&&!wire_multi(128,k,0))return false;
++        }
++    }
++    // Bend and modulation are global, so only a solo source can own them.
++    if(saa_source&&(op==224||(op==176&&key==1)))return wire_multi(op,key,val);
++    return true; // suppress song programs, banks and unsupported messages
++}
  static bool send(uint8_t s,uint8_t a,uint8_t b,void *ctx){
      if(!drum_event_allowed(s,((Clock *)ctx)->mute_ch10))return true;
+-    bool ok=mode_multi?multi_send(s,a,b):otg_send(s>>4,s,a,b,false);
++    if(saa_play&&saa_source&&saa_source!=(s&15u)+1)return true;
 +    if(mode_multi&&route_suppresses(s,a))return true;
-     bool ok=mode_multi?multi_send(s,a,b):otg_send(s>>4,s,a,b,false);
++    bool ok=saa_play?saa_event(s,a,b):mode_multi?multi_send(s,a,b):otg_send(s>>4,s,a,b,false);
  #ifdef ATARI_TRACKER
      if(ok){tracker_note(&telemetry,s,a,b);meta_event(&metadata,s,a,b);}
-@@ -338,8 +371,36 @@ static int play_stream(Clock *clock){
+ #endif
+     return ok;
+ }
+ static bool sysex_packet(uint8_t cin,uint8_t a,uint8_t b,uint8_t c,void *ctx){
+-    (void)ctx;return mode_multi||otg_send(cin,a,b,c,false);
++    (void)ctx;return saa_play||mode_multi||otg_send(cin,a,b,c,false);
+ }
+ static bool send_sysex(const uint8_t *p,size_t n,void *ctx){
+ #ifdef ATARI_SMF_RAW_SYSEX
+@@ -338,8 +410,43 @@ static int play_stream(Clock *clock){
          }else if(!send(e.s,e.a,e.b,clock))return 3;
      }
  }
@@ -791,7 +842,15 @@ index 97c098a..822f247 100644
 +    return kit_rx(0x1f,15)&&off;
 +}
  bool mp_play(void){
-     multi_begin(atomic_load(&routing));
+-    multi_begin(atomic_load(&routing));
++    unsigned selection=atomic_load(&routing);
++    saa_play=selection>=256;
++    multi_begin(saa_play?0:selection);
++    if(saa_play){
++        saa_source=(selection>>4)&15;
++        if(saa_source>=10)saa_source++;
++        if(!saa_reset()||!wire_multi(192,selection&15,0)){fail(MP_E_USB);return false;}
++    }
 +    if(atomic_load(&suppress_drums))split_kit=false;
 +    // Reserve independent channels before emitting any song notes.
 +    if(gaia_route){
@@ -806,10 +865,12 @@ index 97c098a..822f247 100644
      uint64_t start=time_us_64();Clock clock={start,start,atomic_load(&suppress_drums)};
      int rc=streaming?play_stream(&clock):smf_run_ex(storage.song,size,wait_us,send,send_sysex,&clock);
  #ifdef ATARI_TRACKER
-@@ -349,6 +410,7 @@ bool mp_play(void){
+@@ -348,7 +455,8 @@ bool mp_play(void){
+ #endif
      bool stopped=atomic_load(&stop);
      bool released=multi_end();
-     bool ok=panic_all()&&released;
+-    bool ok=panic_all()&&released;
++    bool ok=(saa_play?saa_reset():panic_all())&&released;
 +    if(split_kit&&!restore_kit())ok=false;
      if(!ok||rc==3||(rc==2&&!stopped)){fail(MP_E_USB);return false;}
      if(rc==4){fail(atomic_load(&stream_error)==MP_E_SMF?MP_E_SMF:MP_E_FILE);return true;}
@@ -835,7 +896,7 @@ index 504aba5..b03989d 100644
 +
 +void mp_random_reply(unsigned op,uint8_t r[40]);
 diff --git a/PICO/firmware/sio_update_main.c b/PICO/firmware/sio_update_main.c
-index 330a298..d04266a 100644
+index 330a298..f6abb62 100644
 --- a/PICO/firmware/sio_update_main.c
 +++ b/PICO/firmware/sio_update_main.c
 @@ -21,6 +21,16 @@
@@ -1083,7 +1144,7 @@ index 330a298..d04266a 100644
                  !atomic_load(&rx_available)||atomic_load(&rx_fault)))){command_reject(early_ack);continue;}
              if(op==1||op==3||op==4){
                  atomic_store_explicit(&rx_last_poll,rx_ms(),memory_order_release);
-@@ -715,11 +839,90 @@ int main(void)
+@@ -715,11 +839,91 @@ int main(void)
  #ifdef ATARI_TRACKER
          if(frame[1]==0x4d){ /* M: counter and selected GM instrument */
              uint8_t reply[40];
@@ -1104,19 +1165,20 @@ index 330a298..d04266a 100644
 +                vg_multi_routes(routes);
 +                continue;
 +            }
-+            if(frame[3]>=250){
++            if(frame[3]>=250||frame[3]==248){
 +                command_ack(early_ack);
 +                sleep_us(1000);
-+                if(frame[3]==250&&(frame[2]==87||frame[2]==89||frame[2]==91||frame[2]==93)&&
++                if(frame[3]==250&&(frame[2]==87||frame[2]==89||frame[2]==91||frame[2]==93||frame[2]==94)&&
 +                   (usb_status()==USB_PLAYING||fw_busy()||!mp_route_edit(0,0))){
 +                    send_byte(0x45);continue;
 +                }
 +                if((frame[3]==251||frame[3]==250)&&vg_tree_active()){uint8_t cancel[40];mp_random_reply(2,cancel);}
 +#ifdef ATARI_MIDIMON
-+                if(frame[3]==250&&(frame[2]==87||frame[2]==89||frame[2]==91||frame[2]==93)&&piano_busy()){
++                if(frame[3]==250&&(frame[2]==87||frame[2]==89||frame[2]==91||frame[2]==93||frame[2]==94)&&piano_busy()){
 +                    send_byte(0x45);continue;
 +                }
 +#endif
++                if(frame[3]==248&&(!vg_saa_mode()||usb_status()==USB_PLAYING||fw_busy()||mp_state()==MP_LOADING||mp_state()==MP_PLAYING)){send_byte(0x45);continue;}
 +                if(!vg_control(frame[3],frame[2])){send_byte(0x45);continue;}
 +                if(frame[3]==250){
 +                    atomic_store(&gaia_setup_mode,frame[2]==93);
@@ -1174,12 +1236,12 @@ index 330a298..d04266a 100644
          if(frame[1]==0x54 || frame[1]==0x56) { /* T: legacy snapshot; V: interval peaks */
              uint8_t reply[56];
              if(frame[2]||frame[3]) {command_reject(early_ack);continue;}
-@@ -733,11 +936,17 @@ int main(void)
+@@ -733,11 +937,17 @@ int main(void)
          if(frame[1]==0x44) { /* D: refresh or read directory snapshot */
              unsigned index=frame[2],op=frame[3];
              uint8_t reply[40];
 +            if(op==6){
-+                if(index>3||(index==3&&!vg_multi_active())||!vg_tree_active()||fw_busy()||usb_status()==USB_PLAYING){command_reject(early_ack);continue;}
++                if(index>3||(index==3&&!vg_multi_active()&&!vg_saa_mode())||!vg_tree_active()||fw_busy()||usb_status()==USB_PLAYING){command_reject(early_ack);continue;}
 +                command_ack(early_ack);mp_random_reply(index,reply);
 +                sleep_us(1000);send_byte(0x43);sleep_us(1000);
 +                send_bytes(reply,sizeof reply);send_byte(checksum(reply,sizeof reply));continue;
@@ -1193,16 +1255,21 @@ index 330a298..d04266a 100644
              else{
                  if(!index)mp_directory_refresh();
                  mp_directory_reply(index,reply);
-@@ -751,7 +960,7 @@ int main(void)
+@@ -749,9 +959,12 @@ int main(void)
+         if(frame[1]==0x4c || frame[1]==0x4e || frame[1]==0x50 || frame[1]==0x51 || frame[1]==0x58) {
+             unsigned aux=frame[2]|((unsigned)frame[3]<<8);
              uint8_t reply[8];
++            // A stale client cannot start raw GM output inside a Midi2SAA session.
++            unsigned saa=vg_saa_mode();
++            if(frame[1]==0x50 && ((aux==94)!=(saa!=0))){command_reject(early_ack);continue;}
              if ((frame[1]==0x4c && (aux<1||aux>9)) ||
                  (frame[1]==0x4e && (frame[2]<1||frame[2]>64||frame[3]>1)) ||
 -                (frame[1]!=0x4c && frame[1]!=0x4e && aux && !(frame[1]==0x50 && (aux==10||(aux>=80&&aux<=83)))) ||
-+                (frame[1]!=0x4c && frame[1]!=0x4e && aux && !(frame[1]==0x50 && (aux==10||(aux>=80&&aux<=83)||(aux>=84&&aux<=87&&vg_multi_active())))) ||
++                (frame[1]!=0x4c && frame[1]!=0x4e && aux && !(frame[1]==0x50 && (aux==10||aux==94||(aux>=80&&aux<=83)||(aux>=84&&aux<=87&&vg_multi_active())))) ||
                  (fw_busy() && frame[1]!=0x51)) { command_reject(early_ack); continue; }
              if(frame[1]==0x4c) {
                  if(usb_status()!=USB_PLAYING) mp_select(aux);
-@@ -759,7 +968,13 @@ int main(void)
+@@ -759,7 +972,13 @@ int main(void)
                  if(usb_status()==USB_PLAYING||!(frame[3]?mp_browser_select(frame[2]):mp_select_entry(frame[2]))) {command_reject(early_ack);continue;}
              } else if(frame[1]==0x50) {
                  unsigned expected=usb_status();
@@ -1211,7 +1278,7 @@ index 330a298..d04266a 100644
 +                if((expected==USB_READY||expected==USB_DONE)&&
 +                   sc55_can_play(setup,aux>=84&&aux<=87)&&
 +                   (!vg_multi_active()||!atomic_load(&gaia_setup_mode)||aux>=84)&&
-+                   mp_start_multi(aux==10||(aux&1),aux<80?0:1+(aux-80)/2+
++                   mp_start_multi(saa||aux==10||(aux&1),saa?saa:aux<80?0:1+(aux-80)/2+
 +                       ((aux>=84&&atomic_load(&gaia_setup_mode))?2:0))) {
 +                    memset(&music,0,sizeof music);clock_due=0;
                      if(!atomic_compare_exchange_strong_explicit(&usb_state,&expected,USB_PLAYING,
@@ -2380,14 +2447,18 @@ index 0000000..5429b6a
 +}
 diff --git a/PICO/firmware/wifi/player.inc b/PICO/firmware/wifi/player.inc
 new file mode 100644
-index 0000000..260568e
+index 0000000..1a4f90c
 --- /dev/null
 +++ b/PICO/firmware/wifi/player.inc
-@@ -0,0 +1,172 @@
+@@ -0,0 +1,215 @@
 +// Included by vga.c. The terminal and VGAPLAY own the framebuffer exclusively.
 +// Reuse the terminal's dirty-cell cache for the existing 64-entry directory.
 +#include <stdio.h>
-+static bool jukebox,multi_view,tree_view,gaia_view;
++static bool jukebox,multi_view,tree_view,gaia_view,saa_view;
++static unsigned saa_choice;
++// SIO owns this view. Snapshot both selections into the playback request.
++// Bit 8 distinguishes slot F1 in MIX (zero) from ordinary playback.
++unsigned vg_saa_mode(void){return jukebox&&saa_view?256u+saa_choice:0;}
 +bool vg_tree_active(void){return jukebox&&tree_view;}
 +static unsigned count_v, page_v, selected_v, sc55_drawn=255;
 +enum { MUSIC_BLUE=4, MUSIC_STATUS=7|(4<<3) };
@@ -2483,19 +2554,47 @@ index 0000000..260568e
 +    "SIZE ERROR","USB ERROR","STOPPED","SIO / SD ERROR","RANDOM: SEARCHING MIDI FOLDERS"
 +};
 +#include "multi_view.inc"
++// The DOS bank is editable. These labels match the supplied M2SPRE.CFG.
++// High nibble selects MIX or a melodic source (skip GM channel 10).
++static void saa_panel(unsigned choice){
++    typedef struct {const char *name;int vl,vr,ol,orr,chorus,layer,mono,sus,dec,rel;} Preset;
++    static const Preset bank[12]={
++#include "../../experimental/VGA/saa_bank.inc"
++    };
++    unsigned slot=choice&15u,src=choice>>4;
++    char b[96];
++    for(unsigned i=0;i<12;i++){
++        snprintf(b,sizeof b,"%c F%02u  %-17s %s",i==slot?'>':' ',i+1,bank[i].name,bank[i].mono?"MONO":"POLY");
++        text_v(5+i,48,31,i==slot?MUSIC_STATUS:7,b);
++    }
++    if(src)snprintf(b,sizeof b," SOURCE   SOLO CH %02u",src+(src>=10));
++    else strcpy(b," SOURCE   MIX / NO DRUMS");
++    text_v(17,48,31,3,b);
++    const Preset *p=&bank[slot];
++    snprintf(b,sizeof b,"VOL %d/%d  OCT %+d/%+d  CHORUS %d  LAYER %d  SUS %d  DECAY %d  REL %d",
++             p->vl,p->vr,p->ol,p->orr,p->chorus,p->layer,p->sus,p->dec,p->rel);
++    text_v(28,3,76,3,b);
++    saa_choice=choice;
++}
 +void vg_close(void){
 +    if(jukebox){vga_stop();jukebox=false;multi_view=false;tree_view=false;}
 +}
 +bool vg_control(unsigned op,unsigned value){
-+    if(op==250 && ((value>=86&&value<=89)||value==91||value==93)){
++    if(op==250 && ((value>=86&&value<=89)||value==91||value==93||value==94)){
 +        if(jukebox)vg_close();
 +        if(!vga_start(27))return false;
 +        sc55_drawn=255;
-+        gaia_view=value==93; jukebox=true;multi_view=(value&1)!=0;tree_view=value>=88;count_v=0;page_v=selected_v=255;
++        saa_view=value==94; gaia_view=value==93; jukebox=true;multi_view=(value&1)!=0;tree_view=value>=88;count_v=0;page_v=selected_v=255;
 +        blank_frame();
 +        memset(previous,0,sizeof previous);
-+        banner_coloured(0,gaia_view?"PICO / VGAGAIA":multi_view?"PICO / VGAMULTI":"PICO / VGAPLAY","MIDI JUKEBOX",7,4);
++        banner_coloured(0,saa_view?"PICO / VGASAA":gaia_view?"PICO / VGAGAIA":multi_view?"PICO / VGAMULTI":"PICO / VGAPLAY","MIDI JUKEBOX",7,4);
 +        line(1,MUSIC_STATUS,"",false);
++        if(saa_view){
++            line(3,MUSIC_BLUE,"                                                 MIDI2SAA  /  DUAL SAA1099",false);
++            saa_panel(0);
++            line(25,7,"   + / *  Preset     B / C  Source     0  Mix     Change while stopped",false);
++            text_v(18,48,31,7," OUT 01  /  M2SPRE.CFG");
++        }else{
 +        line(3,MUSIC_BLUE,"                                                 OUTPUT",false);
 +        line(5,7,"                                                 1  GAIA      2  SC-55",false);
 +        line(6,7,"                                                 3  FB-01     4  EMT-10",false);
@@ -2505,11 +2604,12 @@ index 0000000..260568e
 +        text_v(13,49,12,7,"L  LOOP");
 +        text_v(14,49,14,7,"S  ERROR SKIP");
 +        text_v(15,49,12,7,"D  DRUMS");
++        }
 +        line(19,MUSIC_BLUE,"   SELECTION                                     PLAY TIME  /  TOTAL",false);
 +        text_v(21,55,1,7,"/");
 +        line(26,MUSIC_BLUE,"   P / RETURN  Play or open     SPACE  Stop     - / =  Previous / next",false);
 +        line(27,7,"   F  Tracks / folders          U  Parent       ESC    Exit to BW-DOS",false);
-+        line(29,MUSIC_STATUS,"   ATARI  /  16-channel MIDI activity                         PICO 2 W  0.7.42",false);
++        line(29,MUSIC_STATUS,"   ATARI  /  16-channel MIDI activity                         PICO 2 W  0.7.43",false);
 +        if(multi_view)multi_layout();
 +        if(tree_view)text_v(27,2,75,7," F Tracks / folders   U Parent   R Random all MIDI folders   ESC Exit");
 +        return true;
@@ -2529,6 +2629,16 @@ index 0000000..260568e
 +            if(value<1||value>2)return false;
 +            multi_mode=value;multi_options();return true;
 +        }
++    }
++    if(saa_view&&op==248){
++        if(value>255||(value&15)>=12)return false;
++        saa_panel(value);return true;
++    }
++    if(saa_view&&op==253){
++        char opts[80];
++        snprintf(opts,sizeof opts,"   R Random %-3s    L Loop %-3s    S Skip errors %-3s",
++                 value&1?"ON":"OFF",value&2?"ON":"OFF",value&4?"ON":"OFF");
++        line(24,MUSIC_BLUE,opts,false);return true;
 +    }
 +    switch(op){
 +        case 251:vg_close();break;
@@ -2601,7 +2711,7 @@ index 0000000..94f4d76
 +.wrap
 diff --git a/PICO/firmware/wifi/vga.c b/PICO/firmware/wifi/vga.c
 new file mode 100644
-index 0000000..bb72fda
+index 0000000..5eacad8
 --- /dev/null
 +++ b/PICO/firmware/wifi/vga.c
 @@ -0,0 +1,219 @@
@@ -2705,7 +2815,7 @@ index 0000000..bb72fda
 +                   test?"640 x 480":(mode==23)?"80 x 30":"80 x 25");
 +            line(1,6,test?"  VIDEO DIAGNOSTICS":"  TELNET     Wi-Fi",false);
 +            line(28,live?2:3,live?(mode==32?"  NETWORK CONSOLE":"  ONLINE"):test?"  LOCAL COLOUR TEST":"  READY     /     Connect from the Sony CRT",false);
-+            banner(29,"SELECT  Exit to BW-DOS","PICO 2 W 0.7.42");
++            banner(29,"SELECT  Exit to BW-DOS","PICO 2 W 0.7.43");
 +        }
 +        if(!live)pattern();
 +    }
@@ -2826,10 +2936,10 @@ index 0000000..bb72fda
 +#endif
 diff --git a/PICO/firmware/wifi/vga.h b/PICO/firmware/wifi/vga.h
 new file mode 100644
-index 0000000..d99123b
+index 0000000..5a37236
 --- /dev/null
 +++ b/PICO/firmware/wifi/vga.h
-@@ -0,0 +1,23 @@
+@@ -0,0 +1,24 @@
 +#pragma once
 +#include <stdbool.h>
 +#include <stdint.h>
@@ -2848,6 +2958,7 @@ index 0000000..d99123b
 +void vg_multi_routes(const RouteView routes[16]);
 +
 +bool vg_tree_active(void);
++unsigned vg_saa_mode(void);
 +
 +void vg_sc55_setup(unsigned state);
 +

@@ -2,7 +2,7 @@ name: Pico 2 W VGA music and terminal
 on:
   workflow_dispatch:
   push:
-    branches: [main, vga8-0740-test, vga8-0742-gaia-test]
+    branches: [main, vga8-0740-test, vga8-0742-gaia-test, vga8-0743-saa-test]
     paths:
       - 'PICO/experimental/VGA/**'
       - 'PICO/atari/demos/mandelbrot/**'
@@ -91,6 +91,10 @@ jobs:
           python PICO/experimental/VGA/test_multi.py
           python PICO/experimental/VGA/test_random.py
           python PICO/experimental/VGA/test_gaia_song.py release/GAIARIG.MID
+          python PICO/experimental/VGA/build.py release/VGASAA.COM --saa
+          cmp release/VGASAA.COM PICO/experimental/VGA/clients/VGASAA.COM
+          python PICO/experimental/VGA/test_saa.py
+          cp PICO/experimental/VGA/M2SPRE.CFG PICO/docs/vgasaa.md release/
           cmp release/GAIARIG.MID PICO/experimental/VGA/GAIARIG.MID
           cp PICO/experimental/VGA/SC55ON.SYX release/
           python PICO/experimental/VGA/test_random_sd.py
@@ -130,11 +134,11 @@ jobs:
       - name: Build current VGA trial update
         run: |
           export PICO_SDK_PATH="$RUNNER_TEMP/pico-sdk"
-          cmake -S PICO/firmware -B build-w -G Ninja -DPICO_BOARD=pico2_w -DPICO_FATFS_PATH="$RUNNER_TEMP/pico_fatfs" -DATARI_BUILD_UPDATER=ON -DATARI_UPDATE_FLASH=ON -DATARI_UPDATE_TBYB=ON -DATARI_DISK_WRITE=ON -DATARI_SD_PLAYER=ON -DATARI_TRACKER=ON -DATARI_FOUR_DRIVES=ON -DATARI_PICOHD=ON -DATARI_MIDIMON=ON -DATARI_GAIA_STUDIO=ON -DATARI_FILE_TRANSFER=ON -DATARI_FW_MAJOR=0 -DATARI_FW_MINOR=7 -DATARI_FW_PATCH=42 -DATARI_HD_EXPERIMENTAL_WRITE=ON -DATARI_HD_ROLLBACK_TEST=OFF -DATARI_SMF_RAW_SYSEX=OFF
+          cmake -S PICO/firmware -B build-w -G Ninja -DPICO_BOARD=pico2_w -DPICO_FATFS_PATH="$RUNNER_TEMP/pico_fatfs" -DATARI_BUILD_UPDATER=ON -DATARI_UPDATE_FLASH=ON -DATARI_UPDATE_TBYB=ON -DATARI_DISK_WRITE=ON -DATARI_SD_PLAYER=ON -DATARI_TRACKER=ON -DATARI_FOUR_DRIVES=ON -DATARI_PICOHD=ON -DATARI_MIDIMON=ON -DATARI_GAIA_STUDIO=ON -DATARI_FILE_TRANSFER=ON -DATARI_FW_MAJOR=0 -DATARI_FW_MINOR=7 -DATARI_FW_PATCH=43 -DATARI_HD_EXPERIMENTAL_WRITE=ON -DATARI_HD_ROLLBACK_TEST=OFF -DATARI_SMF_RAW_SYSEX=OFF
           cmake --build build-w --target atari_sio_updater
           arm-none-eabi-size build-w/atari_sio_updater.elf
           python3 PICO/tools/package_wifi.py build-w/atari_sio_updater.bin release/ATARISIO.UPD
-          python3 -c "from pathlib import Path; assert Path('release/ATARISIO.UPD').read_bytes()[:12]==b'ATUP2350\x00\x07\x2a\x01'"
+          python3 -c "from pathlib import Path; assert Path('release/ATARISIO.UPD').read_bytes()[:12]==b'ATUP2350\x00\x07\x2b\x01'"
           cp build-w/atari_sio_updater.uf2 release/
           python3 - <<'PYTHON'
           import hashlib, pathlib, struct
@@ -159,15 +163,15 @@ jobs:
           cp PICO/experimental/VGA/wiring.md release/
           cp PICO/docs/ANSI80.ANS release/
           cp PICO/fonts/README.md release/FONT.md
-          cd release && sha256sum *.COM *.LST *.MID *.SYX PICOHD.IMG ATARISIO.UPD *.uf2 > SHA256SUMS && sha256sum -c SHA256SUMS
+          cd release && sha256sum *.COM *.LST *.MID *.SYX M2SPRE.CFG PICOHD.IMG ATARISIO.UPD *.uf2 > SHA256SUMS && sha256sum -c SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: PICO-VGA8-0742
+          name: PICO-VGA8-0743
           path: release/
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: VGAGAIA-Firmware-0742
+          name: VGAGAIA-Firmware-0743
           path: |
             release/ATARISIO.UPD
             release/atari_sio_updater.uf2
@@ -176,4 +180,14 @@ jobs:
             release/vgagaia.md
             release/GAIARIG.MID
             release/SC55ON.SYX
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VGASAA-Firmware-0743
+          path: |
+            release/ATARISIO.UPD
+            release/VGASAA.COM
+            release/VGA8DIAG.COM
+            release/M2SPRE.CFG
+            release/vgasaa.md
           if-no-files-found: error

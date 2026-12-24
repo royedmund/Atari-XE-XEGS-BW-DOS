@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Atari XE/XEGS, Pico 2 W, RGB111 firmware 0.7.42. Never access removable media.
+# Atari XE/XEGS, Pico 2 W, RGB111 firmware 0.7.43. Never access removable media.
 set -euo pipefail
 src=$(cd -- "$(dirname -- "$0")" && pwd -P)
 root=${XEGS_BUILD_ROOT:-/mnt/d/Downloads/XEGS-builds/WSL}
@@ -58,6 +58,8 @@ if [[ $mode != firmware ]]; then
     python3 PICO/tools/build_term80.py "$out"
     python3 "$vga/build.py" "$out/VGAMUSIC.COM" --tree-random
     python3 "$vga/build.py" "$out/VGAGAIA.COM" --gaia
+    python3 "$vga/build.py" "$out/VGASAA.COM" --saa
+    cp "$vga/M2SPRE.CFG" PICO/docs/vgasaa.md "$out/"
     # Keep the optional SC-55 restore file separate from playable MIDI songs.
     cp "$vga"/{GAIARIG.MID,SC55ON.SYX} PICO/docs/vgagaia.md "$out/"
     python3 "$vga/build.py" "$out/VGAMULTI.COM" --tree-random --multi
@@ -77,10 +79,10 @@ m=json.loads((p.parent/'MANIFEST.json').read_text())
 digest=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
 assert p.stat().st_size==67107216 and digest(p)==m['image_sha256']
 apps=list(p.parent.glob('*.COM'))
-assert len(apps)==17
+assert len(apps)==18
 for f in apps+[p.parent/'MANDEL.LST',p.parent/'SDK/PICOBUS.LST']:
     assert [v for k,v in m['D2'].items() if k.endswith('>'+f.name)]==[digest(f)],f
-print('Verified fresh image, 17 applications and both BASIC listings')
+print('Verified fresh image, 18 applications and both BASIC listings')
 PY
     fi
 fi
@@ -119,7 +121,7 @@ firmware() {
         -DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF -DCMAKE_IGNORE_PREFIX_PATH=/mnt/c \
         -DPICOTOOL_FORCE_FETCH_FROM_GIT=ON -DPICOTOOL_FETCH_FROM_GIT_PATH="$run/picotool-native" \
         -DPICO_BOARD=pico2_w -DPICO_FATFS_PATH="$PICO_FATFS_PATH" \
-        -DATARI_FW_MAJOR=0 -DATARI_FW_MINOR=7 -DATARI_FW_PATCH=42 \
+        -DATARI_FW_MAJOR=0 -DATARI_FW_MINOR=7 -DATARI_FW_PATCH=43 \
         -DATARI_HD_ROLLBACK_TEST=OFF -DATARI_SMF_RAW_SYSEX=OFF \
         -DATARI_{BUILD_UPDATER,UPDATE_FLASH,UPDATE_TBYB,DISK_WRITE,SD_PLAYER,TRACKER,FOUR_DRIVES,PICOHD,MIDIMON,GAIA_STUDIO,FILE_TRANSFER,HD_EXPERIMENTAL_WRITE}=ON
     # Inspect Ninja commands before running the first PIO generator.
@@ -135,7 +137,7 @@ firmware() {
 import sys,hashlib
 from pathlib import Path
 data=Path(sys.argv[1]).read_bytes()
-assert data[:12]==b'ATUP2350\x00\x07\x2a\x01'
+assert data[:12]==b'ATUP2350\x00\x07\x2b\x01'
 assert int.from_bytes(data[12:16],'little')==len(data)-48
 assert hashlib.sha256(data[48:]).digest()==data[16:48]
 PY
@@ -161,7 +163,7 @@ if [[ $mode == full || $mode == test ]]; then
         cc -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -IPICO/firmware -IPICO/firmware/wifi "$t" "${extra[@]}" -o "$run/bin/check"
         "$run/bin/check"
     done
-    for t in "$vga"/test_{music,multi,random,gaia_song,terminal_client,video_timing,random_sd}.py PICO/tests/test_{jukebox_stream,jukebox_folders,multi_player,multi,telnet80}.py PICO/tools/test_vga8diag.py; do python3 "$t"; done
+    for t in "$vga"/test_{music,multi,random,gaia_song,saa,terminal_client,video_timing,random_sd}.py PICO/tests/test_{jukebox_stream,jukebox_folders,multi_player,multi,telnet80}.py PICO/tools/test_vga8diag.py; do python3 "$t"; done
 fi
 if [[ $mode == full || $mode == firmware ]]; then firmware VGA8; fi
 (cd "$out" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum >SHA256SUMS && sha256sum --check --quiet SHA256SUMS)

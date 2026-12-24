@@ -35,9 +35,14 @@ def display():
         font[8*i:8*i+8]=bytes([0]+[bits]*6+[0])
     return seg(DL,dl)+seg(BARS,bytes(920)+labels)+seg(FONT,font)
 
-def build(multi=False,tree_random=False,gaia=False):
+def build(multi=False,tree_random=False,gaia=False,saa=False):
+    if saa:
+        if multi or gaia:raise ValueError('VGASAA is a single-output player')
+        from saa_bank import check_bank
+        check_bank()
+        tree_random=True
     if gaia:multi=tree_random=True
-    playlist=multi and tree_random
+    playlist=(multi or saa) and tree_random
     a=ASM(0x4000)
     L,E,A,I=a.label,a.e,a.a,a.i
     def ld(v):A(0xad,v)
@@ -80,9 +85,9 @@ def build(multi=False,tree_random=False,gaia=False):
         L('confirmed');put(CH,255)
     call('levels');I(0xc9,1);ne('upgrade')
     ld(BUF+7);case(2,'busy');ld(BUF+4);case(3,'busy');case(1,'busy')
-    I(0xa9,(bus.CALLS['vga_gaia'][1] if gaia else 91 if multi else 88) if tree_random else (87 if multi else 86));I(0xa2,250);call('vga');I(0xc9,1);ne('upgrade')
-    if gaia:
-        for offset,value in enumerate(b'META'+bytes([250,93])):
+    I(0xa9,(bus.CALLS['vga_saa'][1] if saa else bus.CALLS['vga_gaia'][1] if gaia else 91 if multi else 88) if tree_random else (87 if multi else 86));I(0xa2,250);call('vga');I(0xc9,1);ne('upgrade')
+    if gaia or saa:
+        for offset,value in enumerate(b'META'+bytes([250,94 if saa else 93])):
             ld(0x7100+offset);I(0xc9,value);ne('upgrade')
     put(0x22f,0);call('frame')
     for v,n in [(0x230,0),(0x231,DL>>8),(0x2f3,2),(0x2f4,FONT>>8),
@@ -91,7 +96,7 @@ def build(multi=False,tree_random=False,gaia=False):
     put(0x22f,34);call('frame')
     if multi:
         I(0xa9,2);I(0xa2,255);call('vga');require()
-    else:call('pico_profile_current');call('device')
+    elif not saa:call('pico_profile_current');call('device')
     if playlist:L('root_list');put('queued',0);put('phase',0)
     put('op',1);I(0xa9,0);call('catalog');require()
     ld(BUF+4);ne('fault');ld(BUF+7);I(0x29,4);ne('folders');go('tracks')
@@ -122,10 +127,14 @@ def build(multi=False,tree_random=False,gaia=False):
     st('previous_v');I(0xa2,254);call('vga');require()
     L('clean_v')
     call('frame');put(0x4d,0);ld(CH);E(0xaa);put(CH,255);E(0x8a)
-    for k,t in [(28,'exit'),(33,'stop'),*ui.vertical_keys('prev','next'),(10,'play'),(12,'play'),(0,'loopkey'),(40,'randkey'),(62,'skipkey'),(56,'browse'),(11,'up'),(58,'drums')]:case(k,t)
+    for k,t in [(28,'exit'),(33,'stop'),*ui.vertical_keys('prev','next'),(10,'play'),(12,'play'),(0,'loopkey'),(40,'randkey'),(62,'skipkey'),(56,'browse'),(11,'up'),*([(58,'drums')] if not saa else [])]:case(k,t)
     if multi:
         for k,t in [(31,'piano'),(30,'all12'),(18,'route_next'),(21,'route_prev'),
                     (42,'route_cycle'),(45,'route_reset')]:case(k,t)
+    elif saa:
+        for key in ui.NAV_LEFT:case(key,'slot_back')
+        for key in ui.NAV_RIGHT:case(key,'slot_next')
+        for key,target in [(21,'source_back'),(18,'source_next'),(50,'mix')]:case(key,target)
     else:
         for k,n in zip([31,30,26,24,29],[1,2,3,4,8]):case(k,'dev'+str(n))
     L('poll');ld('phase');eq('main');case(4,'wait')
@@ -180,6 +189,8 @@ def build(multi=False,tree_random=False,gaia=False):
     L('launch');ld(BUF+4);case(6,'bad');I(0xc9,2);ne('main');ld(BUF+7);case(1,'send');case(3,'send');status('WAITING FOR USB');go('main')
     if multi:
         L('send');ld('route_mode');A(0x0d,'mute');I(0x09,84);call('routed')
+    elif saa:
+        L('send');call('pico_saa_play')
     else:
         L('send');ld('mute');ne('muted');call('pico_midi_play');go('sent')
         L('muted');call('pico_midi_play_no_drums')
@@ -250,6 +261,18 @@ def build(multi=False,tree_random=False,gaia=False):
         ld('route_cursor');I(0x09,16);go('route_send')
         L('route_reset');ld('phase');ne('poll');I(0xa9,32)
         L('route_send');I(0xa2,249);call('vga');go('main')
+    elif saa:
+        # The low nibble holds a zero-based DOS slot. The high nibble is
+        # the melodic source index, with zero for MIX. Only change at rest.
+        for label,step in [('source_back',240),('source_next',16)]:
+            L(label);ld('phase');ne('poll');ld('source');E(0x18);I(0x69,step);go('set_source')
+        L('mix');ld('phase');ne('poll');I(0xa9,0)
+        L('set_source');st('source');go('configure')
+        L('slot_back');ld('phase');ne('poll');ld('slot');ne('decrement');put('slot',12)
+        L('decrement');A(0xce,'slot');go('configure')
+        L('slot_next');ld('phase');ne('poll');inc('slot');ld('slot');I(0xc9,12);ne('configure');put('slot',0)
+        L('configure');ld('source');A(0x0d,'slot');I(0xa2,248);call('vga');require();go('main')
+        L('source');E(0);L('slot');E(0)
     else:
         models=load()
         for name in ['GAIA','SC55','FB01','EMT10','GM']:
@@ -291,7 +314,7 @@ def build(multi=False,tree_random=False,gaia=False):
     ret()
     L('left');E(*COLS)
     # Before the meter screen is installed DOS still owns the display.
-    for label,msg in [('busy','MIDI BUSY / STOP PLAYBACK'),('upgrade','NEED VGA8 GAIA FW 0.7.42 / CHECK USB' if gaia else 'VGA START FAILED / RUN VGA8DIAG')]:
+    for label,msg in [('busy','MIDI BUSY / STOP PLAYBACK'),('upgrade','NEED VGASAA VGA8 0.7.43 / CHECK USB' if saa else 'NEED VGA8 GAIA FW 0.7.42 / CHECK USB' if gaia else 'VGA START FAILED / RUN VGA8DIAG')]:
         L(label);I(0xa2,0);put(0x342,11)
         for high in range(2):
             a.lo(0xa9,label+'_msg',bool(high));st(0x344+high)
@@ -310,6 +333,7 @@ def build(multi=False,tree_random=False,gaia=False):
     if multi:
         bus.bind(a,BUF,80,'midi_stop')
         bus.emit(a,'routed','play',BUF,low=None)
+    elif saa:bus.bind(a,BUF,80,'midi_stop','saa_play')
     else:bus.bind(a,BUF,80,'profile_current','profile_select','midi_stop','midi_play','midi_play_no_drums')
     L('saved');E(*bytes(len(regs)));L('order');E(*range(64))
     for v in 'view child count pos idx selected errors phase mute lo hi op loop random skip limit state_v index'.split():
@@ -335,6 +359,6 @@ def build(multi=False,tree_random=False,gaia=False):
 
 if __name__=='__main__':
     multi='--multi' in sys.argv
-    data,_=build(multi=multi,tree_random="--tree-random" in sys.argv,gaia="--gaia" in sys.argv)
+    data,_=build(multi=multi,tree_random="--tree-random" in sys.argv,gaia="--gaia" in sys.argv,saa="--saa" in sys.argv)
     Path(sys.argv[1]).write_bytes(data)
-    print('VGAGAIA' if '--gaia' in sys.argv else 'VGAMULTI' if multi else 'VGAMUSIC',len(data))
+    print('VGASAA' if '--saa' in sys.argv else 'VGAGAIA' if '--gaia' in sys.argv else 'VGAMULTI' if multi else 'VGAMUSIC',len(data))

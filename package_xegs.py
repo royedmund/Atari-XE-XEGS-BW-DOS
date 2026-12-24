@@ -27,7 +27,7 @@ def build(dest, gfx=False, media=False):
         files = sorted((vga/'clients').glob('*.COM'))
         if {src.stem for src in files} != {
             'TERM80','TERM30','ANSI80','VGA8',
-            'VGATEST','VGAALT','VGA8DIAG','VGAPLAY','VGAMUSIC','VGAGAIA','VGAMULTI'
+            'VGATEST','VGAALT','VGA8DIAG','VGAPLAY','VGAMUSIC','VGASAA','VGAGAIA','VGAMULTI'
         }:
             raise ValueError('Check VGA client inventory')
         examples = [hd.ROOT/'PICO/atari/demos/mandelbrot'/n for n in ('MANDEL.COM','MANDEL.LST')] if gfx else []
@@ -37,7 +37,7 @@ def build(dest, gfx=False, media=False):
                 raise ValueError('Check media client inventory')
             files += suite
         for src in files+[hd.ROOT/'PICO/sdk/PICOBUS.LST']+examples:
-            folder = 'TOOLS' if src in examples or src.suffix=='.LST' else 'MUSIC' if src.stem in ('VGAGAIA','VGAMULTI','VGAMUSIC','VGAPLAY','MIDISYN','MIDIDRUM','MIDISONG','MIDISFX') else 'COMMS'
+            folder = 'TOOLS' if src in examples or src.suffix=='.LST' else 'MUSIC' if src.stem in ('VGASAA','VGAGAIA','VGAMULTI','VGAMUSIC','VGAPLAY','MIDISYN','MIDIDRUM','MIDISONG','MIDISFX') else 'COMMS'
             data = src.read_bytes()
             if src.suffix=='.COM':
                 hd.xex(data)

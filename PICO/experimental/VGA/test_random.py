@@ -7,11 +7,11 @@ from build import build,BARS
 import test_jukebox as j
 
 class Player(j.Machine):
-    def __init__(self,multi,pal,empty=False,gaia=False):
-        self.gaia=gaia
-        j.build=lambda:build(multi=multi,tree_random=True,gaia=gaia)
+    def __init__(self,multi,pal,empty=False,gaia=False,saa=False):
+        self.gaia=gaia;self.saa=saa
+        j.build=lambda:build(multi=multi,tree_random=True,gaia=gaia,saa=saa)
         super().__init__(0,pal)
-        self.multi=multi
+        self.multi=multi or saa
         self.tree={('Empty',):[],('A',):['ONE.MID','TWO.MID'],
                    ('B',):[],('B','Deep'):['THREE.MIDI']}
         self.choices=[(('B','Deep'),1),(('A',),2),((),1),(('A',),1)]
@@ -46,10 +46,10 @@ class Player(j.Machine):
             m[0x7000:0x7018]=b'VU16'+bytes([self.state,self.err,self.slot,self.usb])+self.levels
             m[0x303]=1
         elif c=='M':
-            if op==250:assert aux==(93 if self.gaia else 91 if self.multi else 88)
+            if op==250:assert aux==(94 if self.saa else 93 if self.gaia else 91 if self.multi else 88)
             self.ops.append((op,aux));m[0x7100:0x7106]=b'META'+bytes([op,aux]);m[0x303]=1
         elif c=='P' and self.multi:
-            assert aux in (84,85,86,87) and self.state==2
+            assert aux in ((94,) if self.saa else (84,85,86,87)) and self.state==2
             self.ops.append(('P',aux));self.state=3;self.usb=2
             m[0x7000:0x7008]=b'PLAY'+bytes([3,0,self.slot,2]);m[0x303]=1
         else:
@@ -138,3 +138,17 @@ p=OldFirmware(True,1,gaia=True);p.m[0xe456]=0x60
 p.run('confirm');p.m[0x2fc]=12;p.run('upgrade')
 assert not p.ops
 print('PASS unsupported GAIA launch cannot fall back to VGAMULTI')
+
+# VGASAA uses one global program. Never send a general device-select call.
+for pal in (False,True):
+    p=Player(False,pal,saa=True);p.run('main');assert (250,94) in p.ops
+    for key,value in [(6,11),(135,0),(7,1),(21,241),(18,1),(18,17),(50,1)]:
+        p.key(key);assert (248,value) in p.ops,p.ops[-4:]
+    p.key(40);p.key(10);p.playing()
+    assert ('P',94) in p.ops and p.get('count')==4
+    p.key(7);assert p.get('slot')==1
+    p.key(15);p.playing();assert p.selected_paths[-1]==('TWO.MID',)
+    p.key(33);p.key(134);assert p.get('slot')==0
+    p.cpu.stPushWord(0x1fff);p.labels['end']=0x2000
+    p.m[0x2fc]=28;p.run('end');assert (251,0) in p.ops
+print('PASS VGASAA launch, stops, preset wrap, solo, source mix, queue and close')

@@ -714,6 +714,39 @@
     "magic": "4d455441"
   },
   {
+    "id": 93,
+    "name": "vga_saa",
+    "command": 77,
+    "aux1": 94,
+    "aux2": 250,
+    "direction": 64,
+    "length": 40,
+    "timeout": 2,
+    "magic": "4d455441"
+  },
+  {
+    "id": 94,
+    "name": "saa_select",
+    "command": 77,
+    "aux1": "A",
+    "aux2": 248,
+    "direction": 64,
+    "length": 40,
+    "timeout": 2,
+    "magic": "4d455441"
+  },
+  {
+    "id": 95,
+    "name": "saa_play",
+    "command": 80,
+    "aux1": 94,
+    "aux2": 0,
+    "direction": 64,
+    "length": 8,
+    "timeout": 4,
+    "magic": "504c4159"
+  },
+  {
     "id": 100,
     "name": "vga_gfx_probe",
     "command": 116,

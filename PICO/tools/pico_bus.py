@@ -48,6 +48,9 @@ WIRES = {
 
 # Service, AUX1 (None means caller's A), AUX2.
 CALLS = {
+    'vga_saa':('metadata',94,250),
+    'saa_select':('metadata',None,248),
+    'saa_play':('play',94,0),
     'vga_gaia':('metadata',93,250),  # VGAGAIA opens and requests the shared DIN setup
     'rt_discover':('realtime',0,0),
     'identify':('id',0,0), 'usb_status':('usb',0,0), 'usb_scale':('scale',0,0),
