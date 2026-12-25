@@ -19,7 +19,30 @@ required. The solo tune is Franz Gruber's STILLE NACHT, documented in
 [Hymns of the Living Church, 1910, no. 122](https://hymnary.org/hymn/HoLC1910/122).
 The melody is set in C and lasts 36 seconds.
 
-## Build and test
+## Atari BASIC edition
+
+[Download CAROL.LST](https://raw.githubusercontent.com/royedmund/Atari-XE-XEGS-BW-DOS/carol-2026/Silent-Night/CAROL.LST) · [Read the commented listing](CAROL.txt)
+
+**Flashing lights** appear during playback. Enable Atari BASIC on a 64 KB XL, XE or XEGS with keyboard. Copy CAROL.LST to drive 1 in binary mode. Keep its Atari end-of-line bytes ($9B) intact. Save any BASIC work first because NEW clears the program in memory. At READY, enter each line separately.
+
+```basic
+NEW
+ENTER "D1:CAROL.LST"
+RUN
+```
+
+Allow time for the tree to load. The display goes blank briefly while BASIC fills screen memory. Playback starts automatically. Press **Return** to restart or **Esc** to silence POKEY and return to BASIC. After the last note the greeting stays on screen. Use Esc to exit cleanly before saving.
+
+For faster loading next time, use `SAVE "D1:CAROL.BAS"` on a writable disk, then `RUN "D1:CAROL.BAS"` on future visits. CAROL.txt is the same listing with ordinary text line endings for reading on a computer.
+
+The program runs entirely in Atari BASIC. All music and graphics are embedded. It needs no COM file, machine-language helper or build tools.
+
+* Lines 40–310 reserve space in a string for a 1 KB aligned font, detect PAL or NTSC, unpack the scene and switch 23 rows to ANTIC mode 4. The last row stays in text mode.
+* Lines 330–620 play all 12 measures. The low byte of RTCLOK drives absolute note deadlines, including wraparound. BASIC polls the clock, so attacks and fades can vary by a few frames. The colours cycle by note.
+* Lines 800–980 handle cleanup, bulb changes and centred captions.
+* Lines 1000 onward hold glyphs, 46 note records and the screen map derived from tree.py and score.py. Each note gives two frequency divisors, duration in sixteenths, ornament character and colour. Each map character indexes the dictionary starting at ASCII 65.
+
+## Build and test the assembly edition
 
 Open this directory or extract the source ZIP, then open a shell in the folder containing build.py.
 Use Python 3.10 or newer. In Windows PowerShell paste this single line.
